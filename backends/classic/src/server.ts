@@ -1,42 +1,78 @@
+import { once } from "node:events";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { actions } from "./actions/index.js";
 import { createAuth } from "./auth.js";
+import { err } from "./core/result.js";
+import { startWorkflowRuntime } from "./core/workflow-runtime.js";
 import { createDb, createPool } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
 import { createChatApp } from "./surfaces/chat.js";
-import { createHttpApp } from "./surfaces/http.js";
+import { createHttpApp, sendResult } from "./surfaces/http.js";
 import { createMcpApp } from "./surfaces/mcp.js";
 import { createWebhookApp } from "./surfaces/webhooks.js";
-import { launchWorkflowRuntime } from "./workflows/runtime.js";
-import "./workflows/index.js";
+import { workflows } from "./workflows/index.js";
 
-export async function createApp() {
+type Listener = { stop: () => Promise<void> };
+type BunServe = (options: { hostname: string; port: number; fetch: Hono["fetch"] }) => Listener;
+
+async function listen(app: Hono, hostname: string, port: number): Promise<Listener> {
+  if ("Bun" in globalThis) {
+    // Typed here so that Node apps do not need Bun's type package.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const bun = Reflect.get(globalThis, "Bun") as { serve: BunServe };
+    return bun.serve({ hostname, port, fetch: app.fetch });
+  }
+
+  const server = serve({ fetch: app.fetch, hostname, port });
+  await once(server, "listening");
+  return {
+    stop: async () => {
+      const closed = once(server, "close");
+      server.close();
+      // Clients keep connections open after their last response, which would hold up the exit.
+      const closeIdle = setInterval(() => {
+        if ("closeIdleConnections" in server) server.closeIdleConnections();
+      }, 50);
+      await closed;
+      clearInterval(closeIdle);
+    },
+  };
+}
+
+export async function startServer(): Promise<Listener> {
   const env = readEnv();
   await migrate(env.databaseUrl);
   const pool = createPool(env.databaseUrl);
   const db = createDb(pool);
   const auth = createAuth(db, env.authSecret, env.authUrl);
-  await launchWorkflowRuntime(env.databaseUrl);
+  const runtime = await startWorkflowRuntime({ databaseUrl: env.databaseUrl, db, actions, workflows });
 
   const app = new Hono();
-  app.route("/", createHttpApp({ db, auth, testAuth: env.testAuth }));
-  app.route("/", createMcpApp({ db, testAuth: env.testAuth }));
-  app.route("/", createChatApp({ db }));
-  app.route("/", createWebhookApp({ db }));
-  return { app, env, pool };
-}
+  app.use(bodyLimit({ maxSize: 1024 * 1024 }));
+  app.onError((error, c) => {
+    console.error(`${c.req.method} ${c.req.path} failed`, error);
+    return sendResult(c, err("internal", "Something went wrong"));
+  });
+  app.notFound((c) => sendResult(c, err("not_found", "No such route")));
 
-export async function startServer(): Promise<void> {
-  const { app, env } = await createApp();
-  if (env.runtime === "bun" && "Bun" in globalThis) {
-    const bunRuntime = Reflect.get(globalThis, "Bun");
-    if (bunRuntime && typeof bunRuntime === "object" && "serve" in bunRuntime && typeof bunRuntime.serve === "function") {
-      bunRuntime.serve({ port: env.port, fetch: app.fetch });
-      console.log(`dstack classic listening on ${env.port} (bun)`);
-      return;
-    }
-  }
-  serve({ fetch: app.fetch, port: env.port });
-  console.log(`dstack classic listening on ${env.port} (node)`);
+  const actor = { auth, testAuth: env.testAuth };
+  app.route("/", createHttpApp({ db, ...actor }));
+  app.route("/", createMcpApp({ db, ...actor }));
+  app.route("/", createChatApp({ db, ...actor }));
+  app.route("/", createWebhookApp({ db }));
+
+  const listener = await listen(app, env.host, env.port);
+  console.log(`listening on ${env.port}`);
+
+  return {
+    // Order matters: finish requests, then workflow steps, then close the database they use.
+    stop: async () => {
+      await listener.stop();
+      await runtime.stop();
+      await pool.end();
+    },
+  };
 }

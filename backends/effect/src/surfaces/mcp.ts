@@ -1,49 +1,49 @@
-import { Effect } from "effect";
+import { Server, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
+import { Effect, Layer } from "effect";
+import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpRouter from "effect/http/HttpRouter";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { actions } from "../actions/index.js";
+import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
+import { findAction } from "../core/action.js";
 import { runAction } from "../core/runner.js";
-import type pg from "pg";
+import { AppDb } from "../db/client.js";
+import manifest from "../generated/mcp-tools.json" with { type: "json" };
+import { type ActorOptions, resolveActor } from "./actor.js";
 
-const generatedDir = join(dirname(fileURLToPath(import.meta.url)), "../generated");
+const tools = manifest.tools.map((tool) => ({ ...tool, inputSchema: { ...tool.inputSchema, type: "object" as const } }));
 
-export function mcpRoutes(opts: { pool: pg.Pool; testAuth: boolean }) {
-  return HttpRouter.add("POST", "/mcp", () =>
+/** MCP clients cannot set headers per call, so write tools take the key as an argument. */
+function splitKey(name: string, args: Record<string, unknown>) {
+  if (findAction(actions, name)?.kind !== "write") return { input: args, idempotencyKey: null };
+  const { idempotencyKey, ...input } = args;
+  return { input, idempotencyKey: typeof idempotencyKey === "string" ? idempotencyKey : null };
+}
+
+export function mcpRoutes(options: ActorOptions) {
+  return Layer.unwrap(
     Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const body = (yield* request.json) as {
-        id?: string | number | null;
-        method: string;
-        params?: { name?: string; arguments?: unknown };
-      };
-      if (body.method === "tools/list") {
-        const tools = JSON.parse(readFileSync(join(generatedDir, "mcp-tools.json"), "utf8")) as unknown;
-        return HttpServerResponse.jsonUnsafe({ jsonrpc: "2.0", id: body.id ?? null, result: tools });
-      }
-      if (body.method === "tools/call") {
-        const actor = opts.testAuth ? request.headers["x-dstack-actor"] : undefined;
-        const result = yield* Effect.promise(() =>
-          runAction(opts.pool, actions, String(body.params?.name ?? ""), body.params?.arguments ?? {}, {
-            actorId: typeof actor === "string" ? actor : null,
-            requestId: crypto.randomUUID(),
-            idempotencyKey: request.headers["idempotency-key"] ?? null,
-          }),
-        );
-        return HttpServerResponse.jsonUnsafe({
-          jsonrpc: "2.0",
-          id: body.id ?? null,
-          result: { content: [{ type: "text", text: JSON.stringify(result) }] },
+      // The MCP package calls back with promises, so capture what those calls need.
+      const runPromise = Effect.runPromiseWith(yield* Effect.context<AppDb>());
+
+      const handle = async (request: Request): Promise<Response> => {
+        const server = new Server({ name: APP_NAME, version: APPLICATION_VERSION }, { capabilities: { tools: {} } });
+        server.setRequestHandler("tools/list", () => ({ tools }));
+        server.setRequestHandler("tools/call", async (call) => {
+          const { name, arguments: args = {} } = call.params;
+          const { input, idempotencyKey } = splitKey(name, args);
+          const actorId = await resolveActor(request.headers, options);
+          const result = await runPromise(
+            runAction(actions, name, input, { actorId, requestId: crypto.randomUUID(), idempotencyKey }),
+          );
+          return { content: [{ type: "text", text: JSON.stringify(result) }], isError: !result.ok };
         });
-      }
-      return HttpServerResponse.jsonUnsafe({
-        jsonrpc: "2.0",
-        id: body.id ?? null,
-        error: { code: -32601, message: `Unknown method ${body.method}` },
-      });
+
+        // Stateless: each request gets its own server, so any instance can answer it.
+        const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
+        await server.connect(transport);
+        return transport.handleRequest(request);
+      };
+      return HttpRouter.add("*", "/mcp", HttpEffect.fromWebHandler(handle));
     }),
   );
 }

@@ -12,7 +12,11 @@ const required = [
   "packages/api/src/generated",
 ];
 
+// Git and GitHub only read these from here, so a copy anywhere else does nothing.
+const wiring = [".github/workflows/ci.yml", "lefthook.yml", ".gitignore"];
+
 const generated = [
+  "client.ts",
   "openapi.json",
   "mcp-tools.json",
   "events.json",
@@ -32,6 +36,10 @@ for (const rel of required) {
   if (!existsSync(path) || !statSync(path).isDirectory()) {
     fail(`missing directory ${rel}`);
   }
+}
+
+for (const file of wiring) {
+  if (!existsSync(join(root, file))) fail(`missing ${file}`);
 }
 
 for (const file of generated) {

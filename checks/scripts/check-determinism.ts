@@ -6,6 +6,7 @@ const workflowDir = join(root, "packages/api/src/workflows");
 const actionDir = join(root, "packages/api/src/actions");
 
 const banned = [
+  { pattern: /\bnew Date\s*\(\s*\)/, message: "new Date() is banned in workflows and actions; read the time in a recorded step" },
   { pattern: /\bDate\.now\s*\(/, message: "Date.now() is banned in workflows and actions; use a recorded step or injected clock" },
   { pattern: /\bMath\.random\s*\(/, message: "Math.random() is banned in workflows and actions" },
   { pattern: /\bcrypto\.randomUUID\s*\(/, message: "crypto.randomUUID() is banned in workflows; generate ids in a recorded step" },

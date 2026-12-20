@@ -10,24 +10,21 @@ Use this skill when adding a business read or write, changing audit behavior, or
 ## Steps
 
 1. Read `SPEC.md` sections 2, 3, and 4.
-2. Add or edit `packages/api/src/actions/<resource>.<verb>.ts`.
-3. Export the action from `packages/api/src/actions/index.ts`.
-4. Keep the handler free of HTTP, MCP, and vendor SDK imports.
-5. For writes, record every insert, update, or delete through the runner context so `record_changes` stays complete.
-6. Run the spec generator. Do not edit `generated/` by hand.
-7. Run `quality:fast`.
+2. Add or edit `packages/api/src/actions/<resource>.<verb>.ts`, using `defineAction`.
+3. Add the action to `packages/api/src/actions/index.ts`.
+4. Run `spec:generate`. Do not edit `generated/` by hand.
+5. Test it through the runner or the running server, including who may not call it.
+6. Run `quality:fast`, then `quality:full`.
 
-## Action shape
+## Choosing the parts
 
-- `name`: stable dotted name
-- `kind`: `read` or `write`
-- `auth`: `public` or `session`
-- input and output schemas
-- `events`: names the action may emit
-- `handler`: returns a result union
+- `kind: "read"` runs in a read-only transaction, so a write inside it fails.
+- `auth: "session"` needs a `permission`. Use a new one unless the action really is the same privilege.
+- List secrets and personal data in `redact`. The idempotency table still stores the full response, so do not return secrets.
+- Lock with `.for("update")` before a decision that depends on current state. Two callers can otherwise both pass the check.
 
 ## Do not
 
-- Call a handler from a surface without the runner
-- Write audit rows from a surface
-- Import `stripe`, `resend`, or a model SDK outside `integrations/`
+- Call a handler without the runner
+- Call a vendor from an action
+- Change data from a workflow or surface without an action

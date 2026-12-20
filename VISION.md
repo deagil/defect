@@ -32,8 +32,8 @@ Lauren Tan (@poteto) ranks the places a correction can live. Layers 1–6 fail o
 | 1. Codebase shape | One folder per job. Illegal imports fail. Dead paths are deleted so agents cannot copy them. |
 | 2. Static analysis | Strict types, typed Oxlint, `no-floating-promises`, landmine rules, dependency-cruiser, knip, and Effect diagnostics on the Effect backend. |
 | 3. Testing | Behavior, contracts, and structure. Generated artifacts are compared to a fresh projection. |
-| 4. Formal methods | Small, checkable invariants: one owner per fact, idempotent writes, patch markers on durable workflow edits. |
-| 5. Runtime | Boundary validation, transactional audit, deadlines, idempotency keys, and durable recovery after a crash. |
+| 4. Formal methods | Not used yet. Candidates are workflows that combine retries, money, and concurrent approvals. |
+| 5. Runtime | Boundary validation, permissions, transactional audit, deadlines, idempotency keys, and durable recovery after a crash. |
 | 6. Feedback loop | `quality:fast` under 9 seconds on pre-push and CI. `quality:full` under 2 minutes median on pull requests, against real Postgres. |
 | 7. Agent judgment | `AGENTS.md` and skills, only for decisions the layers above cannot make. |
 
@@ -43,9 +43,9 @@ Enforce with structure. Prose explains the why and the remaining judgment calls.
 
 The platform verdict is the required check on the pull request. Local `quality:fast` runs the same commands CI runs for that job. A green laptop and a red required check means the change is not done.
 
-`quality:fast` is the pre-push gate: lint, types, structure, determinism, migrations, contract drift, and unit tests. Budget: under 9 seconds.
+`quality:fast` is the pre-push gate: lint, types, imports, unused code, structure, determinism, migrations, contract drift, workflow replay, and unit tests. Budget: under 9 seconds.
 
-`quality:full` adds real Postgres, crash and deploy recovery, and end-to-end checks. Budget: under 2 minutes median.
+`quality:full` adds integration tests against real Postgres, including the running server. Budget: under 2 minutes median.
 
 CI splits those jobs, cancels superseded runs, and gives every required check a timeout. A skipped required check is a failure.
 

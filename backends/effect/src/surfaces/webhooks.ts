@@ -1,32 +1,29 @@
 import { Effect } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { actions } from "../actions/index.js";
+import { actions as appActions } from "../actions/index.js";
+import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
-import type pg from "pg";
+import { sendResult } from "./respond.js";
+import { webhookSources } from "./webhook-sources.js";
 
-export function webhookRoutes(opts: { pool: pg.Pool }) {
-  return HttpRouter.add("POST", "/webhooks/:name", () =>
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const deliveryId = request.headers["x-delivery-id"];
-      if (!deliveryId) {
-        return HttpServerResponse.jsonUnsafe(
-          { ok: false, error: { code: "invalid_input", message: "x-delivery-id is required" } },
-          { status: 400 },
-        );
-      }
-      const name = request.url.split("/").pop() ?? "";
-      const input = yield* request.json;
-      const result = yield* Effect.promise(() =>
-        runAction(opts.pool, actions, name, input, {
-          actorId: null,
-          requestId: deliveryId,
-          idempotencyKey: `webhook:${deliveryId}`,
-        }),
-      );
-      return HttpServerResponse.jsonUnsafe(result);
+export function webhookRoutes({ sources = webhookSources, actions = appActions } = {}) {
+  return HttpRouter.add(
+    "POST",
+    "/webhooks/:source",
+    Effect.fn("POST /webhooks/:source")(function* (request) {
+      const { source: name = "" } = yield* HttpRouter.params;
+      const source = Object.hasOwn(sources, name) ? sources[name] : undefined;
+      const delivery = source?.verify(yield* request.text, new Headers(request.headers));
+      // Unknown sources and bad signatures look the same from outside.
+      if (!source || !delivery) return sendResult(err("unauthenticated", "Invalid webhook signature"));
+
+      const result = yield* runAction(actions, source.action, delivery.input, {
+        actorId: `webhook:${name}`,
+        requestId: delivery.id,
+        idempotencyKey: delivery.id,
+        grants: source.permissions,
+      });
+      return sendResult(result);
     }),
   );
 }

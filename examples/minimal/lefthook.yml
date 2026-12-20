@@ -1,0 +1,10 @@
+pre-commit:
+  commands:
+    lint:
+      glob: "*.{ts,tsx}"
+      run: pnpm exec oxlint --type-aware -c checks/oxlintrc.json {staged_files}
+
+pre-push:
+  commands:
+    quality-fast:
+      run: pnpm quality:fast

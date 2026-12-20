@@ -1,130 +1,97 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { appFiles } from "./app-files.js";
 import type { NewOptions } from "./index.js";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const SKIP = new Set(["node_modules", "dist", ".next", ".output", ".tanstack"]);
+const TEMPLATE_NAME = "dstack-app";
 
-function copyDir(from: string, to: string): void {
-  cpSync(from, to, { recursive: true });
+type Manifest = {
+  name: string;
+  scripts: Record<string, string>;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+};
+
+function copy(from: string, to: string): void {
+  cpSync(join(repoRoot, from), to, { recursive: true, filter: (source) => !SKIP.has(basename(source)) });
 }
 
-function writeJson(path: string, value: unknown): void {
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+function editManifest(path: string, edit: (manifest: Manifest) => void): void {
+  const manifest: Manifest = JSON.parse(readFileSync(path, "utf8"));
+  edit(manifest);
+  writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-function apiScripts(runtime: NewOptions["runtime"], backend: NewOptions["backend"]) {
-  if (runtime === "bun") {
-    return {
-      dev: "bun src/index.ts",
-      start: "bun src/index.ts",
-      "spec:generate": "bun src/core/generate.ts",
-      "db:migrate": "bun src/db/migrate.ts",
-      typecheck: "bunx tsc --noEmit",
-      lint: "bunx oxlint --type-aware src",
-      fmt: "bunx oxfmt src",
-      test: "bun test",
-      check: "bun run typecheck && bun run lint && bun test",
-      ...(backend === "effect" ? { "effect:check": "bunx effect-tsgo diagnostics --project tsconfig.json --strict" } : {}),
-    };
-  }
-  return {
-    dev: "tsx src/index.ts",
-    start: "tsx src/index.ts",
-    "spec:generate": "tsx src/core/generate.ts",
-    "db:migrate": "tsx src/db/migrate.ts",
-    typecheck: "tsrs --noEmit",
-    lint: "oxlint --type-aware src",
-    fmt: "oxfmt src",
-    test: "vitest run",
-    check: "pnpm typecheck && pnpm lint && pnpm test",
-    ...(backend === "effect" ? { "effect:check": "effect-tsgo diagnostics --project tsconfig.json --strict" } : {}),
-  };
+function replaceName(path: string, name: string): void {
+  writeFileSync(path, readFileSync(path, "utf8").replaceAll(TEMPLATE_NAME, name));
 }
 
-export async function scaffold(options: NewOptions): Promise<void> {
-  const target = resolve(options.dir);
-  if (existsSync(target)) {
-    throw new Error(`${target} already exists`);
-  }
-  mkdirSync(join(target, "packages/api"), { recursive: true });
-  mkdirSync(join(target, ".agents/skills"), { recursive: true });
+const bunScripts: Record<string, string> = {
+  dev: "bun --watch src/index.ts",
+  start: "bun src/index.ts",
+  "spec:generate": "bun src/core/generate.ts",
+  "db:migrate": "bun src/db/migrate.ts",
+  typecheck: "tsc --noEmit",
+  test: "bun test tests/unit",
+  "test:integration": "bun test tests/integration",
+};
 
-  copyDir(join(repoRoot, "backends", options.backend), join(target, "packages/api"));
-  copyDir(join(repoRoot, "checks"), join(target, "checks"));
-  copyDir(join(repoRoot, ".agents/skills/dstack-core"), join(target, ".agents/skills/dstack-core"));
-  copyDir(join(repoRoot, ".agents/skills/fast-ci-checks"), join(target, ".agents/skills/fast-ci-checks"));
-  if (options.backend === "classic") {
-    copyDir(join(repoRoot, ".agents/skills/backend-classic-dbos"), join(target, ".agents/skills/backend-classic-dbos"));
-  } else {
-    copyDir(join(repoRoot, ".agents/skills/backend-effect"), join(target, ".agents/skills/backend-effect"));
-  }
-  if (options.web !== "none") {
-    copyDir(join(repoRoot, ".agents/skills/frontend-web"), join(target, ".agents/skills/frontend-web"));
-    const webTemplate = options.web === "tanstack" ? "web-tanstack" : "web-next";
-    copyDir(join(repoRoot, "cli/templates", webTemplate), join(target, "packages/web"));
-  }
-
-  writeFileSync(join(target, "AGENTS.md"), readFileSync(join(repoRoot, "AGENTS.md"), "utf8"));
-  writeFileSync(join(target, "SPEC.md"), readFileSync(join(repoRoot, "SPEC.md"), "utf8"));
-  writeFileSync(join(target, "VISION.md"), readFileSync(join(repoRoot, "VISION.md"), "utf8"));
-
-  const apiPackagePath = join(target, "packages/api/package.json");
-  const apiPackage = JSON.parse(readFileSync(apiPackagePath, "utf8")) as {
-    name: string;
-    scripts: Record<string, string>;
-  };
-  apiPackage.name = `@${options.name}/api`;
-  apiPackage.scripts = apiScripts(options.runtime, options.backend);
-  const apiDev = (apiPackage as { devDependencies?: Record<string, string> }).devDependencies ?? {};
-  apiDev["oxlint-tsgolint"] = "7.1.2000";
-  if (options.runtime === "node") apiDev.tsrs = "7.1.0";
-  (apiPackage as { devDependencies?: Record<string, string> }).devDependencies = apiDev;
-  writeJson(apiPackagePath, apiPackage);
-
-  const qualityFast =
-    options.runtime === "bun"
-      ? "bun checks/scripts/check-structure.ts && bun checks/scripts/check-determinism.ts && bun checks/scripts/check-migrations.ts && bun checks/scripts/check-dbos-patch.ts && bun packages/api/src/core/generate.ts && bun checks/scripts/check-contracts.ts && bun test packages/api"
-      : "tsx checks/scripts/check-structure.ts && tsx checks/scripts/check-determinism.ts && tsx checks/scripts/check-migrations.ts && tsx checks/scripts/check-dbos-patch.ts && tsx packages/api/src/core/generate.ts && tsx checks/scripts/check-contracts.ts && pnpm --filter @APP/api test";
-
-  writeFileSync(
-    join(target, "pnpm-workspace.yaml"),
-    options.web === "none" ? "packages:\n  - packages/api\n" : "packages:\n  - packages/api\n  - packages/web\n",
-  );
-
-  writeJson(join(target, "package.json"), {
-    name: options.name,
-    private: true,
-    type: "module",
-    packageManager: options.runtime === "bun" ? undefined : "pnpm@10.33.4",
-    scripts: {
-      "quality:fast": qualityFast.replace("@APP/api", `@${options.name}/api`),
-      "quality:full":
-        options.runtime === "bun"
-          ? "bun run quality:fast && bun packages/api/src/db/migrate.ts"
-          : "pnpm quality:fast && pnpm --filter @" + options.name + "/api db:migrate",
-      "spec:generate":
-        options.runtime === "bun" ? "bun packages/api/src/core/generate.ts" : "pnpm --filter @" + options.name + "/api spec:generate",
-    },
-    devDependencies: {
-      oxlint: "1.98.0",
-      oxfmt: "0.83.0",
-      "@interfere/landmines": "0.4.0",
-      "dependency-cruiser": "18.9.1",
-      knip: "6.57.0",
-      lefthook: "2.3.3",
-      tsx: "4.21.0",
-      typescript: "7.1.2",
-      ...(options.runtime === "node" ? { tsrs: "7.1.0" } : {}),
-    },
+function writeApi(target: string, options: NewOptions): void {
+  const api = join(target, "packages/api");
+  copy(join("backends", options.backend), api);
+  editManifest(join(api, "package.json"), (manifest) => {
+    manifest.name = `@${options.name}/api`;
+    if (options.runtime === "bun") {
+      manifest.scripts = { ...manifest.scripts, ...bunScripts };
+      delete manifest.devDependencies?.tsx;
+    }
   });
+  replaceName(join(api, "src/app-info.ts"), options.name);
+  for (const file of readdirSync(join(api, "src/generated"))) replaceName(join(api, "src/generated", file), options.name);
+}
 
-  writeFileSync(
-    join(target, ".env.example"),
-    "DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack\nDSTACK_RUNTIME=" + options.runtime + "\nDSTACK_BACKEND=" + options.backend + "\n",
-  );
-  writeFileSync(
-    join(target, "README.md"),
-    `# ${options.name}\n\nGenerated by dstack new.\n\n- backend: ${options.backend}\n- web: ${options.web}\n- runtime: ${options.runtime}\n`,
-  );
+function writeWeb(target: string, options: NewOptions): void {
+  if (options.web === "none") return;
+  const web = join(target, "packages/web");
+  copy(join("cli/templates", `web-${options.web}`), web);
+  editManifest(join(web, "package.json"), (manifest) => {
+    manifest.name = `@${options.name}/web`;
+    manifest.dependencies = { [`@${options.name}/api`]: "workspace:*", ...manifest.dependencies };
+  });
+  const sources = readdirSync(web, { recursive: true, encoding: "utf8" }).filter((file) => /\.(ts|tsx|css|json)$/.test(file));
+  for (const file of sources) replaceName(join(web, file), options.name);
+}
+
+export function scaffold(options: NewOptions): void {
+  const target = resolve(options.dir);
+  if (existsSync(target)) throw new Error(`${target} already exists`);
+
+  writeApi(target, options);
+  writeWeb(target, options);
+  copy("checks", join(target, "checks"));
+  for (const file of ["AGENTS.md", "SPEC.md", "VISION.md"]) copy(file, join(target, file));
+  const skills = [
+    "dstack-core",
+    "fast-ci-checks",
+    options.backend === "classic" ? "backend-classic-dbos" : "backend-effect",
+    ...(options.web === "none" ? [] : ["frontend-web"]),
+  ];
+  for (const skill of skills) copy(join(".agents/skills", skill), join(target, ".agents/skills", skill));
+
+  for (const [path, contents] of Object.entries(appFiles(options))) {
+    mkdirSync(dirname(join(target, path)), { recursive: true });
+    writeFileSync(join(target, path), contents);
+  }
+  const env = readFileSync(join(target, ".env.example"), "utf8");
+  const secret = randomBytes(32).toString("base64url");
+  writeFileSync(join(target, ".env"), env.replace("BETTER_AUTH_SECRET=", `BETTER_AUTH_SECRET=${secret}`), { mode: 0o600 });
+
+  if (spawnSync("git", ["init", "--quiet", "--initial-branch=main"], { cwd: target }).status !== 0) {
+    console.warn("git init failed. Run it yourself before installing, so that the hooks are set up.");
+  }
 }

@@ -2,17 +2,43 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["cli/src/index.ts", "checks/scripts/*.ts"],
-      "project": ["cli/src/**/*.ts", "checks/scripts/**/*.ts"]
+      "entry": [
+        "checks/scripts/*.ts",
+        "checks/dependency-cruiser.mjs"
+      ],
+      "project": [
+        "checks/**/*.{ts,mjs}"
+      ],
+      "ignoreDependencies": [
+        "dependency-cruiser",
+        "lefthook"
+      ]
     },
     "packages/api": {
-      "entry": ["src/index.ts", "src/core/generate.ts"],
-      "project": ["src/**/*.ts"]
+      "entry": [
+        "tests/**/*.test.ts",
+        "tests/support/*-worker.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "tests/**/*.ts"
+      ],
+      "ignoreDependencies": [
+        "@effect/language-service"
+      ]
     },
     "packages/web": {
-      "entry": ["src/routes/**/*.tsx", "src/app/**/*.tsx", "app/**/*.tsx"],
-      "project": ["src/**/*.{ts,tsx}", "app/**/*.{ts,tsx}"]
+      "entry": [
+        "src/routes/**/*.tsx"
+      ],
+      "project": [
+        "**/*.{ts,tsx}"
+      ],
+      "ignoreDependencies": [
+        "@ui-sdk/core",
+        "tailwindcss"
+      ]
     }
   },
-  "ignoreDependencies": ["@types/pg"]
+  "ignoreExportsUsedInFile": true
 }

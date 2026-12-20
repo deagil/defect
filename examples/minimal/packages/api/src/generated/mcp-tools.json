@@ -4,7 +4,6 @@
       "name": "health.get",
       "description": "Return API health.",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "ping": {
@@ -13,26 +12,54 @@
         },
         "required": [
           "ping"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     {
       "name": "invoices.approve",
-      "description": "Approve an invoice.",
+      "description": "Approve an open invoice and start its payout.",
       "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
           "invoiceId": {
             "type": "string",
             "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
           }
         },
         "required": [
-          "invoiceId"
-        ],
-        "additionalProperties": false
+          "invoiceId",
+          "idempotencyKey"
+        ]
+      }
+    },
+    {
+      "name": "invoices.markPaid",
+      "description": "Record that an approved invoice was paid.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "chargeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "invoiceId",
+          "chargeId",
+          "idempotencyKey"
+        ]
       }
     }
   ]

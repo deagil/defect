@@ -9,6 +9,8 @@ export async function migrate(databaseUrl: string): Promise<void> {
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   try {
+    // Instances that start together take turns. Closing the connection releases the lock.
+    await client.query("SELECT pg_advisory_lock(hashtextextended('dstack_migrations', 0))");
     await client.query(`
       CREATE TABLE IF NOT EXISTS dstack_migrations (
         id text PRIMARY KEY,
@@ -43,4 +45,5 @@ if (invokedDirectly) {
     process.exit(1);
   }
   await migrate(databaseUrl);
+  console.log("migrations applied");
 }

@@ -1,27 +1,29 @@
+import { Data, type Duration, Effect } from "effect";
+
+export class PortFailure extends Data.TaggedError("PortFailure")<{ port: string; cause: unknown }> {}
+export class DeadlineExceeded extends Data.TaggedError("DeadlineExceeded")<{ port: string }> {}
+
 export type PortCall<T> = {
   name: string;
-  deadlineMs: number;
+  deadline: Duration.Input;
+  /** Must identify the business operation, so that every retry sends the same key. */
   idempotencyKey: string;
   run: (signal: AbortSignal) => Promise<T>;
 };
 
-export async function callPort<T>(call: PortCall<T>): Promise<T> {
-  if (!call.idempotencyKey) {
-    throw new Error(`${call.name} requires an idempotency key`);
-  }
-  if (!Number.isFinite(call.deadlineMs) || call.deadlineMs <= 0) {
-    throw new Error(`${call.name} requires a positive deadline`);
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), call.deadlineMs);
-  try {
-    return await call.run(controller.signal);
-  } catch (error) {
-    if (controller.signal.aborted) {
-      throw new Error(`${call.name} exceeded deadline of ${call.deadlineMs}ms`, { cause: error });
-    }
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+/**
+ * Runs an outbound call. A call that times out may still have succeeded remotely,
+ * which is why the key is required. Retry with Effect.retry around this.
+ */
+export function callPort<T>(call: PortCall<T>): Effect.Effect<T, PortFailure | DeadlineExceeded> {
+  if (!call.idempotencyKey) return Effect.die(new Error(`${call.name} requires an idempotency key`));
+  return Effect.tryPromise({
+    try: (signal) => call.run(signal),
+    catch: (cause) => new PortFailure({ port: call.name, cause }),
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: call.deadline,
+      orElse: () => Effect.fail(new DeadlineExceeded({ port: call.name })),
+    }),
+  );
 }

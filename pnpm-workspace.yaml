@@ -1,4 +1,5 @@
 packages:
   - cli
+  - backends/*
   - examples/minimal
   - examples/minimal/packages/api

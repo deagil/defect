@@ -1,14 +1,18 @@
 {
   "compilerOptions": {
-    "target": "ES2023",
-    "lib": ["ES2023"],
+    "target": "ES2024",
+    "lib": [
+      "ES2024"
+    ],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "plugins": [
       {
         "name": "@effect/language-service",
@@ -16,15 +20,22 @@
           "unstableApiUsage": "error"
         },
         "allowedUnstableApis": [
+          "effect/cluster",
+          "effect/crypto",
           "effect/http",
           "effect/sql",
           "effect/workflow",
-          "@effect/platform-node",
           "@effect/platform-bun",
+          "@effect/platform-node",
           "@effect/sql-pg"
         ]
       }
-    ]
+    ],
+    "resolveJsonModule": true,
+    "verbatimModuleSyntax": true
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "tests/**/*.ts"
+  ]
 }

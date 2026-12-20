@@ -1,2 +1,4 @@
-export { APPLICATION_VERSION, launchWorkflowRuntime } from "./runtime.js";
-export { healthWorkflowRegistered } from "./health.workflow.js";
+import type { WorkflowDef } from "../core/workflow.js";
+import { maintenance } from "./maintenance.workflow.js";
+
+export const workflows: WorkflowDef[] = [maintenance];

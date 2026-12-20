@@ -1,0 +1,230 @@
+import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { integer, pgTable, text } from "drizzle-orm/pg-core";
+import { Effect, ManagedRuntime, Schema } from "effect";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { type ActionDef, actionRegistry, defineAction, failure, type WriteSpec } from "../../src/core/action.js";
+import { ok } from "../../src/core/result.js";
+import { runAction } from "../../src/core/runner.js";
+import { createPool, databaseLayer } from "../../src/db/client.js";
+import { migrate } from "../../src/db/migrate.js";
+import {
+  auditLog,
+  domainEvents,
+  permissionGrants,
+  recordChanges,
+} from "../../src/db/platform-schema.js";
+import { temporaryDatabase } from "../support/database.js";
+
+const items = pgTable("items", { id: text("id").primaryKey(), amount: integer("amount").notNull() });
+const Input = Schema.Struct({
+  id: Schema.String,
+  amount: Schema.optionalKey(Schema.Finite),
+  secret: Schema.optionalKey(Schema.String),
+});
+const Output = Schema.Struct({ amount: Schema.Finite });
+const Positive = Schema.Struct({ amount: Schema.Finite.check(Schema.isGreaterThan(0)) });
+
+let handlerRuns = 0;
+
+const write = (name: string, handler: WriteSpec<typeof Input, typeof Output>["handler"]) =>
+  defineAction({
+    name,
+    kind: "write",
+    auth: "session",
+    permission: "items.write",
+    description: name,
+    input: Input,
+    output: Output,
+    events: ["items.changed"],
+    redact: ["secret"],
+    handler,
+  });
+
+const list: ActionDef[] = [
+  write(
+    "items.add",
+    Effect.fnUntraced(function* (ctx, input) {
+      handlerRuns += 1;
+      const where = eq(items.id, input.id);
+      const [row] = yield* ctx.db.select().from(items).where(where).for("update");
+      if (!row) return yield* failure("not_found", "no such item");
+      const amount = row.amount + (input.amount ?? 1);
+      yield* ctx.db.update(items).set({ amount }).where(where);
+      ctx.emit("items.changed", { id: input.id });
+      return { amount };
+    }),
+  ),
+  write(
+    "items.writeThenFail",
+    Effect.fnUntraced(function* (ctx, input) {
+      yield* ctx.db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
+      return yield* failure("conflict", "changed my mind");
+    }),
+  ),
+  write(
+    "items.throws",
+    Effect.fnUntraced(function* (ctx, input) {
+      yield* ctx.db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
+      return yield* Effect.die(new Error("secret detail"));
+    }),
+  ),
+  write(
+    "items.replace",
+    Effect.fnUntraced(function* (ctx, input) {
+      yield* ctx.db.delete(items).where(eq(items.id, input.id));
+      yield* ctx.db.insert(items).values({ id: input.id, amount: 5 });
+      return { amount: 5 };
+    }),
+  ),
+  write("items.undeclaredEvent", (ctx) =>
+    Effect.sync(() => {
+      ctx.emit("items.other", {});
+      return { amount: 1 };
+    }),
+  ),
+  defineAction({
+    name: "items.badOutput",
+    kind: "read",
+    auth: "public",
+    description: "Returns the wrong shape.",
+    input: Schema.Struct({}),
+    output: Positive,
+    handler: () => Effect.succeed({ amount: -1 }),
+  }),
+  defineAction({
+    name: "items.sneakyRead",
+    kind: "read",
+    auth: "public",
+    description: "Tries to write from a read.",
+    input: Schema.Struct({}),
+    output: Output,
+    handler: Effect.fnUntraced(function* (ctx) {
+      const [row] = yield* ctx.db.select({ amount: sql<number>`nextval('items_seq')::int` }).from(items);
+      return { amount: row?.amount ?? 0 };
+    }),
+  }),
+];
+const actions = actionRegistry(list);
+
+const connect = (pool: ReturnType<typeof createPool>) => drizzle({ client: pool });
+const start = (url: string) => ManagedRuntime.make(databaseLayer(url));
+
+describe("runAction", () => {
+  let database: Awaited<ReturnType<typeof temporaryDatabase>>;
+  let pool: ReturnType<typeof createPool>;
+  let db: ReturnType<typeof connect>;
+  let runtime: ReturnType<typeof start>;
+
+  beforeAll(async () => {
+    database = await temporaryDatabase();
+    await migrate(database.url);
+    pool = createPool(database.url);
+    db = connect(pool);
+    runtime = start(database.url);
+    await pool.query("CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); CREATE SEQUENCE items_seq");
+  });
+  beforeEach(async () => {
+    handlerRuns = 0;
+    await pool.query("TRUNCATE items, audit_log, record_changes, domain_events, idempotency_keys, permission_grants");
+    await db.insert(items).values([{ id: "one", amount: 1 }, { id: "two", amount: 2 }]);
+    await db.insert(permissionGrants).values(["alice", "bob"].map((actorId) => ({ actorId, permission: "items.write" })));
+  });
+  afterAll(async () => {
+    await runtime.dispose();
+    await pool.end();
+    await database.drop();
+  });
+
+  const run = (name: string, input: unknown, key: string | null = "k", actorId: string | null = "alice") =>
+    runtime.runPromise(runAction(actions, name, input, { actorId, requestId: "r", idempotencyKey: key }));
+  const amountOf = async (id: string) => (await db.select().from(items).where(eq(items.id, id)))[0]?.amount;
+
+  it("writes the change log, event and audit row with the change", async () => {
+    expect(await run("items.add", { id: "one", secret: "hunter2" })).toEqual(ok({ amount: 2 }));
+    const [change] = await db.select().from(recordChanges);
+    expect(change).toMatchObject({
+      tableName: "items",
+      recordId: "one",
+      op: "update",
+      before: { id: "one", amount: 1 },
+      after: { id: "one", amount: 2 },
+    });
+    expect(await db.select().from(domainEvents)).toMatchObject([{ name: "items.changed", payload: { id: "one" } }]);
+    expect(await db.select().from(auditLog)).toMatchObject([
+      { actorId: "alice", input: { id: "one", secret: "[redacted]" }, result: { ok: true } },
+    ]);
+  });
+
+  it("logs inserts and deletes", async () => {
+    await run("items.replace", { id: "one" });
+    const changes = await db.select({ op: recordChanges.op }).from(recordChanges);
+    expect(changes.map((change) => change.op).toSorted()).toEqual(["delete", "insert"]);
+  });
+
+  it.each([
+    ["items.writeThenFail", "conflict"],
+    ["items.throws", "internal"],
+  ])("%s rolls back and records the failure", async (name, code) => {
+    const result = await run(name, { id: "one" });
+    expect(result).toMatchObject({ ok: false, error: { code } });
+    expect(JSON.stringify(result)).not.toContain("secret detail");
+    expect(await amountOf("one")).toBe(1);
+    expect(await db.select().from(recordChanges)).toHaveLength(0);
+    expect(await db.select().from(auditLog)).toMatchObject([{ action: name, result: { ok: false } }]);
+  });
+
+  it("replays a stored result without running again", async () => {
+    const first = await run("items.add", { id: "one" });
+    expect(await run("items.add", { id: "one" })).toEqual(first);
+    expect(handlerRuns).toBe(1);
+  });
+
+  it("keeps each actor's keys apart", async () => {
+    await run("items.add", { id: "one" }, "same", "alice");
+    expect(await run("items.add", { id: "two" }, "same", "bob")).toEqual(ok({ amount: 3 }));
+  });
+
+  it("rejects a key reused with different input", async () => {
+    await run("items.add", { id: "one" });
+    expect(await run("items.add", { id: "two" })).toMatchObject({ error: { code: "conflict" } });
+    expect(await amountOf("two")).toBe(2);
+  });
+
+  it("runs once when the same key arrives many times at once", async () => {
+    const results = await Promise.all(Array.from({ length: 12 }, () => run("items.add", { id: "one" })));
+    expect(results).toEqual(Array.from({ length: 12 }, () => ok({ amount: 2 })));
+    expect(handlerRuns).toBe(1);
+  });
+
+  it("does not store a failure, so the same key can be retried", async () => {
+    await run("items.add", { id: "three" });
+    await db.insert(items).values({ id: "three", amount: 3 });
+    expect(await run("items.add", { id: "three" })).toEqual(ok({ amount: 4 }));
+  });
+
+  it("refuses an actor without the permission, and records the attempt", async () => {
+    expect(await run("items.add", { id: "one" }, "k", "mallory")).toMatchObject({ error: { code: "forbidden" } });
+    expect(await db.select().from(auditLog).where(eq(auditLog.actorId, "mallory"))).toHaveLength(1);
+    expect(handlerRuns).toBe(0);
+  });
+
+  it("uses server-issued grants instead of the table when they are given", async () => {
+    const request = { actorId: "alice", requestId: "r", idempotencyKey: "k", grants: [] };
+    expect(await runtime.runPromise(runAction(actions, "items.add", { id: "one" }, request))).toMatchObject({
+      error: { code: "forbidden" },
+    });
+  });
+
+  it.each([
+    ["items.add", null, "alice", "idempotency_required"],
+    ["items.add", "k", null, "unauthenticated"],
+    ["constructor", "k", "alice", "not_found"],
+    ["items.badOutput", null, null, "internal"],
+    ["items.sneakyRead", null, null, "internal"],
+    ["items.undeclaredEvent", "k", "alice", "internal"],
+  ])("%s with key %s as %s gives %s", async (name, key, actorId, code) => {
+    expect(await run(name, { id: "one" }, key, actorId)).toMatchObject({ ok: false, error: { code } });
+    expect(await amountOf("one")).toBe(1);
+  });
+});

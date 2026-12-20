@@ -1,4 +1,4 @@
-# dstack API
+# dstack-app API
 
 Call POST /actions/:name. Writes require Idempotency-Key.
 

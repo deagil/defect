@@ -9,20 +9,22 @@ Use this skill when a hook, local gate, or CI job fails.
 
 ## Gates
 
-- `quality:fast` under 9 seconds: structure, lint, types, determinism, migrations, contract drift, unit tests
-- `quality:full` under 2 minutes median: real Postgres, crash and deploy recovery, E2E
+Both run `checks/scripts/quality.ts`, which prints the output of each check that fails.
+
+- `quality:fast`: under 9 seconds, no database
+- `quality:full`: adds integration tests against Postgres, and the web build
 
 ## Repair order
 
-1. Read the failing command. Do not rerun blindly.
-2. If `generated/` drifted, run the spec generator and inspect the action change that caused it.
-3. If the import graph failed, move the import. Do not add an exception.
-4. If a migration check failed, add a new numbered SQL file. Do not edit an applied migration.
-5. If `check-dbos-patch` failed, restore `applicationVersion` and the patch marker.
-6. Re-run the same command CI runs.
+1. Read the failing check. Do not rerun blindly.
+2. `contracts`: run `spec:generate`, and read the diff to confirm the API change is intended.
+3. `imports`: move the code. The rule's comment says where. Do not add an exception.
+4. `migrations`: add a new numbered SQL file. Do not edit one that has been applied.
+5. `unit tests`, on a workflow history: a run in progress would break. Use `ctx.patch()` and keep the old path. Do not edit the history.
+6. `unused code`: delete it, or use it.
 
 ## Do not
 
 - Skip hooks
-- Raise timeouts to hide a slow check that belongs on `quality:full`
-- Mark a required check optional
+- Retry, or raise a timeout, to hide a failure
+- Make a required check optional

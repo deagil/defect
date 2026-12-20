@@ -1,0 +1,75 @@
+// Runs the quality gate: `quality.ts fast` before every push, `quality.ts full` on pull requests.
+// Hooks, CI and people all use this file, so a check added here runs everywhere.
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+type Check = { name: string; command: string[]; cwd?: string };
+
+const root = process.cwd();
+const api = join(root, "packages/api");
+const isBun = "bun" in process.versions;
+const usesEffect = readFileSync(join(api, "package.json"), "utf8").includes('"effect"');
+const hasWeb = existsSync(join(root, "packages/web"));
+
+const script = (name: string): string[] => [
+  process.execPath,
+  ...(isBun ? [] : ["--import", "tsx"]),
+  `checks/scripts/${name}.ts`,
+];
+const tool = (name: string, ...args: string[]): string[] => (isBun ? ["bunx", name, ...args] : ["pnpm", "exec", name, ...args]);
+const tests = (folder: string): string[] => (isBun ? ["bun", "test", `tests/${folder}`] : tool("vitest", "run", `tests/${folder}`));
+
+const fast: Check[] = [
+  { name: "structure", command: script("check-structure") },
+  { name: "determinism", command: script("check-determinism") },
+  { name: "migrations", command: script("check-migrations") },
+  { name: "contracts", command: script("check-contracts") },
+  { name: "imports", command: tool("depcruise", "--config", "checks/dependency-cruiser.mjs", "packages") },
+  { name: "unused code", command: tool("knip", "--config", "checks/knip.json") },
+  { name: "lint", command: tool("oxlint", "--type-aware", "-c", "checks/oxlintrc.json", "packages") },
+  { name: "types", command: tool("tsc", "--noEmit"), cwd: api },
+  { name: "unit tests", command: tests("unit"), cwd: api },
+  ...(usesEffect
+    ? [{ name: "effect", command: tool("effect-tsgo", "diagnostics", "--project", "tsconfig.json", "--strict"), cwd: api }]
+    : []),
+  ...(hasWeb ? [{ name: "web types", command: tool("tsc", "--noEmit"), cwd: join(root, "packages/web") }] : []),
+];
+
+// One at a time: these boot servers and databases.
+const slow: Check[] = [
+  { name: "integration tests", command: tests("integration"), cwd: api },
+  ...(hasWeb ? [{ name: "web build", command: isBun ? ["bun", "run", "build"] : ["pnpm", "build"], cwd: join(root, "packages/web") }] : []),
+];
+
+async function run(check: Check): Promise<boolean> {
+  const started = performance.now();
+  const [command = "", ...args] = check.command;
+  const child = spawn(command, args, { cwd: check.cwd ?? root, stdio: ["ignore", "pipe", "pipe"] });
+  let output = "";
+  child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  const code = await new Promise<number>((resolve) => {
+    child.on("error", (error) => {
+      output += error.message;
+      resolve(1);
+    });
+    child.on("close", (status) => resolve(status ?? 1));
+  });
+  const seconds = ((performance.now() - started) / 1000).toFixed(1);
+  console.log(`${code === 0 ? "pass" : "FAIL"}  ${check.name} (${seconds}s)`);
+  if (code !== 0) console.log(output.trimEnd());
+  return code === 0;
+}
+
+const mode = process.argv[2];
+if (mode !== "fast" && mode !== "full") {
+  console.error("usage: quality.ts fast|full");
+  process.exit(2);
+}
+
+const results = await Promise.all(fast.map(run));
+if (mode === "full") {
+  for (const check of slow) results.push(await run(check));
+}
+if (results.includes(false)) process.exit(1);

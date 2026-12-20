@@ -1,104 +1,184 @@
-import { randomUUID } from "node:crypto";
-import { Schema } from "effect";
-import type pg from "pg";
-import type { ActionDef, RecordChange } from "./action.js";
-import { err, type Result } from "./result.js";
+import { createHash, randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { Cause, Effect } from "effect";
+import { AppDb } from "../db/client.js";
+import { auditLog, domainEvents, idempotencyKeys, permissionGrants, recordChanges } from "../db/platform-schema.js";
+import {
+  type ActionDef,
+  type ActionRegistry,
+  failure,
+  findAction,
+  type Prepared,
+  type RunRequest,
+  type WriteContext,
+} from "./action.js";
+import { canonicalJson, toJson } from "./json.js";
+import { err, ok, type Result } from "./result.js";
+import { type Executor, type RecordChange, trackWrites } from "./tracked-db.js";
 
-export type RunRequest = {
-  actorId: string | null;
-  requestId: string;
-  idempotencyKey: string | null;
-};
+function hashInput(input: unknown): string {
+  return createHash("sha256").update(canonicalJson(toJson(input))).digest("hex");
+}
 
-export async function runAction(
-  pool: pg.Pool,
-  actions: Record<string, ActionDef>,
+function redact(action: ActionDef, value: unknown): unknown {
+  const json = toJson(value);
+  if (action.redact.length === 0 || !json || typeof json !== "object" || Array.isArray(json)) return json;
+  return Object.fromEntries(
+    Object.entries(json).map(([key, item]) => [key, action.redact.includes(key) ? "[redacted]" : item]),
+  );
+}
+
+function auditRow(action: ActionDef, input: unknown, result: Result<unknown>, request: RunRequest) {
+  return {
+    id: randomUUID(),
+    at: new Date(),
+    actorId: request.actorId,
+    action: action.name,
+    kind: action.kind,
+    input: redact(action, input),
+    result: result.ok ? { ok: true, value: redact(action, result.value) } : result,
+    idempotencyKey: request.idempotencyKey,
+    requestId: request.requestId,
+  };
+}
+
+const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, request: RunRequest) {
+  if (action.auth === "public") return true;
+  if (!action.permission || !request.actorId) return false;
+  if (request.grants) return request.grants.includes(action.permission);
+  const db = yield* AppDb;
+  const rows = yield* db
+    .select({ permission: permissionGrants.permission })
+    .from(permissionGrants)
+    .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, action.permission)))
+    .limit(1);
+  return rows.length > 0;
+});
+
+const runWrite = Effect.fn("runWrite")(function* (
+  tx: Executor,
+  action: ActionDef,
+  prepared: Prepared<WriteContext>,
+  request: RunRequest,
+  key: string,
+) {
+  const actor = request.actorId ?? "";
+  const inputHash = hashInput(prepared.input);
+
+  // Simultaneous calls with the same key queue here, so the handler runs once.
+  const lock = canonicalJson([actor, action.name, key]);
+  yield* tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`);
+  const [stored] = yield* tx
+    .select()
+    .from(idempotencyKeys)
+    .where(
+      and(eq(idempotencyKeys.actorId, actor), eq(idempotencyKeys.action, action.name), eq(idempotencyKeys.key, key)),
+    );
+  if (stored) {
+    if (stored.inputHash === inputHash) return stored.response;
+    return yield* failure("conflict", "This idempotency key was already used with different input");
+  }
+
+  const changes: RecordChange[] = [];
+  const events: { name: string; payload: unknown }[] = [];
+  const value = yield* prepared.run({
+    db: trackWrites(tx, changes),
+    actorId: request.actorId,
+    requestId: request.requestId,
+    idempotencyKey: key,
+    emit: (event, payload) => {
+      if (!action.events.includes(event)) throw new Error(`${action.name} does not declare the event ${event}`);
+      events.push({ name: event, payload });
+    },
+  });
+
+  const audit = auditRow(action, prepared.input, ok(value), request);
+  yield* tx.insert(auditLog).values(audit);
+  if (changes.length > 0) {
+    yield* tx.insert(recordChanges).values(
+      changes.map((change) => ({
+        ...change,
+        id: randomUUID(),
+        at: audit.at,
+        auditId: audit.id,
+        before: toJson(change.before),
+        after: toJson(change.after),
+      })),
+    );
+  }
+  if (events.length > 0) {
+    yield* tx.insert(domainEvents).values(
+      events.map((event) => ({
+        id: randomUUID(),
+        at: audit.at,
+        auditId: audit.id,
+        name: event.name,
+        payload: toJson(event.payload),
+      })),
+    );
+  }
+  yield* tx
+    .insert(idempotencyKeys)
+    .values({ actorId: actor, action: action.name, key, inputHash, response: value, createdAt: audit.at });
+  return value;
+});
+
+const perform = Effect.fn("perform")(function* (action: ActionDef, rawInput: unknown, request: RunRequest) {
+  const db = yield* AppDb;
+  if (!(yield* isPermitted(action, request))) {
+    return yield* failure("forbidden", `Requires the ${action.permission} permission`);
+  }
+  if (action.kind === "read") {
+    const prepared = yield* action.prepare(rawInput);
+    return yield* db.transaction(
+      (tx) => prepared.run({ db: tx, actorId: request.actorId, requestId: request.requestId }),
+      { accessMode: "read only" },
+    );
+  }
+  const prepared = yield* action.prepare(rawInput);
+  const key = request.idempotencyKey;
+  if (!key) return yield* failure("idempotency_required", "Writes require an idempotency key");
+  return yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key));
+});
+
+const badRequest = new Set(["invalid_input", "idempotency_required"]);
+
+/**
+ * The only way to run an action. Returns a result for every outcome, including unexpected
+ * failures, which are logged here and reported to the caller as "internal".
+ */
+export const runAction = Effect.fn("runAction")(function* (
+  actions: ActionRegistry,
   name: string,
   rawInput: unknown,
   request: RunRequest,
-): Promise<Result<unknown>> {
-  const action = actions[name];
+) {
+  const action = findAction(actions, name);
   if (!action) return err("not_found", `Unknown action ${name}`);
+  if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
 
-  let input: unknown;
-  try {
-    input = Schema.decodeUnknownSync(action.input)(rawInput);
-  } catch (error) {
-    return err("invalid_input", error instanceof Error ? error.message : "invalid input");
-  }
+  const result: Result<unknown> = yield* perform(action, rawInput, request).pipe(
+    Effect.map(ok),
+    Effect.catchTag("ActionFailure", (error) => Effect.succeed(err(error.code, error.message))),
+    Effect.catchCause((cause) =>
+      Effect.logError(`action ${name} failed (request ${request.requestId})\n${Cause.pretty(cause)}`).pipe(
+        Effect.as(err("internal", "Something went wrong")),
+      ),
+    ),
+  );
 
-  if (action.auth === "session" && !request.actorId) {
-    return err("unauthenticated", "Sign in required");
-  }
-  if (action.kind === "write" && !request.idempotencyKey) {
-    return err("idempotency_required", "Writes require an idempotency key");
-  }
-
-  if (action.kind === "write" && request.idempotencyKey) {
-    const existing = await pool.query("SELECT response FROM idempotency_keys WHERE key = $1", [
-      request.idempotencyKey,
-    ]);
-    if (existing.rows[0]) return existing.rows[0].response as Result<unknown>;
-  }
-
-  const client = await pool.connect();
-  try {
-    if (action.kind === "write") await client.query("BEGIN");
-    const changes: RecordChange[] = [];
-    const result = await action.handler(
-      {
-        actorId: request.actorId,
-        requestId: request.requestId,
-        idempotencyKey: request.idempotencyKey,
-        recordChange: (change) => {
-          changes.push(change);
-        },
-      },
-      input as never,
-    );
-
-    const auditId = randomUUID();
-    await client.query(
-      `INSERT INTO audit_log (id, at, actor_id, action, kind, input, result, idempotency_key, request_id)
-       VALUES ($1, now(), $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8)`,
-      [
-        auditId,
-        request.actorId,
-        action.name,
-        action.kind,
-        JSON.stringify(input),
-        JSON.stringify(result),
-        request.idempotencyKey,
-        request.requestId,
-      ],
-    );
-    for (const change of changes) {
-      await client.query(
-        `INSERT INTO record_changes (id, at, audit_id, table_name, record_id, op, before, after)
-         VALUES ($1, now(), $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
-        [
-          randomUUID(),
-          auditId,
-          change.tableName,
-          change.recordId,
-          change.op,
-          JSON.stringify(change.before),
-          JSON.stringify(change.after),
-        ],
+  // Successful writes were audited inside their transaction. Everything else is recorded here.
+  const rejectedEarly = !result.ok && badRequest.has(result.error.code);
+  if (!rejectedEarly && (action.kind === "write" ? !result.ok : action.auditRead)) {
+    const db = yield* AppDb;
+    yield* db
+      .insert(auditLog)
+      .values(auditRow(action, rawInput, result, request))
+      .pipe(
+        Effect.catchCause((cause) =>
+          Effect.logError(`could not audit ${name} (request ${request.requestId})\n${Cause.pretty(cause)}`),
+        ),
       );
-    }
-    if (action.kind === "write" && request.idempotencyKey && result.ok) {
-      await client.query(
-        `INSERT INTO idempotency_keys (key, action, response, created_at) VALUES ($1, $2, $3::jsonb, now())`,
-        [request.idempotencyKey, action.name, JSON.stringify(result)],
-      );
-    }
-    if (action.kind === "write") await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    if (action.kind === "write") await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
   }
-}
+  return result;
+});

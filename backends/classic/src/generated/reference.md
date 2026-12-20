@@ -8,4 +8,5 @@ Return API health.
 
 - kind: read
 - auth: public
+- permission: none
 - events: none

@@ -20,16 +20,25 @@ Use this skill when `--backend effect` is selected.
 
 ## Required checks
 
-- `effect-tsgo` diagnostics are a required check
-- `unstableApiUsage` stays on. Allow only the Effect platform modules the app actually uses: `effect/http`, `effect/sql`, `effect/workflow`
+- `effect-tsgo` diagnostics run in `quality:fast`. `tsc` and `bun check` miss an Effect that is never run.
+- `unstableApiUsage` stays on. `tsconfig.json` lists the unstable modules this backend uses on purpose.
+
+## Handlers
+
+- Return an Effect. Yield `failure(code, message)` for an expected failure, which also rolls back.
+- `ctx.db` methods are Effects. One that is not yielded does nothing.
 
 ## Workflow rules
 
-- Stable workflow tag
-- `idempotencyKey` from the payload
+- Stable workflow tag, and an `idempotencyKey` from the payload
 - Side effects in named `Activity` values
-- `DurableClock` for timers
-- Postgres engine outside tests
+- `DurableClock` for timers, and `ClusterCron` for schedules
+
+## Known gaps
+
+- The engine is single-process. Run one instance.
+- Actions cannot start a workflow in their own transaction.
+- Saved histories are not replayed, so there is no check that a workflow change is safe for runs in progress.
 
 ## Runtime
 

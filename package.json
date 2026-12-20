@@ -3,18 +3,20 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.33.4",
-  "workspaces": [
-    "cli",
-    "examples/minimal",
-    "examples/minimal/packages/api"
-  ],
   "scripts": {
     "dstack": "node cli/dist/index.js",
     "build": "pnpm --filter dstack build",
-    "example:fast": "pnpm --filter dstack-minimal quality:fast"
+    "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src scripts checks",
+    "sync": "tsx scripts/sync.ts",
+    "check:sync": "tsx scripts/sync.ts --check",
+    "smoke": "tsx scripts/smoke.ts"
   },
   "devDependencies": {
+    "@interfere/landmines": "0.4.0",
+    "@types/node": "22.19.1",
+    "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.1.2000",
-    "tsrs": "7.1.0"
+    "tsx": "4.21.0",
+    "typescript": "7.1.2"
   }
 }

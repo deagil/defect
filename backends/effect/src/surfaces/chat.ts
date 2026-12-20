@@ -1,30 +1,27 @@
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { actions } from "../actions/index.js";
+import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
-import type pg from "pg";
+import { type ActorOptions, resolveActor } from "./actor.js";
+import { sendResult } from "./respond.js";
 
-export function chatRoutes(opts: { pool: pg.Pool }) {
-  return HttpRouter.add("POST", "/chat", () =>
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const body = (yield* request.json) as { action?: string; input?: unknown };
-      if (!body.action) {
-        return HttpServerResponse.jsonUnsafe(
-          { ok: false, error: { code: "invalid_input", message: "action is required" } },
-          { status: 400 },
-        );
-      }
-      const result = yield* Effect.promise(() =>
-        runAction(opts.pool, actions, body.action ?? "", body.input ?? {}, {
-          actorId: null,
-          requestId: crypto.randomUUID(),
-          idempotencyKey: request.headers["idempotency-key"] ?? null,
-        }),
-      );
-      return HttpServerResponse.jsonUnsafe(result);
+const Message = Schema.Struct({ action: Schema.String, input: Schema.optionalKey(Schema.Unknown) });
+
+export function chatRoutes(options: ActorOptions) {
+  return HttpRouter.add(
+    "POST",
+    "/chat",
+    Effect.fn("POST /chat")(function* (request) {
+      const message = yield* request.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Message)), Effect.option);
+      if (Option.isNone(message)) return sendResult(err("invalid_input", "Send { action, input }"));
+      const headers = new Headers(request.headers);
+      const result = yield* runAction(actions, message.value.action, message.value.input ?? {}, {
+        actorId: yield* Effect.promise(() => resolveActor(headers, options)),
+        requestId: crypto.randomUUID(),
+        idempotencyKey: headers.get("idempotency-key"),
+      });
+      return sendResult(result);
     }),
   );
 }

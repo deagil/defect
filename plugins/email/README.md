@@ -4,7 +4,7 @@ Keep this recipe when the app sends mail. Cut it when it does not.
 
 ## What it adds
 
-Resend lives behind `packages/api/src/integrations/email.ts`. Actions call a typed port. The adapter is the only module that imports the Resend SDK.
+Resend lives behind `packages/api/src/integrations/email.ts`. Workflow steps call a typed port. The adapter is the only module that imports the Resend SDK.
 
 ## Rules
 
@@ -15,8 +15,8 @@ Resend lives behind `packages/api/src/integrations/email.ts`. Actions call a typ
 ## Keep
 
 1. Add the port and adapter under `integrations/`.
-2. Call the port from an action or a workflow activity.
-3. Record the provider message id on the audit trail.
+2. Call the port from a workflow step. Start that workflow from the action.
+3. Record the provider message id with `ctx.runAction`.
 
 ## Cut
 

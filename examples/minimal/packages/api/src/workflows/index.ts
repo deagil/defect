@@ -1,2 +1,5 @@
-export { APPLICATION_VERSION, launchWorkflowRuntime } from "./runtime.js";
-export { approveInvoiceWorkflowRegistered, bindWorkflowDb } from "./approve-invoice.workflow.js";
+import type { WorkflowDef } from "../core/workflow.js";
+import { invoicePayout } from "./invoice-payout.workflow.js";
+import { maintenance } from "./maintenance.workflow.js";
+
+export const workflows: WorkflowDef[] = [invoicePayout, maintenance];
