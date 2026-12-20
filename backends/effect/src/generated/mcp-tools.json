@@ -1,0 +1,24 @@
+{
+  "tools": [
+    {
+      "name": "health.get",
+      "description": "Return API health.",
+      "inputSchema": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ping": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ping"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      }
+    }
+  ]
+}

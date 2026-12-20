@@ -1,0 +1,22 @@
+{
+  "name": "dstack-minimal",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/api"],
+  "scripts": {
+    "quality:fast": "tsx checks/scripts/check-structure.ts && tsx checks/scripts/check-determinism.ts && tsx checks/scripts/check-migrations.ts && DSTACK_BACKEND=classic tsx checks/scripts/check-dbos-patch.ts && pnpm --filter @dstack/api spec:generate && tsx checks/scripts/check-contracts.ts && pnpm --filter @dstack/api typecheck && pnpm --filter @dstack/api lint && pnpm --filter @dstack/api test",
+    "quality:full": "pnpm quality:fast && pnpm --filter @dstack/api db:migrate && pnpm --filter @dstack/api test:e2e",
+    "spec:generate": "pnpm --filter @dstack/api spec:generate"
+  },
+  "devDependencies": {
+    "@interfere/landmines": "0.4.0",
+    "dependency-cruiser": "18.9.1",
+    "knip": "6.57.0",
+    "lefthook": "2.3.3",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "tsx": "4.21.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "typescript": "7.1.2"
+  }
+}

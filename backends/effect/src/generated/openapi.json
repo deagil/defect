@@ -1,0 +1,70 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "dstack API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/actions/health.get": {
+      "post": {
+        "operationId": "health.get",
+        "summary": "Return API health.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "dialect": "draft-2020-12",
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ping": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ping"
+                  ],
+                  "additionalProperties": true
+                },
+                "definitions": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Action result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "dialect": "draft-2020-12",
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "ok"
+                        ]
+                      },
+                      "ping": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "ping"
+                    ],
+                    "additionalProperties": true
+                  },
+                  "definitions": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

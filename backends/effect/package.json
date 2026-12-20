@@ -1,0 +1,36 @@
+{
+  "name": "@dstack/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "start": "tsx src/index.ts",
+    "spec:generate": "tsx src/core/generate.ts",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "effect:check": "effect-tsgo diagnostics --project tsconfig.json --strict",
+    "lint": "oxlint --type-aware -c ../../checks/oxlintrc.json src",
+    "test": "vitest run",
+    "prepare": "effect-tsgo patch"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "4.2.1",
+    "@effect/platform-node": "4.2.1",
+    "@effect/sql-pg": "4.2.1",
+    "@scalar/hono-api-reference": "0.12.34",
+    "better-auth": "1.7.31",
+    "drizzle-orm": "1.0.0-rc.6",
+    "effect": "4.2.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.79.0",
+    "@types/node": "22.19.1",
+    "@types/pg": "8.16.0",
+    "oxlint": "1.98.0",
+    "tsx": "4.21.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

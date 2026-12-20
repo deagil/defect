@@ -1,0 +1,39 @@
+{
+  "tools": [
+    {
+      "name": "health.get",
+      "description": "Return API health.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ping": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ping"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "invoices.approve",
+      "description": "Approve an invoice.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "invoiceId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

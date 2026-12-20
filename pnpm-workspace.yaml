@@ -1,0 +1,4 @@
+packages:
+  - cli
+  - examples/minimal
+  - examples/minimal/packages/api

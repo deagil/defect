@@ -1,0 +1,18 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["cli/src/index.ts", "checks/scripts/*.ts"],
+      "project": ["cli/src/**/*.ts", "checks/scripts/**/*.ts"]
+    },
+    "packages/api": {
+      "entry": ["src/index.ts", "src/core/generate.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "packages/web": {
+      "entry": ["src/routes/**/*.tsx", "src/app/**/*.tsx", "app/**/*.tsx"],
+      "project": ["src/**/*.{ts,tsx}", "app/**/*.{ts,tsx}"]
+    }
+  },
+  "ignoreDependencies": ["@types/pg"]
+}
