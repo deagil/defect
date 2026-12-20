@@ -1,5 +1,4 @@
-import { Effect, Layer, Option } from "effect";
-import * as HttpEffect from "effect/http/HttpEffect";
+import { Effect, Layer, Result } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { actions } from "../actions/index.js";
@@ -9,6 +8,7 @@ import { runAction } from "../core/runner.js";
 import openapi from "../generated/openapi.json" with { type: "json" };
 import { docsHtml } from "./docs-page.js";
 import { type ActorOptions, resolveActor } from "./actor.js";
+import { fromLimitedWebHandler } from "./body-limit.js";
 import { sendResult } from "./respond.js";
 
 export function httpRoutes(options: ActorOptions) {
@@ -16,7 +16,7 @@ export function httpRoutes(options: ActorOptions) {
     HttpRouter.add(
       "*",
       "/api/auth/*",
-      HttpEffect.fromWebHandler((request) => options.auth.handler(request)),
+      fromLimitedWebHandler((request) => options.auth.handler(request)),
     ),
     HttpRouter.add("GET", "/openapi.json", HttpServerResponse.jsonUnsafe(openapi)),
     HttpRouter.add("GET", "/docs", HttpServerResponse.text(docsHtml, { contentType: "text/html" })),
@@ -25,12 +25,18 @@ export function httpRoutes(options: ActorOptions) {
       "/actions/:name",
       Effect.fn("POST /actions/:name")(function* (request) {
         const { name = "" } = yield* HttpRouter.params;
-        const input = yield* Effect.option(request.json);
-        if (Option.isNone(input)) return sendResult(err("invalid_input", "The body must be valid JSON"));
+        const input = yield* Effect.result(request.json);
+        // BodyTooLarge must reach the body-limit middleware, which answers 413 too_large.
+        if (Result.isFailure(input)) {
+          if (input.failure.reason._tag === "RequestParseError" && input.failure.reason.reason === "BodyTooLarge") {
+            return yield* input.failure;
+          }
+          return sendResult(err("invalid_input", "The body must be valid JSON"));
+        }
 
         const headers = new Headers(request.headers);
         const needsActor = findAction(actions, name)?.auth === "session";
-        const result = yield* runAction(actions, name, input.value, {
+        const result = yield* runAction(actions, name, input.success, {
           actorId: needsActor ? yield* Effect.promise(() => resolveActor(headers, options)) : null,
           requestId: headers.get("x-request-id") ?? crypto.randomUUID(),
           idempotencyKey: headers.get("idempotency-key"),

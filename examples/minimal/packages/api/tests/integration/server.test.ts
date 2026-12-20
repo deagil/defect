@@ -64,37 +64,63 @@ describe("the running server", () => {
     expect(result).toMatchObject({ status: 413, body: { ok: false, error: { code: "too_large" } } });
   });
 
-  it("stops reading a body over 1 MB sent without a length", async () => {
-    // Sends 64 KB chunks with no length until the server answers or closes, up to 4 MB.
-    const outcome = await new Promise<number | "closed">((resolve) => {
-      const request = httpRequest(`${server.url}/actions/health.get`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        agent: false,
-      });
-      const chunk = Buffer.alloc(64 * 1024, "x");
-      let sent = 0;
-      const send = (): void => {
-        while (sent < 4 * 1024 * 1024 && !request.destroyed) {
-          sent += chunk.length;
-          if (!request.write(chunk)) {
-            request.once("drain", send);
-            return;
-          }
-        }
-        request.end();
-      };
-      request.on("response", (response) => {
-        resolve(response.statusCode ?? 0);
-        response.resume();
-        request.destroy();
-      });
-      request.on("error", () => resolve("closed"));
-      send();
-    });
-    expect([400, 413, "closed"]).toContain(outcome);
-    expect(await post(`${server.url}/actions/health.get`, { ping: "still up" })).toMatchObject({ status: 200 });
-  });
+  it.each(["/actions/health.get", "/mcp", "/api/auth/sign-up/email"])(
+    "refuses a chunked body over 1 MB sent to %s without a length",
+    async (path) => {
+      // Sends 64 KB chunks with no length until the server answers or closes, up to 4 MB.
+      const sendChunked = () =>
+        new Promise<{ status: number | "closed"; body: unknown }>((resolve) => {
+          const request = httpRequest(`${server.url}${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", connection: "close" },
+            agent: false,
+          });
+          const chunk = Buffer.alloc(64 * 1024, "x");
+          let sent = 0;
+          let answered = false;
+          const send = (): void => {
+            while (sent < 4 * 1024 * 1024 && !request.destroyed) {
+              sent += chunk.length;
+              if (!request.write(chunk)) {
+                request.once("drain", send);
+                return;
+              }
+            }
+            request.end();
+          };
+          request.on("response", (response) => {
+            answered = true;
+            const parts: Buffer[] = [];
+            const finish = (): void => {
+              const text = Buffer.concat(parts).toString();
+              let body: unknown = text;
+              try {
+                body = JSON.parse(text);
+              } catch {
+                // Keep the raw text when the refusal is not JSON.
+              }
+              resolve({ status: response.statusCode ?? 0, body });
+            };
+            response.on("data", (part: Buffer) => parts.push(part));
+            response.on("end", finish);
+            response.on("error", finish);
+          });
+          request.on("error", () => {
+            if (!answered) resolve({ status: "closed", body: undefined });
+          });
+          send();
+        });
+      // A reset can beat the 413 onto the socket; try once more before failing.
+      const first = await sendChunked();
+      const outcome = first.status === "closed" ? await sendChunked() : first;
+      expect(outcome).toMatchObject({ status: 413, body: { ok: false, error: { code: "too_large" } } });
+      // A 413 can close a pooled fetch socket that still held an unread body; the next call may need a new one.
+      const alive = await post(`${server.url}/actions/health.get`, { ping: "still up" }).catch(() =>
+        post(`${server.url}/actions/health.get`, { ping: "still up" }),
+      );
+      expect(alive).toMatchObject({ status: 200 });
+    },
+  );
 
   it("refuses to start without an auth secret", async () => {
     const boot = bootServer({ DATABASE_URL: database.url, BETTER_AUTH_SECRET: "" });
