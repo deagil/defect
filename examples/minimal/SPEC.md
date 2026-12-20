@@ -176,7 +176,7 @@ Formatting uses oxfmt on Node and `bun fmt` on Bun. Both read `.oxfmtrc.json` an
 
 Integration tests boot the real server in its own process. Each test file creates and drops its own database.
 
-The `required` CI job fails unless both gates succeed. Make it the required check on `main`.
+Generated apps gate the `required` CI job on two jobs, `quality:fast` and `quality:full`. The `dstack` repository itself gates `required` on three jobs: `repository`, `example`, and `generated-app`. Make `required` the required check on `main`.
 
 ## 11. Runtime
 

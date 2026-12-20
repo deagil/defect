@@ -208,6 +208,13 @@ describe("runAction", () => {
     expect(handlerRuns).toBe(0);
   });
 
+  it("does not audit rejected input", async () => {
+    expect(await run("items.add", { amount: 1 })).toMatchObject({ error: { code: "invalid_input" } });
+    expect(await run("items.add", { id: "one" }, null)).toMatchObject({ error: { code: "idempotency_required" } });
+    expect(await db.select().from(auditLog)).toHaveLength(0);
+    expect(handlerRuns).toBe(0);
+  });
+
   it("uses server-issued grants instead of the table when they are given", async () => {
     const request = { actorId: "alice", requestId: "r", idempotencyKey: "k", grants: [] };
     expect(await runAction(db, actions, "items.add", { id: "one" }, request)).toMatchObject({

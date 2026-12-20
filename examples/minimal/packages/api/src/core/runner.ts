@@ -213,7 +213,10 @@ export async function runAction(
   }
 
   // Successful writes were audited inside their transaction. Everything else is recorded here.
-  if (action.kind === "write" ? !result.ok : action.auditRead) {
+  // Rejected input is not recorded.
+  const rejectedEarly =
+    !result.ok && (result.error.code === "invalid_input" || result.error.code === "idempotency_required");
+  if (!rejectedEarly && (action.kind === "write" ? !result.ok : action.auditRead)) {
     await db
       .insert(auditLog)
       .values(auditRow(action, input, result, request))

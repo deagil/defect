@@ -1,6 +1,5 @@
 import { Server, type Tool, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { Effect, Layer } from "effect";
-import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import type { WorkflowEngine } from "effect/workflow";
 import { actions } from "../actions/index.js";
@@ -10,6 +9,7 @@ import { runAction } from "../core/runner.js";
 import type { AppDb } from "../db/client.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
 import { type ActorOptions, resolveActor } from "./actor.js";
+import { fromLimitedWebHandler } from "./body-limit.js";
 
 // The type TypeScript infers from the JSON file changes with every action, so it is not used.
 const tools: Tool[] = JSON.parse(JSON.stringify(manifest.tools));
@@ -45,7 +45,7 @@ export function mcpRoutes(options: ActorOptions) {
         await server.connect(transport);
         return transport.handleRequest(request);
       };
-      return HttpRouter.add("*", "/mcp", HttpEffect.fromWebHandler(handle));
+      return HttpRouter.add("*", "/mcp", fromLimitedWebHandler(handle));
     }),
   );
 }
