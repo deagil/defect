@@ -1,10 +1,12 @@
 # dstack
 
-Living spec, guardrails, dual-backend starter, and `dstack new` CLI for agent-first application development.
+dstack is a living specification and starter CLI for TypeScript apps that coding agents can change safely. Agents take the shortest path; the repository makes that path the correct one. Business reads and writes live in `actions/`. HTTP, MCP, OpenAPI, and the web client are projections of that list. Every app runs anywhere `DATABASE_URL` points at Postgres. Auth, audit, change logs, idempotency keys, and durable workflow state live in that database. No host, queue, or object store is required to boot the API.
 
-dstack apps run anywhere `DATABASE_URL` points at Postgres. Business capabilities live in `actions/`. Surfaces, OpenAPI, MCP, and the web client are projections of that list.
+`VISION.md` says why. `SPEC.md` names the laws a conforming app must keep. `AGENTS.md` is the operating manual.
 
-## Create an app
+## Quick start
+
+The CLI package in `cli/` is private. Build it from this repository:
 
 ```sh
 pnpm install
@@ -12,45 +14,159 @@ pnpm --filter dstack build
 pnpm dstack new --name my-app --backend classic --web tanstack --runtime bun
 ```
 
-Switches:
+`pnpm build` is the same as `pnpm --filter dstack build`. The CLI also accepts `--dir DIR` (default: the app name). Omit a switch on a TTY to be prompted.
 
-- `--backend classic | effect` (default `classic`)
-- `--web tanstack | next | none` (default `tanstack`)
-- `--runtime bun | node` (default `bun`)
+| Switch      | Values                         | Default    |
+| ----------- | ------------------------------ | ---------- |
+| `--backend` | `classic` \| `effect`          | `classic`  |
+| `--web`     | `tanstack` \| `next` \| `none` | `tanstack` |
+| `--runtime` | `bun` \| `node`                | `bun`      |
 
-Omit a switch to be prompted.
+The classic backend is the default. The Effect backend is experimental: the Effect modules it uses for HTTP, SQL, and workflows are still marked unstable.
 
-The classic backend is the default. The Effect backend is experimental: the Effect modules it needs are still marked unstable, and `SPEC.md` section 6 lists what it lacks.
+Then start Postgres, check `DATABASE_URL` in `.env`, and run the app. The CLI writes `.env` with a generated `BETTER_AUTH_SECRET`.
 
-## Repository
+```sh
+cd my-app
+bun install          # pnpm install when --runtime node
+bun run dev          # pnpm run dev when --runtime node
+```
 
-| Path                | Role                                                           |
-| ------------------- | -------------------------------------------------------------- |
-| `VISION.md`         | Why the stack exists                                           |
-| `SPEC.md`           | Architectural laws                                             |
-| `AGENTS.md`         | Operating manual for coding agents                             |
-| `.agents/skills/`   | Task skills                                                    |
-| `checks/`           | Determinism and CI guardrails                                  |
-| `backends/classic/` | Hono, Zod, Drizzle, better-auth, DBOS                          |
-| `backends/effect/`  | Effect 4.2 HTTP, Workflow, SQL, Schema                         |
-| `plugins/`          | Keep-or-cut recipes                                            |
-| `cli/`              | `dstack new`                                                   |
-| `examples/minimal/` | Classic app where approving an invoice starts a durable payout |
-| `examples/effect/`  | The same app on the Effect backend, with the same tests        |
-| `scripts/`          | File sync and the generated-app test                           |
+The API listens on [http://localhost:3000](http://localhost:3000). The reference is at `/docs`. When `--web` is not `none`, run `bun run dev:web` (or `pnpm dev:web`) in a second terminal; the web app is on port 3001 and proxies `/actions` and `/api/auth` to the API.
 
-## Work on this repository
+A generated app also gets `VISION.md`, `SPEC.md`, `AGENTS.md`, `checks/`, and the skills for the chosen backend (and `frontend-web` when there is a web package).
+
+## Generated app layout
+
+A generated app is a `packages/` monorepo. Each folder has one job so the shortest edit is also the legal one.
+
+| Path                             | Why it exists                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `packages/api/src/actions/`      | Single source of truth for business reads and writes. Each module is one `defineAction`.               |
+| `packages/api/src/core/`         | Action runner, transactional audit and record-change logs, and the spec projector.                     |
+| `packages/api/src/workflows/`    | Durable multi-step flows and scheduled cron. Steps may run again after a crash, so each is idempotent. |
+| `packages/api/src/surfaces/`     | Thin protocol adapters: HTTP, MCP, chat, webhooks. Surfaces parse, call the runner, and encode.        |
+| `packages/api/src/integrations/` | The only place a vendor SDK or `fetch` may be imported. Every outbound call has a deadline and a key.  |
+| `packages/api/src/generated/`    | `openapi.json`, `mcp-tools.json`, `events.json`, `reference.md`, `llms.txt`, and the typed client.     |
+| `packages/web/`                  | React UI, present only when `--web` is not `none`. Uses the generated client and TanStack Query.       |
+
+`generated/` is never hand-edited. After changing an action, run `spec:generate`. CI fails on drift.
+
+Allowed imports:
+
+```
+surfaces  -> actions -> workflows -> integrations
+surfaces, actions, workflows, integrations -> core -> db
+actions -> db (schema only)
+```
+
+Vendor calls belong in a workflow step. A write action holds a database transaction open, and a remote call cannot be rolled back.
+
+## Two backends, one contract
+
+Both backends keep the same action list, surfaces, generated artifacts, auth model, and quality gates. `--backend` chooses the implementation.
+
+|                   | `classic`                                 | `effect`                                              |
+| ----------------- | ----------------------------------------- | ----------------------------------------------------- |
+| HTTP              | Hono (`Bun.serve` or `@hono/node-server`) | Effect 4.2 HTTP (`BunHttpServer` or `NodeHttpServer`) |
+| Validation        | Zod                                       | Effect Schema                                         |
+| Database          | Drizzle `node-postgres`                   | Drizzle `effect-postgres` and `@effect/sql-pg`        |
+| Auth              | better-auth sessions                      | better-auth sessions                                  |
+| Durable workflows | DBOS                                      | Effect Workflow, state in Postgres, cluster over HTTP |
+| Runtime           | `--runtime bun` or `node`                 | `--runtime bun` or `node`                             |
+| Expected failure  | `err(...)`                                | yield `failure(...)`                                  |
+
+`examples/minimal` and `examples/effect` are the same invoice app on each backend, with the same tests.
+
+## Quality gates and CI
+
+`checks/scripts/quality.ts` is the gate. Hooks, CI, and people all run that file.
+
+| Gate           | What it runs                                                                                                                                                  | Budget                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `quality:fast` | format, structure, determinism, migrations, contracts, imports, unused code, lint, types, unit tests, saved workflow histories, Effect diagnostics, web types | under 9 seconds; pre-push; no database   |
+| `quality:full` | everything in `quality:fast`, then integration tests against real Postgres and the web build                                                                  | under 2 minutes median on a pull request |
+
+Generated apps gate the `required` CI job on `quality:fast` and `quality:full`. This repository gates `required` on `repository`, `example`, and `generated-app`. A skipped required check is a failure.
+
+Corrections belong in the highest layer that can hold them. Layers 1–6 fail on their own. Layer 7 is prose. The full table is in [`VISION.md`](VISION.md#seven-determinism-layers).
+
+| Layer              | What dstack puts there                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| 1. Codebase shape  | One folder per job. Illegal imports fail.                                                             |
+| 2. Static analysis | Strict types, typed Oxlint, dependency-cruiser, knip, Effect diagnostics on the Effect backend.       |
+| 3. Testing         | Behavior, contracts, and structure. Generated artifacts are compared to a fresh projection.           |
+| 4. Formal methods  | Not used yet.                                                                                         |
+| 5. Runtime         | Boundary validation, permissions, transactional audit, deadlines, idempotency keys, durable recovery. |
+| 6. Feedback loop   | `quality:fast` on pre-push and CI. `quality:full` against real Postgres.                              |
+| 7. Agent judgment  | `AGENTS.md` and skills, only for decisions the layers above cannot make.                              |
+
+## Repository map
+
+| Path                | Role                                                                   |
+| ------------------- | ---------------------------------------------------------------------- |
+| `VISION.md`         | Why the stack exists, including the seven determinism layers           |
+| `SPEC.md`           | Architectural laws a conforming app must keep                          |
+| `AGENTS.md`         | Operating manual for coding agents                                     |
+| `.agents/skills/`   | Task skills: `dstack-core`, `fast-ci-checks`, backends, `frontend-web` |
+| `backends/classic/` | Hono, Zod, Drizzle, better-auth, DBOS                                  |
+| `backends/effect/`  | Effect 4.2 HTTP, Workflow, SQL, Schema                                 |
+| `checks/`           | Determinism and CI guardrails copied into every generated app          |
+| `cli/`              | `dstack new`                                                           |
+| `examples/minimal/` | Classic app where approving an invoice starts a durable payout         |
+| `examples/effect/`  | The same app on the Effect backend, with the same tests                |
+| `plugins/`          | Keep-or-cut recipes for billing, email, AI chat, and docs              |
+
+`plugins/` is documentation today. Each recipe says what to keep, what to cut, and which folder the adapter belongs in.
+
+## Running the examples and repo checks
+
+From the repository root:
 
 ```sh
 pnpm install
+pnpm format
+pnpm format:check
+pnpm check:sync
+pnpm lint
+pnpm --filter dstack typecheck
+pnpm --filter dstack build
+```
+
+Some files are copied from one source: the parts both backends share come from `backends/classic`, most of `examples/minimal` comes from there and `checks/`, and `examples/effect` shares its invoice files and tests with `examples/minimal`. Change the source, then run `pnpm sync`. `pnpm check:sync` fails if a copy differs.
+
+Examples are workspace packages. After `pnpm install` at the root:
+
+```sh
 export DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack
-pnpm lint && pnpm check:sync
+(cd examples/minimal && pnpm quality:fast)
+(cd examples/effect && pnpm quality:fast)
 (cd examples/minimal && pnpm quality:full)
 (cd examples/effect && pnpm quality:full)
 ```
 
-Tests create and drop their own databases, so the user in `DATABASE_URL` must be allowed to create them.
+`quality:full` needs Postgres. Tests create and drop their own databases, so the user in `DATABASE_URL` must be allowed to create them.
 
-Some files are copied from one source: the parts both backends share come from `backends/classic`, most of `examples/minimal` comes from there and `checks/`, and `examples/effect` shares its invoice files and tests with `examples/minimal`. Change the source, then run `pnpm sync`. CI fails if a copy differs.
+To test what a person gets from the CLI:
 
-To test what a person gets from the CLI, run `pnpm --filter dstack build`, then `pnpm smoke --backend classic --web none --runtime node`. It makes an app, installs it, and runs its full gate.
+```sh
+pnpm --filter dstack build
+pnpm smoke --backend classic --web none --runtime node
+```
+
+`pnpm smoke` makes an app, installs it, and runs `quality:full`. It needs `DATABASE_URL` and a built CLI.
+
+Root `package.json` scripts: `dstack`, `build`, `lint`, `sync`, `check:sync`, `smoke`, `prepare`, `format`, `format:check`. Pre-push runs `format:check`, `check:sync`, `lint`, CLI typecheck, and `quality:fast` in both examples.
+
+## Roadmap
+
+Work is tracked on [GitHub Milestones](https://github.com/deagil/stack/milestones) and [Issues](https://github.com/deagil/stack/issues).
+
+| Milestone                                                             | Focus                                                                         |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [M1 Core SDK + Runtime](https://github.com/deagil/stack/milestone/1)  | Core SDK, runtime, lint bans, passkeys, MCP OAuth, observability              |
+| [M2 Next gen MCP](https://github.com/deagil/stack/milestone/2)        | Next-gen MCP: tool annotations, paged resources, workflow waiting, `skill://` |
+| [M3 web and webmcp](https://github.com/deagil/stack/milestone/3)      | Web and WebMCP: auth and CRUD starter UI, lint, Playwright                    |
+| [M4 Plugins](https://github.com/deagil/stack/milestone/4)             | Plugins: `dstack add` / `dstack remove`, Stripe, Resend, AI chat, Fumadocs    |
+| [M5 Verification](https://github.com/deagil/stack/milestone/5)        | Verification and formal methods                                               |
+| [M6 Dogfood and release](https://github.com/deagil/stack/milestone/6) | Dogfood and v1.0                                                              |
