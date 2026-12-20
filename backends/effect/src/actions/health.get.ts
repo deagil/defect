@@ -1,23 +1,12 @@
-import { Schema } from "effect";
-import type { ActionDef } from "../core/action.js";
-import { ok } from "../core/result.js";
+import { Effect, Schema } from "effect";
+import { defineAction } from "../core/action.js";
 
-export const HealthInput = Schema.Struct({
-  ping: Schema.String,
-});
-
-export const HealthOutput = Schema.Struct({
-  status: Schema.Literal("ok"),
-  ping: Schema.String,
-});
-
-export const healthGet: ActionDef<{ ping: string }, { status: "ok"; ping: string }> = {
+export const healthGet = defineAction({
   name: "health.get",
   kind: "read",
   auth: "public",
   description: "Return API health.",
-  input: HealthInput,
-  output: HealthOutput,
-  events: [],
-  handler: async (_ctx, input) => ok({ status: "ok", ping: input.ping }),
-};
+  input: Schema.Struct({ ping: Schema.String }),
+  output: Schema.Struct({ status: Schema.Literal("ok"), ping: Schema.String }),
+  handler: (_ctx, input) => Effect.succeed({ status: "ok" as const, ping: input.ping }),
+});

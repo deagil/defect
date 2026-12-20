@@ -15,9 +15,9 @@ export type NewOptions = {
   runtime: Runtime;
 };
 
-const backends = new Set<Backend>(["classic", "effect"]);
-const webs = new Set<Web>(["tanstack", "next", "none"]);
-const runtimes = new Set<Runtime>(["bun", "node"]);
+const backends: Backend[] = ["classic", "effect"];
+const webs: Web[] = ["tanstack", "next", "none"];
+const runtimes: Runtime[] = ["bun", "node"];
 
 function readFlag(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -27,28 +27,14 @@ function readFlag(args: string[], name: string): string | undefined {
 
 async function promptChoice<T extends string>(
   label: string,
-  allowed: Set<T>,
+  allowed: T[],
   fallback: T,
   provided: string | undefined,
 ): Promise<T> {
-  if (provided) {
-    if (!allowed.has(provided as T)) {
-      throw new Error(`${label} must be one of ${[...allowed].join(", ")}`);
-    }
-    return provided as T;
-  }
-  if (!stdin.isTTY) return fallback;
-  const rl = createInterface({ input: stdin, output: stdout });
-  try {
-    const answer = (await rl.question(`${label} (${[...allowed].join("|")}) [${fallback}]: `)).trim();
-    if (!answer) return fallback;
-    if (!allowed.has(answer as T)) {
-      throw new Error(`${label} must be one of ${[...allowed].join(", ")}`);
-    }
-    return answer as T;
-  } finally {
-    rl.close();
-  }
+  const answer = await promptText(`${label} (${allowed.join("|")})`, provided, fallback);
+  const choice = allowed.find((option) => option === answer);
+  if (!choice) throw new Error(`${label} must be one of ${allowed.join(", ")}`);
+  return choice;
 }
 
 async function promptText(label: string, provided: string | undefined, fallback: string): Promise<string> {
@@ -69,18 +55,28 @@ async function parseNew(args: string[]): Promise<NewOptions> {
   const backend = await promptChoice("backend", backends, "classic", readFlag(args, "--backend"));
   const web = await promptChoice("web", webs, "tanstack", readFlag(args, "--web"));
   const runtime = await promptChoice("runtime", runtimes, "bun", readFlag(args, "--runtime"));
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
+    throw new Error("name may contain only lowercase letters, digits and hyphens");
+  }
   return { name, dir, backend, web, runtime };
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args[0] !== "new") {
-    console.log("Usage: dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]");
+    console.log(
+      "Usage: dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]",
+    );
     process.exit(args.length === 0 ? 0 : 1);
   }
   const options = await parseNew(args.slice(1));
-  await scaffold(options);
-  console.log(`created ${options.dir}`);
+  scaffold(options);
+  const tool = options.runtime === "bun" ? "bun" : "pnpm";
+  console.log(`created ${options.dir}\n\nNext:\n  cd ${options.dir}\n  ${tool} install\n  ${tool} run dev`);
+  if (options.backend === "effect") console.log("\nThe effect backend is experimental.");
 }
 
-await main();
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

@@ -4,21 +4,21 @@ Keep this recipe when the app charges money. Cut it when there is no payment flo
 
 ## What it adds
 
-Stripe lives behind `packages/api/src/integrations/stripe.ts`. Actions call a typed port. The adapter is the only module that imports the Stripe SDK.
+Stripe lives behind `packages/api/src/integrations/stripe.ts`. Workflow steps call a typed port. The adapter is the only module that imports the Stripe SDK.
 
 ## Rules
 
 - Every Stripe call goes through the port helper.
 - Supply a deadline.
 - Supply an idempotency key and reuse it on retry.
-- Store the Stripe event id before applying a webhook action.
+- Use the Stripe event id as the webhook delivery id, so a repeated event is applied once.
 
 ## Keep
 
 1. Add the port and adapter under `integrations/`.
 2. Add actions such as `billing.checkout`.
-3. Add a webhook surface handler that verifies the signature, then calls the action with `webhook:<event id>`.
+3. Add a source to `surfaces/webhook-sources.ts` that verifies the Stripe signature and returns the event id as the delivery id.
 
 ## Cut
 
-Delete the adapter, the port, the billing actions, and the webhook route. Run the spec generator.
+Delete the adapter, the port, the billing actions, and the webhook source. Run the spec generator.

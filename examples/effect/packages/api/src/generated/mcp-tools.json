@@ -1,0 +1,69 @@
+{
+  "tools": [
+    {
+      "name": "health.get",
+      "description": "Return API health.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ping": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ping"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "invoices.approve",
+      "description": "Approve an open invoice and start its payout.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "invoiceId",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "invoices.markPaid",
+      "description": "Record that an approved invoice was paid.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "chargeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "invoiceId",
+          "chargeId",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      }
+    }
+  ]
+}

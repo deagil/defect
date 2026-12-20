@@ -9,13 +9,17 @@ export async function migrate(databaseUrl: string): Promise<void> {
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   try {
+    // Instances that start together take turns. Closing the connection releases the lock.
+    await client.query("SELECT pg_advisory_lock(hashtextextended('dstack_migrations', 0))");
     await client.query(`
       CREATE TABLE IF NOT EXISTS dstack_migrations (
         id text PRIMARY KEY,
         applied_at timestamptz NOT NULL DEFAULT now()
       )
     `);
-    const files = readdirSync(migrationsDir).filter((name) => name.endsWith(".sql")).toSorted();
+    const files = readdirSync(migrationsDir)
+      .filter((name) => name.endsWith(".sql"))
+      .toSorted();
     for (const file of files) {
       const applied = await client.query("SELECT 1 FROM dstack_migrations WHERE id = $1", [file]);
       if ((applied.rowCount ?? 0) > 0) continue;

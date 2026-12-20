@@ -1,0 +1,31 @@
+# Hooks for working on dstack itself. They run what CI's repository job runs, so a push that
+# passes here should pass there too. Apps get their own lefthook.yml from the CLI.
+pre-commit:
+  commands:
+    format:
+      run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+    lint:
+      glob: "*.{ts,tsx}"
+      # Templates have no dependencies installed here; they are checked in generated apps.
+      exclude:
+        - "cli/templates/**"
+      run: pnpm exec oxlint --type-aware -c checks/oxlintrc.json {staged_files}
+
+pre-push:
+  parallel: true
+  commands:
+    format:
+      run: pnpm format:check
+    sync:
+      run: pnpm check:sync
+    lint:
+      run: pnpm lint
+    cli-types:
+      run: pnpm --filter dstack typecheck
+    example-minimal:
+      root: examples/minimal/
+      run: pnpm quality:fast
+    example-effect:
+      root: examples/effect/
+      run: pnpm quality:fast

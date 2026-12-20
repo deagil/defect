@@ -1,6 +1,7 @@
-# dstack API
+# dstack-app API
 
 Call POST /actions/:name. Writes require Idempotency-Key.
 
 - health.get: Return API health.
-- invoices.approve: Approve an invoice.
+- invoices.approve: Approve an open invoice and start its payout.
+- invoices.markPaid: Record that an approved invoice was paid.

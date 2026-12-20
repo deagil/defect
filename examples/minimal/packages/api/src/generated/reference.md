@@ -8,12 +8,23 @@ Return API health.
 
 - kind: read
 - auth: public
+- permission: none
 - events: none
 
 ## invoices.approve
 
-Approve an invoice.
+Approve an open invoice and start its payout.
 
 - kind: write
 - auth: session
+- permission: invoices.approve
 - events: invoices.approved
+
+## invoices.markPaid
+
+Record that an approved invoice was paid.
+
+- kind: write
+- auth: session
+- permission: invoices.mark-paid
+- events: invoices.paid

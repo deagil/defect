@@ -1,0 +1,234 @@
+import type { NewOptions } from "./index.js";
+
+const POSTGRES = `    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dstack
+          POSTGRES_PASSWORD: dstack
+          POSTGRES_DB: dstack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dstack"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://dstack:dstack@127.0.0.1:5432/dstack
+`;
+
+function ciWorkflow(isBun: boolean): string {
+  const run = isBun ? "bun run" : "pnpm";
+  const setup = isBun
+    ? `      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile`
+    : `      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile`;
+  return `name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-\${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality-fast:
+    name: quality:fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+${setup}
+      - run: ${run} quality:fast
+
+  quality-full:
+    name: quality:full
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+${POSTGRES}    steps:
+${setup}
+      - run: ${run} quality:full
+
+  # Make this the required check on main. It fails if either job fails, is cancelled or is skipped.
+  required:
+    name: required
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    needs: [quality-fast, quality-full]
+    if: always()
+    steps:
+      - run: |
+          test "\${{ needs.quality-fast.result }}" = "success"
+          test "\${{ needs.quality-full.result }}" = "success"
+`;
+}
+
+function lefthook(isBun: boolean): string {
+  const exec = isBun ? "bunx" : "pnpm exec";
+  return `pre-commit:
+  commands:
+    format:
+      run: ${isBun ? "bun fmt" : "pnpm exec oxfmt --no-error-on-unmatched-pattern"} {staged_files}
+      stage_fixed: true
+    lint:
+      glob: "*.{ts,tsx}"
+      run: ${exec} oxlint --type-aware -c checks/oxlintrc.json {staged_files}
+
+pre-push:
+  commands:
+    quality-fast:
+      run: ${isBun ? "bun run" : "pnpm"} quality:fast
+`;
+}
+
+const GITIGNORE = `node_modules/
+dist/
+.output/
+.next/
+.tanstack/
+next-env.d.ts
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+.DS_Store
+`;
+
+const ENV_EXAMPLE = `DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack
+PORT=3000
+BETTER_AUTH_URL=http://localhost:3000
+# At least 32 random characters. Required unless DSTACK_ENV=development.
+BETTER_AUTH_SECRET=
+# Never set this to development on a server other people can reach.
+DSTACK_ENV=development
+`;
+
+const CLUSTER_ENV = `# With servers on more than one machine: each one's address as the others reach it, on a
+# private network, and a secret of at least 32 random characters that every server shares.
+# Requests between servers without it are refused. With one machine, leave all three unset.
+# CLUSTER_HOST=10.0.0.5
+# CLUSTER_PORT=34431
+# CLUSTER_SECRET=
+`;
+
+function rootPackage(options: NewOptions): string {
+  const isBun = options.runtime === "bun";
+  const runner = isBun ? "bun" : "tsx";
+  const api = (script: string) =>
+    isBun ? `bun run --cwd packages/api ${script}` : `pnpm --filter ./packages/api ${script}`;
+  const web = isBun ? "bun run --cwd packages/web dev" : "pnpm --filter ./packages/web dev";
+  const manifest = {
+    name: options.name,
+    private: true,
+    ...(isBun ? { workspaces: ["packages/*"] } : {}),
+    type: "module",
+    scripts: {
+      dev: api("dev"),
+      ...(options.web === "none" ? {} : { "dev:web": web }),
+      start: api("start"),
+      "db:migrate": api("db:migrate"),
+      "spec:generate": api("spec:generate"),
+      format: isBun ? "bun fmt ." : "oxfmt .",
+      "quality:fast": `${runner} checks/scripts/quality.ts fast`,
+      "quality:full": `${runner} checks/scripts/quality.ts full`,
+      prepare: `${runner} checks/scripts/install-hooks.ts`,
+    },
+    devDependencies: {
+      "@interfere/landmines": "0.4.0",
+      "@types/node": "22.19.1",
+      "dependency-cruiser": "18.9.1",
+      knip: "6.57.0",
+      lefthook: "2.3.3",
+      // Bun apps format with bun fmt, which reads the same .oxfmtrc.json.
+      ...(isBun ? {} : { oxfmt: "0.83.0" }),
+      oxlint: "1.98.0",
+      "oxlint-tsgolint": "7.1.2000",
+      ...(isBun ? {} : { tsx: "4.21.0" }),
+      typescript: "7.1.2",
+    },
+    // Last, where oxfmt and bun fmt sort it, so a new app is already formatted.
+    ...(isBun ? {} : { packageManager: "pnpm@10.33.4" }),
+  };
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+function readme(options: NewOptions): string {
+  const run = options.runtime === "bun" ? "bun run" : "pnpm";
+  const effectNote =
+    options.backend === "effect"
+      ? "\nThe Effect backend is experimental: the Effect modules it uses for HTTP, SQL and workflows are still marked unstable.\n"
+      : "";
+  return `# ${options.name}
+
+Made with \`dstack new\` (backend: ${options.backend}, web: ${options.web}, runtime: ${options.runtime}).
+${effectNote}
+## Start
+
+1. Start Postgres and check \`DATABASE_URL\` in \`.env\`.
+2. Run \`${options.runtime === "bun" ? "bun" : "pnpm"} install\`.
+3. Run \`${run} dev\`. The API is on http://localhost:3000, with its reference at /docs.
+
+## Give someone a permission
+
+Signed-in users can do nothing until they are granted a permission:
+
+\`\`\`sql
+INSERT INTO permission_grants (actor_id, permission) VALUES ('<user id>', '<permission>');
+\`\`\`
+
+## Check your work
+
+- \`${run} quality:fast\` runs before every push. It needs no database.
+- \`${run} quality:full\` adds the integration tests, which need Postgres. CI runs both.
+
+Make the \`required\` CI job a required check on \`main\`.
+`;
+}
+
+/** Files every app has that depend on its options, by path from the app root. */
+// Read by oxfmt and by bun fmt, so both runtimes format the same way.
+const FORMAT_CONFIG = `{
+  "printWidth": 120
+}
+`;
+
+const FORMAT_IGNORE = `# Read by oxfmt and bun fmt. Generated files are compared against the generator's output.
+**/generated/
+**/routeTree.gen.ts
+pnpm-lock.yaml
+bun.lock
+`;
+
+export function appFiles(options: NewOptions): Record<string, string> {
+  const isBun = options.runtime === "bun";
+  return {
+    ".oxfmtrc.json": FORMAT_CONFIG,
+    ".prettierignore": FORMAT_IGNORE,
+    ".env.example": options.backend === "effect" ? ENV_EXAMPLE + CLUSTER_ENV : ENV_EXAMPLE,
+    ".github/workflows/ci.yml": ciWorkflow(isBun),
+    ".gitignore": GITIGNORE,
+    "README.md": readme(options),
+    "lefthook.yml": lefthook(isBun),
+    "package.json": rootPackage(options),
+    ...(isBun ? {} : { "pnpm-workspace.yaml": "packages:\n  - packages/*\n" }),
+  };
+}

@@ -1,21 +1,25 @@
 import { Hono } from "hono";
+import { z } from "zod";
 import { actions } from "../actions/index.js";
-import type { Database } from "../db/client.js";
+import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
+import type { Database } from "../db/client.js";
+import { type ActorOptions, resolveActor } from "./actor.js";
+import { sendResult } from "./http.js";
 
-export function createChatApp(opts: { db: Database }): Hono {
+const Message = z.object({ action: z.string(), input: z.unknown().optional() });
+
+export function createChatApp(options: ActorOptions & { db: Database }): Hono {
   const app = new Hono();
   app.post("/chat", async (c) => {
-    const body = await c.req.json<{ action?: string; input?: unknown }>();
-    if (!body.action) {
-      return c.json({ ok: false, error: { code: "invalid_input", message: "action is required" } }, 400);
-    }
-    const result = await runAction(opts.db, actions, body.action, body.input ?? {}, {
-      actorId: null,
+    const message = Message.safeParse(await c.req.json().catch(() => null));
+    if (!message.success) return sendResult(c, err("invalid_input", "Send { action, input }"));
+    const result = await runAction(options.db, actions, message.data.action, message.data.input ?? {}, {
+      actorId: await resolveActor(c.req.raw.headers, options),
       requestId: crypto.randomUUID(),
       idempotencyKey: c.req.header("idempotency-key") ?? null,
     });
-    return c.json(result);
+    return sendResult(c, result);
   });
   return app;
 }

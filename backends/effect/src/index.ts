@@ -1,14 +1,23 @@
-import * as BunRuntime from "@effect/platform-bun/BunRuntime";
-import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import { Layer } from "effect";
-import * as HttpRouter from "effect/http/HttpRouter";
-import { appLayer } from "./server.js";
+import { BunRuntime } from "@effect/platform-bun";
+import { NodeRuntime } from "@effect/platform-node";
+import { Cause, Exit, Layer, type Runtime } from "effect";
+import { loadDotEnv } from "./env.js";
+import { AppLive } from "./server.js";
 
-const { routes, server } = await appLayer();
-const runtime = process.env.DSTACK_RUNTIME === "node" ? "node" : "bun";
-const main = Layer.launch(Layer.provide(Layer.provide(HttpRouter.serve(routes), HttpRouter.layer), server));
-if (runtime === "node") {
-  NodeRuntime.runMain()(main);
-} else {
-  BunRuntime.runMain()(main);
+loadDotEnv();
+
+/** A signal interrupts the app and lets it close in order, so that counts as success. */
+const teardown: Runtime.Teardown = (exit, onExit) => {
+  const stoppedCleanly = Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause);
+  onExit(stoppedCleanly ? 0 : 1);
+};
+
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    console.log(`${signal} received, finishing work in progress`);
+  });
 }
+
+const main = Layer.launch(AppLive);
+if ("bun" in process.versions) BunRuntime.runMain(main, { teardown });
+else NodeRuntime.runMain(main, { teardown });

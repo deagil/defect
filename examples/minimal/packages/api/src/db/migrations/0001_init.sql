@@ -1,16 +1,16 @@
-CREATE TABLE IF NOT EXISTS audit_log (
+CREATE TABLE audit_log (
   id uuid PRIMARY KEY,
   at timestamptz NOT NULL,
   actor_id text,
   action text NOT NULL,
   kind text NOT NULL,
-  input jsonb NOT NULL,
+  input jsonb,
   result jsonb NOT NULL,
   idempotency_key text,
   request_id text NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS record_changes (
+CREATE TABLE record_changes (
   id uuid PRIMARY KEY,
   at timestamptz NOT NULL,
   audit_id uuid NOT NULL REFERENCES audit_log(id),
@@ -20,32 +20,44 @@ CREATE TABLE IF NOT EXISTS record_changes (
   before jsonb,
   after jsonb
 );
+CREATE INDEX record_changes_record_idx ON record_changes (table_name, record_id);
 
-CREATE TABLE IF NOT EXISTS idempotency_keys (
-  key text PRIMARY KEY,
+CREATE TABLE domain_events (
+  id uuid PRIMARY KEY,
+  at timestamptz NOT NULL,
+  audit_id uuid NOT NULL REFERENCES audit_log(id),
+  name text NOT NULL,
+  payload jsonb
+);
+
+CREATE TABLE idempotency_keys (
+  actor_id text NOT NULL,
   action text NOT NULL,
-  response jsonb NOT NULL,
-  created_at timestamptz NOT NULL
+  key text NOT NULL,
+  input_hash text NOT NULL,
+  response jsonb,
+  created_at timestamptz NOT NULL,
+  PRIMARY KEY (actor_id, action, key)
+);
+CREATE INDEX idempotency_keys_created_at_idx ON idempotency_keys (created_at);
+
+CREATE TABLE permission_grants (
+  actor_id text NOT NULL,
+  permission text NOT NULL,
+  PRIMARY KEY (actor_id, permission)
 );
 
-CREATE TABLE IF NOT EXISTS invoices (
-  id text PRIMARY KEY,
-  status text NOT NULL,
-  amount_cents integer NOT NULL,
-  approved_by text
-);
-
-CREATE TABLE IF NOT EXISTS "user" (
+CREATE TABLE "user" (
   id text PRIMARY KEY,
   name text NOT NULL,
   email text NOT NULL UNIQUE,
-  email_verified integer NOT NULL,
+  email_verified boolean NOT NULL,
   image text,
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS session (
+CREATE TABLE session (
   id text PRIMARY KEY,
   expires_at timestamptz NOT NULL,
   token text NOT NULL UNIQUE,
@@ -53,14 +65,14 @@ CREATE TABLE IF NOT EXISTS session (
   updated_at timestamptz NOT NULL,
   ip_address text,
   user_agent text,
-  user_id text NOT NULL REFERENCES "user"(id)
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS account (
+CREATE TABLE account (
   id text PRIMARY KEY,
   account_id text NOT NULL,
   provider_id text NOT NULL,
-  user_id text NOT NULL REFERENCES "user"(id),
+  user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
   access_token text,
   refresh_token text,
   id_token text,
@@ -72,7 +84,7 @@ CREATE TABLE IF NOT EXISTS account (
   updated_at timestamptz NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS verification (
+CREATE TABLE verification (
   id text PRIMARY KEY,
   identifier text NOT NULL,
   value text NOT NULL,

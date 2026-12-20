@@ -1,50 +1,43 @@
+import { Server, type Tool, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { actions } from "../actions/index.js";
-import type { Database } from "../db/client.js";
+import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
+import { findAction } from "../core/action.js";
 import { runAction } from "../core/runner.js";
+import type { Database } from "../db/client.js";
+import manifest from "../generated/mcp-tools.json" with { type: "json" };
+import { type ActorOptions, resolveActor } from "./actor.js";
 
-const generatedDir = join(dirname(fileURLToPath(import.meta.url)), "../generated");
+// The type TypeScript infers from the JSON file changes with every action, so it is not used.
+const tools: Tool[] = JSON.parse(JSON.stringify(manifest.tools));
 
-type JsonRpc = {
-  jsonrpc: "2.0";
-  id?: string | number | null;
-  method: string;
-  params?: { name?: unknown; arguments?: unknown };
-};
+/** MCP clients cannot set headers per call, so write tools take the key as an argument. */
+function splitKey(name: string, args: Record<string, unknown>) {
+  if (findAction(actions, name)?.kind !== "write") return { input: args, idempotencyKey: null };
+  const { idempotencyKey, ...input } = args;
+  return { input, idempotencyKey: typeof idempotencyKey === "string" ? idempotencyKey : null };
+}
 
-export function createMcpApp(opts: { db: Database; testAuth: boolean }): Hono {
+export function createMcpApp(options: ActorOptions & { db: Database }): Hono {
   const app = new Hono();
 
-  app.post("/mcp", async (c) => {
-    const body = await c.req.json<JsonRpc>();
-    if (body.method === "tools/list") {
-      const tools = JSON.parse(readFileSync(join(generatedDir, "mcp-tools.json"), "utf8")) as unknown;
-      return c.json({ jsonrpc: "2.0", id: body.id ?? null, result: tools });
-    }
-    if (body.method === "tools/call") {
-      const rawName = body.params?.name;
-      const name = typeof rawName === "string" ? rawName : "";
-      const input = body.params?.arguments ?? {};
-      const actorHeader = opts.testAuth ? c.req.header("x-dstack-actor") : undefined;
-      const result = await runAction(opts.db, actions, name, input, {
-        actorId: actorHeader ?? null,
+  app.all("/mcp", async (c) => {
+    const server = new Server({ name: APP_NAME, version: APPLICATION_VERSION }, { capabilities: { tools: {} } });
+    server.setRequestHandler("tools/list", () => ({ tools }));
+    server.setRequestHandler("tools/call", async (request) => {
+      const { name, arguments: args = {} } = request.params;
+      const result = await runAction(options.db, actions, name, splitKey(name, args).input, {
+        actorId: await resolveActor(c.req.raw.headers, options),
         requestId: crypto.randomUUID(),
-        idempotencyKey: c.req.header("idempotency-key") ?? null,
+        idempotencyKey: splitKey(name, args).idempotencyKey,
       });
-      return c.json({
-        jsonrpc: "2.0",
-        id: body.id ?? null,
-        result: { content: [{ type: "text", text: JSON.stringify(result) }] },
-      });
-    }
-    return c.json({
-      jsonrpc: "2.0",
-      id: body.id ?? null,
-      error: { code: -32601, message: `Unknown method ${body.method}` },
+      return { content: [{ type: "text", text: JSON.stringify(result) }], isError: !result.ok };
     });
+
+    // Stateless: each request gets its own server, so any instance can answer it.
+    const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
+    await server.connect(transport);
+    return transport.handleRequest(c.req.raw);
   });
 
   return app;

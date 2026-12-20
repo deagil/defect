@@ -1,16 +1,23 @@
-import * as PgDrizzle from "drizzle-orm/effect-postgres";
 import { PgClient } from "@effect/sql-pg";
-import { Effect, Redacted } from "effect";
+import { type EffectPgDatabase, makeWithDefaults } from "drizzle-orm/effect-postgres";
+import { Context, Layer, Redacted } from "effect";
 import pg from "pg";
 
+/** Used by better-auth and the migration runner, which are not Effect programs. */
 export function createPool(databaseUrl: string): pg.Pool {
-  return new pg.Pool({ connectionString: databaseUrl });
-}
-
-export function pgClientLayer(databaseUrl: string) {
-  return PgClient.layer({
-    url: Redacted.make(databaseUrl),
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  // Without a listener, a dropped idle connection would crash the process.
+  pool.on("error", (error) => {
+    console.error("idle database connection failed", error);
   });
+  return pool;
 }
 
-export const drizzleDb = PgDrizzle.makeWithDefaults().pipe(Effect.provide(PgDrizzle.DefaultServices));
+export class AppDb extends Context.Service<AppDb, EffectPgDatabase>()("dstack/AppDb") {}
+
+/** The database for actions, and the SQL client that the workflow engine stores its state with. */
+export function databaseLayer(databaseUrl: string) {
+  return Layer.effect(AppDb, makeWithDefaults()).pipe(
+    Layer.provideMerge(PgClient.layer({ url: Redacted.make(databaseUrl) })),
+  );
+}
