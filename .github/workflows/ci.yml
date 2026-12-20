@@ -1,0 +1,121 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  repository:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm check:sync
+      - run: pnpm lint
+      - run: pnpm --filter dstack typecheck
+      - run: pnpm quality:fast
+        working-directory: examples/minimal
+      - run: pnpm quality:fast
+        working-directory: examples/effect
+
+  example:
+    name: example (${{ matrix.example }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [minimal, effect]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dstack
+          POSTGRES_PASSWORD: dstack
+          POSTGRES_DB: dstack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dstack"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://dstack:dstack@127.0.0.1:5432/dstack
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm quality:full
+        working-directory: examples/${{ matrix.example }}
+
+  # What a person gets from the CLI, tested the way they would use it.
+  generated-app:
+    name: generated app (${{ matrix.backend }}, ${{ matrix.web }}, ${{ matrix.runtime }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { backend: classic, web: tanstack, runtime: node }
+          - { backend: classic, web: next, runtime: bun }
+          - { backend: effect, web: none, runtime: node }
+          - { backend: effect, web: tanstack, runtime: bun }
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dstack
+          POSTGRES_PASSWORD: dstack
+          POSTGRES_DB: dstack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dstack"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://dstack:dstack@127.0.0.1:5432/dstack
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter dstack build
+      - run: pnpm smoke --backend ${{ matrix.backend }} --web ${{ matrix.web }} --runtime ${{ matrix.runtime }}
+
+  # Make this the required check on main. It fails if any job fails, is cancelled or is skipped.
+  required:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    needs: [repository, example, generated-app]
+    if: always()
+    steps:
+      - run: test "${{ join(needs.*.result, ' ') }}" = "success success success"

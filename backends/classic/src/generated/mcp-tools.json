@@ -1,0 +1,19 @@
+{
+  "tools": [
+    {
+      "name": "health.get",
+      "description": "Return API health.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ping": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ping"
+        ]
+      }
+    }
+  ]
+}

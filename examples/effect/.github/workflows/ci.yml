@@ -1,0 +1,70 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality-fast:
+    name: quality:fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm quality:fast
+
+  quality-full:
+    name: quality:full
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dstack
+          POSTGRES_PASSWORD: dstack
+          POSTGRES_DB: dstack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dstack"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://dstack:dstack@127.0.0.1:5432/dstack
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm quality:full
+
+  # Make this the required check on main. It fails if either job fails, is cancelled or is skipped.
+  required:
+    name: required
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    needs: [quality-fast, quality-full]
+    if: always()
+    steps:
+      - run: |
+          test "${{ needs.quality-fast.result }}" = "success"
+          test "${{ needs.quality-full.result }}" = "success"

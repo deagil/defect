@@ -1,0 +1,5 @@
+{
+  "workflow": "maintenance",
+  "input": { "keepKeysForDays": 30 },
+  "steps": [{ "name": "prune-idempotency-keys", "output": 0 }]
+}

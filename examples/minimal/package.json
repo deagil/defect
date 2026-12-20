@@ -1,0 +1,28 @@
+{
+  "name": "dstack-minimal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter ./packages/api dev",
+    "start": "pnpm --filter ./packages/api start",
+    "db:migrate": "pnpm --filter ./packages/api db:migrate",
+    "spec:generate": "pnpm --filter ./packages/api spec:generate",
+    "format": "oxfmt .",
+    "quality:fast": "tsx checks/scripts/quality.ts fast",
+    "quality:full": "tsx checks/scripts/quality.ts full",
+    "prepare": "tsx checks/scripts/install-hooks.ts"
+  },
+  "devDependencies": {
+    "@interfere/landmines": "0.4.0",
+    "@types/node": "22.19.1",
+    "dependency-cruiser": "18.9.1",
+    "knip": "6.57.0",
+    "lefthook": "2.3.3",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "tsx": "4.21.0",
+    "typescript": "7.1.2"
+  },
+  "packageManager": "pnpm@10.33.4"
+}
