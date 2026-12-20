@@ -119,10 +119,12 @@ BETTER_AUTH_SECRET=
 DSTACK_ENV=development
 `;
 
-const CLUSTER_ENV = `# With more than one server, each one's address as the others reach it, on a private
-# network. The port has no authentication. With one server, leave both unset.
+const CLUSTER_ENV = `# With servers on more than one machine: each one's address as the others reach it, on a
+# private network, and a secret of at least 32 random characters that every server shares.
+# Requests between servers without it are refused. With one machine, leave all three unset.
 # CLUSTER_HOST=10.0.0.5
 # CLUSTER_PORT=34431
+# CLUSTER_SECRET=
 `;
 
 function rootPackage(options: NewOptions): string {

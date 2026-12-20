@@ -6,7 +6,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { actions } from "./actions/index.js";
 import { createAuth } from "./auth.js";
 import { AppActions } from "./core/workflow.js";
-import { workflowEngineLayer } from "./core/workflow-engine.js";
+import { clusterSecret, workflowEngineLayer } from "./core/workflow-engine.js";
 import { createPool, databaseLayer } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
@@ -20,6 +20,7 @@ import { SchedulesLive, WorkflowsLive } from "./workflows/index.js";
 export const AppLive = Layer.unwrap(
   Effect.gen(function* () {
     const env = yield* Effect.sync(() => readEnv());
+    const secret = yield* Effect.sync(() => clusterSecret(process.env, env.authSecret));
     yield* Effect.promise(() => migrate(env.databaseUrl));
     const pool = yield* Effect.acquireRelease(
       Effect.sync(() => createPool(env.databaseUrl)),
@@ -36,7 +37,7 @@ export const AppLive = Layer.unwrap(
     return Layer.effectDiscard(Console.log(`listening on ${env.port}`)).pipe(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
       Layer.provideMerge(Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(Layer.succeed(AppActions, actions)))),
-      Layer.provideMerge(workflowEngineLayer),
+      Layer.provideMerge(workflowEngineLayer({ secret })),
       Layer.provide(databaseLayer(env.databaseUrl)),
     );
   }),

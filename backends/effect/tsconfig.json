@@ -23,6 +23,7 @@
           "effect/cluster",
           "effect/crypto",
           "effect/http",
+          "effect/rpc",
           "effect/sql",
           "effect/workflow",
           "@effect/platform-bun",

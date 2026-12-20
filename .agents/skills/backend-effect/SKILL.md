@@ -47,7 +47,8 @@ Steps are matched by name. Renaming, removing or reordering a step that runs in 
 
 ## Running more than one server
 
-- Each server needs `CLUSTER_HOST` set to an address the others can reach, and `CLUSTER_PORT` open to them only. The port has no authentication.
+- Each server needs `CLUSTER_HOST` set to an address the others can reach, `CLUSTER_PORT` open to them only, and the same `CLUSTER_SECRET` (at least 32 characters). A server will not start with a non-local `CLUSTER_HOST` and no secret.
+- Requests without the secret are refused. The traffic is not encrypted, so keep it on a private network or an encrypted one such as WireGuard.
 - SIGTERM hands work over at once. A crash hands it over within about 10 seconds.
 - `examples/effect` has the crash, lost-response and rolling-deploy tests to copy.
 

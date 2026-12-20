@@ -19,6 +19,9 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
+// Shared by every server a test boots, as in a real deploy, so they accept each other's sessions.
+const authSecret = randomBytes(32).toString("base64url");
+
 export type RunningServer = {
   url: string;
   output: () => string;
@@ -39,7 +42,7 @@ export async function bootServer(env: Record<string, string>): Promise<RunningSe
       PORT: String(port),
       DSTACK_ENV: "test",
       BETTER_AUTH_URL: url,
-      BETTER_AUTH_SECRET: randomBytes(32).toString("base64url"),
+      BETTER_AUTH_SECRET: authSecret,
       ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
