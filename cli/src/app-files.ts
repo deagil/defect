@@ -85,6 +85,9 @@ function lefthook(isBun: boolean): string {
   const exec = isBun ? "bunx" : "pnpm exec";
   return `pre-commit:
   commands:
+    format:
+      run: ${isBun ? "bun fmt" : "pnpm exec oxfmt --no-error-on-unmatched-pattern"} {staged_files}
+      stage_fixed: true
     lint:
       glob: "*.{ts,tsx}"
       run: ${exec} oxlint --type-aware -c checks/oxlintrc.json {staged_files}
@@ -130,19 +133,21 @@ const CLUSTER_ENV = `# With servers on more than one machine: each one's address
 function rootPackage(options: NewOptions): string {
   const isBun = options.runtime === "bun";
   const runner = isBun ? "bun" : "tsx";
-  const api = (script: string) => (isBun ? `bun run --cwd packages/api ${script}` : `pnpm --filter ./packages/api ${script}`);
+  const api = (script: string) =>
+    isBun ? `bun run --cwd packages/api ${script}` : `pnpm --filter ./packages/api ${script}`;
   const web = isBun ? "bun run --cwd packages/web dev" : "pnpm --filter ./packages/web dev";
   const manifest = {
     name: options.name,
     private: true,
+    ...(isBun ? { workspaces: ["packages/*"] } : {}),
     type: "module",
-    ...(isBun ? { workspaces: ["packages/*"] } : { packageManager: "pnpm@10.33.4" }),
     scripts: {
       dev: api("dev"),
       ...(options.web === "none" ? {} : { "dev:web": web }),
       start: api("start"),
       "db:migrate": api("db:migrate"),
       "spec:generate": api("spec:generate"),
+      format: isBun ? "bun fmt ." : "oxfmt .",
       "quality:fast": `${runner} checks/scripts/quality.ts fast`,
       "quality:full": `${runner} checks/scripts/quality.ts full`,
       prepare: `${runner} checks/scripts/install-hooks.ts`,
@@ -153,11 +158,15 @@ function rootPackage(options: NewOptions): string {
       "dependency-cruiser": "18.9.1",
       knip: "6.57.0",
       lefthook: "2.3.3",
+      // Bun apps format with bun fmt, which reads the same .oxfmtrc.json.
+      ...(isBun ? {} : { oxfmt: "0.83.0" }),
       oxlint: "1.98.0",
       "oxlint-tsgolint": "7.1.2000",
       ...(isBun ? {} : { tsx: "4.21.0" }),
       typescript: "7.1.2",
     },
+    // Last, where oxfmt and bun fmt sort it, so a new app is already formatted.
+    ...(isBun ? {} : { packageManager: "pnpm@10.33.4" }),
   };
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
@@ -196,9 +205,24 @@ Make the \`required\` CI job a required check on \`main\`.
 }
 
 /** Files every app has that depend on its options, by path from the app root. */
+// Read by oxfmt and by bun fmt, so both runtimes format the same way.
+const FORMAT_CONFIG = `{
+  "printWidth": 120
+}
+`;
+
+const FORMAT_IGNORE = `# Read by oxfmt and bun fmt. Generated files are compared against the generator's output.
+**/generated/
+**/routeTree.gen.ts
+pnpm-lock.yaml
+bun.lock
+`;
+
 export function appFiles(options: NewOptions): Record<string, string> {
   const isBun = options.runtime === "bun";
   return {
+    ".oxfmtrc.json": FORMAT_CONFIG,
+    ".prettierignore": FORMAT_IGNORE,
     ".env.example": options.backend === "effect" ? ENV_EXAMPLE + CLUSTER_ENV : ENV_EXAMPLE,
     ".github/workflows/ci.yml": ciWorkflow(isBun),
     ".gitignore": GITIGNORE,

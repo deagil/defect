@@ -1,16 +1,10 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript",
-    "unicorn",
-    "oxc"
-  ],
+  "plugins": ["typescript", "unicorn", "oxc"],
   "options": {
     "typeAware": true
   },
-  "extends": [
-    "../node_modules/@interfere/landmines/configs/recommended.json"
-  ],
+  "extends": ["../node_modules/@interfere/landmines/configs/recommended.json"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
@@ -27,20 +21,13 @@
     "no-underscore-dangle": [
       "error",
       {
-        "allow": [
-          "_tag"
-        ]
+        "allow": ["_tag"]
       }
     ]
   },
   "overrides": [
     {
-      "files": [
-        "**/integrations/**",
-        "**/generated/client.ts",
-        "**/tests/**",
-        "**/packages/web/**"
-      ],
+      "files": ["**/integrations/**", "**/generated/client.ts", "**/tests/**", "**/packages/web/**"],
       "rules": {
         "no-restricted-globals": "off"
       }

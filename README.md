@@ -24,20 +24,20 @@ The classic backend is the default. The Effect backend is experimental: the Effe
 
 ## Repository
 
-| Path | Role |
-| --- | --- |
-| `VISION.md` | Why the stack exists |
-| `SPEC.md` | Architectural laws |
-| `AGENTS.md` | Operating manual for coding agents |
-| `.agents/skills/` | Task skills |
-| `checks/` | Determinism and CI guardrails |
-| `backends/classic/` | Hono, Zod, Drizzle, better-auth, DBOS |
-| `backends/effect/` | Effect 4.2 HTTP, Workflow, SQL, Schema |
-| `plugins/` | Keep-or-cut recipes |
-| `cli/` | `dstack new` |
+| Path                | Role                                                           |
+| ------------------- | -------------------------------------------------------------- |
+| `VISION.md`         | Why the stack exists                                           |
+| `SPEC.md`           | Architectural laws                                             |
+| `AGENTS.md`         | Operating manual for coding agents                             |
+| `.agents/skills/`   | Task skills                                                    |
+| `checks/`           | Determinism and CI guardrails                                  |
+| `backends/classic/` | Hono, Zod, Drizzle, better-auth, DBOS                          |
+| `backends/effect/`  | Effect 4.2 HTTP, Workflow, SQL, Schema                         |
+| `plugins/`          | Keep-or-cut recipes                                            |
+| `cli/`              | `dstack new`                                                   |
 | `examples/minimal/` | Classic app where approving an invoice starts a durable payout |
-| `examples/effect/` | The same app on the Effect backend, with the same tests |
-| `scripts/` | File sync and the generated-app test |
+| `examples/effect/`  | The same app on the Effect backend, with the same tests        |
+| `scripts/`          | File sync and the generated-app test                           |
 
 ## Work on this repository
 

@@ -19,7 +19,11 @@ function run(command: string, args: string[], cwd: string): void {
   }
 }
 
-run("node", [join(import.meta.dirname, "../cli/dist/index.js"), "new", "--name", "smoke-app", "--dir", app, ...options], folder);
+run(
+  "node",
+  [join(import.meta.dirname, "../cli/dist/index.js"), "new", "--name", "smoke-app", "--dir", app, ...options],
+  folder,
+);
 // A fresh app has no lockfile yet.
 run(tool, tool === "bun" ? ["install"] : ["install", "--no-frozen-lockfile"], app);
 run("git", ["add", "--all"], app);

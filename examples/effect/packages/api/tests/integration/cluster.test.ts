@@ -47,7 +47,11 @@ describe("the port servers use to talk to each other", () => {
   });
 
   it("lets a request with the secret through to the engine", async () => {
-    const response = await fetch(clusterUrl, { method: "POST", body: "", headers: { [CLUSTER_SECRET_HEADER]: secret } });
+    const response = await fetch(clusterUrl, {
+      method: "POST",
+      body: "",
+      headers: { [CLUSTER_SECRET_HEADER]: secret },
+    });
     expect(response.status).not.toBe(401);
   });
 });

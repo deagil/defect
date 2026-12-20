@@ -8,15 +8,15 @@ An app conforms when the checks in `checks/` pass on that revision and the obser
 
 A generated app is a `packages/` monorepo.
 
-| Path | Owns |
-| --- | --- |
-| `packages/api/src/core/` | Action runner, transactional audit and record-change logs, spec projector |
-| `packages/api/src/actions/` | Business reads and writes. Single declarative source of truth |
-| `packages/api/src/workflows/` | Durable multi-step flows and scheduled cron |
-| `packages/api/src/surfaces/` | Thin protocol adapters: `http`, `mcp`, `chat`, `webhooks` |
-| `packages/api/src/integrations/` | External SDKs behind typed ports |
-| `packages/api/src/generated/` | `openapi.json`, `mcp-tools.json`, `events.json`, `reference.md`, `llms.txt` |
-| `packages/web/` | React UI, present only when `--web` is not `none` |
+| Path                             | Owns                                                                        |
+| -------------------------------- | --------------------------------------------------------------------------- |
+| `packages/api/src/core/`         | Action runner, transactional audit and record-change logs, spec projector   |
+| `packages/api/src/actions/`      | Business reads and writes. Single declarative source of truth               |
+| `packages/api/src/workflows/`    | Durable multi-step flows and scheduled cron                                 |
+| `packages/api/src/surfaces/`     | Thin protocol adapters: `http`, `mcp`, `chat`, `webhooks`                   |
+| `packages/api/src/integrations/` | External SDKs behind typed ports                                            |
+| `packages/api/src/generated/`    | `openapi.json`, `mcp-tools.json`, `events.json`, `reference.md`, `llms.txt` |
+| `packages/web/`                  | React UI, present only when `--web` is not `none`                           |
 
 `generated/` is never hand-edited. CI fails on drift.
 
@@ -58,13 +58,13 @@ Unexpected failures are logged with the request id and reported as `internal`, w
 
 ### Platform tables
 
-| Table | Holds |
-| --- | --- |
-| `audit_log` | One row per write attempt: actor, action, redacted input and result, idempotency key, request id |
-| `record_changes` | One row per changed record, with `before` and `after`, linked to its audit row |
-| `domain_events` | Events an action emitted. Nothing consumes them yet |
-| `idempotency_keys` | Actor, action, key, input hash, and response. Pruned after 30 days |
-| `permission_grants` | Which actor holds which permission |
+| Table               | Holds                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------ |
+| `audit_log`         | One row per write attempt: actor, action, redacted input and result, idempotency key, request id |
+| `record_changes`    | One row per changed record, with `before` and `after`, linked to its audit row                   |
+| `domain_events`     | Events an action emitted. Nothing consumes them yet                                              |
+| `idempotency_keys`  | Actor, action, key, input hash, and response. Pruned after 30 days                               |
+| `permission_grants` | Which actor holds which permission                                                               |
 
 ## 4. Import graph
 
@@ -165,12 +165,14 @@ The web package does not import backend internals and does not change when `--ba
 
 `checks/scripts/quality.ts` is the gate. Hooks, CI, and people all run that file.
 
-| Gate | Runs | Where |
-| --- | --- | --- |
-| `quality:fast` | structure, determinism, migrations, contracts, imports, unused code, lint, types, unit tests, saved workflow histories, Effect diagnostics, web types | pre-push and CI. Needs no database |
-| `quality:full` | all of the above, then integration tests against real Postgres and the web build | CI |
+| Gate           | Runs                                                                                                                                                          | Where                              |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `quality:fast` | format, structure, determinism, migrations, contracts, imports, unused code, lint, types, unit tests, saved workflow histories, Effect diagnostics, web types | pre-push and CI. Needs no database |
+| `quality:full` | all of the above, then integration tests against real Postgres and the web build                                                                              | CI                                 |
 
 Budgets: under 9 seconds for `quality:fast` on a developer machine, and a median under 2 minutes for a pull request.
+
+Formatting uses oxfmt on Node and `bun fmt` on Bun. Both read `.oxfmtrc.json` and `.prettierignore` at the app root and produce the same output, so the runtime can change without reformatting. The pre-commit hook formats staged files.
 
 Integration tests boot the real server in its own process. Each test file creates and drops its own database.
 

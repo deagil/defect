@@ -29,6 +29,7 @@ From the app root:
 pnpm quality:fast   # before every push, no database needed
 pnpm quality:full   # adds integration tests, needs DATABASE_URL
 pnpm spec:generate  # after changing an action
+pnpm format         # oxfmt, or bun fmt on bun; the pre-commit hook runs it on staged files
 ```
 
 `quality:fast` must stay under 9 seconds. If a new check cannot fit, put it on `quality:full`.

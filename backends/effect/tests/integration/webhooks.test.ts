@@ -37,7 +37,9 @@ const serve = (url: string) => {
     billing: { action: "payments.record", permissions: ["payments.record"], verify: hmacVerifier(() => SECRET) },
     unconfigured: { action: "payments.record", permissions: [], verify: hmacVerifier(() => undefined) },
   };
-  const layer = webhookRoutes({ actions, sources }).pipe(Layer.provideMerge(Layer.merge(databaseLayer(url), WorkflowEngine.layerMemory)));
+  const layer = webhookRoutes({ actions, sources }).pipe(
+    Layer.provideMerge(Layer.merge(databaseLayer(url), WorkflowEngine.layerMemory)),
+  );
   return HttpRouter.toWebHandler(layer, { disableLogger: true });
 };
 

@@ -18,10 +18,14 @@ describe("approving and paying an invoice", () => {
   const grant = (userId: string) =>
     pool.query("INSERT INTO permission_grants VALUES ($1, 'invoices.approve')", [userId]);
   const approve = (invoiceId: string, user = alice, key = `approve-${invoiceId}`) =>
-    post(`${server.url}/actions/invoices.approve`, { invoiceId }, {
-      authorization: user.authorization,
-      "idempotency-key": key,
-    });
+    post(
+      `${server.url}/actions/invoices.approve`,
+      { invoiceId },
+      {
+        authorization: user.authorization,
+        "idempotency-key": key,
+      },
+    );
   const addInvoice = async () => {
     const id = `inv_${crypto.randomUUID()}`;
     await pool.query("INSERT INTO invoices VALUES ($1, 'open', 4200)", [id]);

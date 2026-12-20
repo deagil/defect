@@ -10,12 +10,7 @@ import { runAction } from "../../src/core/runner.js";
 import { actionStep, AppActions } from "../../src/core/workflow.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
-import {
-  auditLog,
-  domainEvents,
-  permissionGrants,
-  recordChanges,
-} from "../../src/db/platform-schema.js";
+import { auditLog, domainEvents, permissionGrants, recordChanges } from "../../src/db/platform-schema.js";
 import { temporaryDatabase } from "../support/database.js";
 
 const items = pgTable("items", { id: text("id").primaryKey(), amount: integer("amount").notNull() });
@@ -129,8 +124,13 @@ describe("runAction", () => {
   beforeEach(async () => {
     handlerRuns = 0;
     await pool.query("TRUNCATE items, audit_log, record_changes, domain_events, idempotency_keys, permission_grants");
-    await db.insert(items).values([{ id: "one", amount: 1 }, { id: "two", amount: 2 }]);
-    await db.insert(permissionGrants).values(["alice", "bob"].map((actorId) => ({ actorId, permission: "items.write" })));
+    await db.insert(items).values([
+      { id: "one", amount: 1 },
+      { id: "two", amount: 2 },
+    ]);
+    await db
+      .insert(permissionGrants)
+      .values(["alice", "bob"].map((actorId) => ({ actorId, permission: "items.write" })));
   });
   afterAll(async () => {
     await runtime.dispose();
@@ -270,7 +270,9 @@ describe("actionStep", () => {
     database = await temporaryDatabase();
     await migrate(database.url);
     pool = createPool(database.url);
-    await pool.query("CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); INSERT INTO items VALUES ('one', 1)");
+    await pool.query(
+      "CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); INSERT INTO items VALUES ('one', 1)",
+    );
   });
   afterAll(async () => {
     await pool.end();

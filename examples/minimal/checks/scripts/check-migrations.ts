@@ -7,7 +7,9 @@ if (!existsSync(dir)) {
   process.exit(1);
 }
 
-const files = readdirSync(dir).filter((name) => name.endsWith(".sql")).toSorted();
+const files = readdirSync(dir)
+  .filter((name) => name.endsWith(".sql"))
+  .toSorted();
 if (files.length === 0) {
   console.error("check-migrations: no SQL migrations");
   process.exit(1);

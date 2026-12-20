@@ -46,7 +46,9 @@ export default {
       comment: "Vendor SDKs and HTTP clients may be imported only from integrations/.",
       severity: "error",
       from: { path: src, pathNot: `${src}/integrations` },
-      to: { path: "node_modules/(stripe|resend|openai|@anthropic-ai|@aws-sdk|twilio|axios|got|ky|undici|node-fetch)(/|$)" },
+      to: {
+        path: "node_modules/(stripe|resend|openai|@anthropic-ai|@aws-sdk|twilio|axios|got|ky|undici|node-fetch)(/|$)",
+      },
     },
     {
       name: "web-uses-the-client",

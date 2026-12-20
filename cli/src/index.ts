@@ -64,7 +64,9 @@ async function parseNew(args: string[]): Promise<NewOptions> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args[0] !== "new") {
-    console.log("Usage: dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]");
+    console.log(
+      "Usage: dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]",
+    );
     process.exit(args.length === 0 ? 0 : 1);
   }
   const options = await parseNew(args.slice(1));

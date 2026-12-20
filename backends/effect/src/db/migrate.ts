@@ -17,7 +17,9 @@ export async function migrate(databaseUrl: string): Promise<void> {
         applied_at timestamptz NOT NULL DEFAULT now()
       )
     `);
-    const files = readdirSync(migrationsDir).filter((name) => name.endsWith(".sql")).toSorted();
+    const files = readdirSync(migrationsDir)
+      .filter((name) => name.endsWith(".sql"))
+      .toSorted();
     for (const file of files) {
       const applied = await client.query("SELECT 1 FROM dstack_migrations WHERE id = $1", [file]);
       if ((applied.rowCount ?? 0) > 0) continue;

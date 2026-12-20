@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./client": "./src/generated/client.ts"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
@@ -32,8 +35,5 @@
     "typescript": "7.1.2",
     "vitest": "5.1.2",
     "zod": "4.6.7"
-  },
-  "exports": {
-    "./client": "./src/generated/client.ts"
   }
 }

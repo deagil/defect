@@ -21,7 +21,14 @@ describe("workflow histories", () => {
 });
 
 describe("replay", () => {
-  const history = { workflow: "W", payload: { id: "1" }, steps: [{ name: "a", output: 1 }, { name: "b", output: 2 }] };
+  const history = {
+    workflow: "W",
+    payload: { id: "1" },
+    steps: [
+      { name: "a", output: 1 },
+      { name: "b", output: 2 },
+    ],
+  };
   const W = Workflow.make("W", { payload: { id: Schema.String }, idempotencyKey: ({ id }) => id });
   const doing = (...names: string[]) =>
     W.toLayer(() =>

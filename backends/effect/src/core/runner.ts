@@ -19,7 +19,9 @@ import { err, ok, type Result } from "./result.js";
 import { type Executor, type RecordChange, trackWrites } from "./tracked-db.js";
 
 function hashInput(input: unknown): string {
-  return createHash("sha256").update(canonicalJson(toJson(input))).digest("hex");
+  return createHash("sha256")
+    .update(canonicalJson(toJson(input)))
+    .digest("hex");
 }
 
 function redact(action: ActionDef, value: unknown): unknown {

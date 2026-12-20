@@ -27,15 +27,15 @@ The CLI is `dstack new`. Three switches choose the stack:
 
 Lauren Tan (@poteto) ranks the places a correction can live. Layers 1–6 fail on their own. Layer 7 is prose, and it does nothing when an agent skips it. A rule belongs in the highest layer that can hold it.
 
-| Layer | What dstack puts there |
-| --- | --- |
-| 1. Codebase shape | One folder per job. Illegal imports fail. Dead paths are deleted so agents cannot copy them. |
+| Layer              | What dstack puts there                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Codebase shape  | One folder per job. Illegal imports fail. Dead paths are deleted so agents cannot copy them.                                                |
 | 2. Static analysis | Strict types, typed Oxlint, `no-floating-promises`, landmine rules, dependency-cruiser, knip, and Effect diagnostics on the Effect backend. |
-| 3. Testing | Behavior, contracts, and structure. Generated artifacts are compared to a fresh projection. |
-| 4. Formal methods | Not used yet. Candidates are workflows that combine retries, money, and concurrent approvals. |
-| 5. Runtime | Boundary validation, permissions, transactional audit, deadlines, idempotency keys, and durable recovery after a crash. |
-| 6. Feedback loop | `quality:fast` under 9 seconds on pre-push and CI. `quality:full` under 2 minutes median on pull requests, against real Postgres. |
-| 7. Agent judgment | `AGENTS.md` and skills, only for decisions the layers above cannot make. |
+| 3. Testing         | Behavior, contracts, and structure. Generated artifacts are compared to a fresh projection.                                                 |
+| 4. Formal methods  | Not used yet. Candidates are workflows that combine retries, money, and concurrent approvals.                                               |
+| 5. Runtime         | Boundary validation, permissions, transactional audit, deadlines, idempotency keys, and durable recovery after a crash.                     |
+| 6. Feedback loop   | `quality:fast` under 9 seconds on pre-push and CI. `quality:full` under 2 minutes median on pull requests, against real Postgres.           |
+| 7. Agent judgment  | `AGENTS.md` and skills, only for decisions the layers above cannot make.                                                                    |
 
 Enforce with structure. Prose explains the why and the remaining judgment calls.
 
@@ -43,7 +43,7 @@ Enforce with structure. Prose explains the why and the remaining judgment calls.
 
 The platform verdict is the required check on the pull request. Local `quality:fast` runs the same commands CI runs for that job. A green laptop and a red required check means the change is not done.
 
-`quality:fast` is the pre-push gate: lint, types, imports, unused code, structure, determinism, migrations, contract drift, workflow replay, and unit tests. Budget: under 9 seconds.
+`quality:fast` is the pre-push gate: format, lint, types, imports, unused code, structure, determinism, migrations, contract drift, workflow replay, and unit tests. Budget: under 9 seconds.
 
 `quality:full` adds integration tests against real Postgres, including the running server. Budget: under 2 minutes median.
 

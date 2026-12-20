@@ -29,10 +29,7 @@ type Describe<I extends z.ZodType, O extends z.ZodType> = {
   auditRead?: boolean;
 } & ({ auth: "public" } | { auth: "session"; permission: string });
 
-type Handler<C, I extends z.ZodType, O extends z.ZodType> = (
-  ctx: C,
-  input: z.output<I>,
-) => Promise<Result<z.input<O>>>;
+type Handler<C, I extends z.ZodType, O extends z.ZodType> = (ctx: C, input: z.output<I>) => Promise<Result<z.input<O>>>;
 
 export type ReadSpec<I extends z.ZodType, O extends z.ZodType> = Describe<I, O> & {
   kind: "read";
@@ -100,7 +97,9 @@ function preparer<C, I extends z.ZodType, O extends z.ZodType>(spec: Describe<I,
 
 export function defineAction<I extends z.ZodType, O extends z.ZodType>(spec: ReadSpec<I, O>): ReadAction;
 export function defineAction<I extends z.ZodType, O extends z.ZodType>(spec: WriteSpec<I, O>): WriteAction;
-export function defineAction<I extends z.ZodType, O extends z.ZodType>(spec: ReadSpec<I, O> | WriteSpec<I, O>): ActionDef {
+export function defineAction<I extends z.ZodType, O extends z.ZodType>(
+  spec: ReadSpec<I, O> | WriteSpec<I, O>,
+): ActionDef {
   return spec.kind === "read"
     ? { ...describe(spec), kind: spec.kind, prepare: preparer(spec, spec.handler) }
     : { ...describe(spec), kind: spec.kind, prepare: preparer(spec, spec.handler) };

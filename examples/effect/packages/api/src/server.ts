@@ -37,7 +37,9 @@ export const AppLive = Layer.unwrap(
 
     return Layer.effectDiscard(Console.log(`listening on ${env.port}`)).pipe(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
-      Layer.provideMerge(Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(Layer.succeed(AppActions, actions)))),
+      Layer.provideMerge(
+        Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(Layer.succeed(AppActions, actions))),
+      ),
       Layer.provideMerge(workflowEngineLayer({ secret })),
       Layer.provide(databaseLayer(env.databaseUrl)),
     );

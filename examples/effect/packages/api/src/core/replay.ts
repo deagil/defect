@@ -93,7 +93,9 @@ const replayPrefix = Effect.fnUntraced(function* (
     ),
   );
   if (Exit.isFailure(exit)) {
-    const mismatch = exit.cause.reasons.find((reason) => reason._tag === "Die" && reason.defect instanceof ReplayMismatch);
+    const mismatch = exit.cause.reasons.find(
+      (reason) => reason._tag === "Die" && reason.defect instanceof ReplayMismatch,
+    );
     const message =
       mismatch?._tag === "Die"
         ? String(mismatch.defect)

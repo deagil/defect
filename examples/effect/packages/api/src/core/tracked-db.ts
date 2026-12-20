@@ -23,10 +23,14 @@ type Rows<T extends PgTable> = Effect.Effect<InferSelectModel<T>[], EffectDrizzl
  * entries, so a handler cannot change a row without leaving a record of it.
  */
 export type TrackedDb = ReadDb & {
-  insert: <T extends PgTable>(table: T) => {
+  insert: <T extends PgTable>(
+    table: T,
+  ) => {
     values: (values: InferInsertModel<T> | InferInsertModel<T>[]) => Rows<T>;
   };
-  update: <T extends PgTable>(table: T) => {
+  update: <T extends PgTable>(
+    table: T,
+  ) => {
     set: (values: PgUpdateSetSource<T>) => { where: (where: SQL | undefined) => Rows<T> };
   };
   delete: <T extends PgTable>(table: T) => { where: (where: SQL | undefined) => Rows<T> };
@@ -90,7 +94,12 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
     delete: (table: PgTable) => ({
       where: Effect.fn("TrackedDb.delete")(function* (where: SQL | undefined) {
         const { name, idOf } = describeTable(table);
-        const rows = asRows(yield* tx.delete(table).where(requireWhere(where, "delete", name)).returning());
+        const rows = asRows(
+          yield* tx
+            .delete(table)
+            .where(requireWhere(where, "delete", name))
+            .returning(),
+        );
         for (const row of rows) {
           changes.push({ tableName: name, recordId: idOf(row), op: "delete", before: row, after: null });
         }

@@ -13,7 +13,11 @@ import { sendResult } from "./respond.js";
 
 export function httpRoutes(options: ActorOptions) {
   return Layer.mergeAll(
-    HttpRouter.add("*", "/api/auth/*", HttpEffect.fromWebHandler((request) => options.auth.handler(request))),
+    HttpRouter.add(
+      "*",
+      "/api/auth/*",
+      HttpEffect.fromWebHandler((request) => options.auth.handler(request)),
+    ),
     HttpRouter.add("GET", "/openapi.json", HttpServerResponse.jsonUnsafe(openapi)),
     HttpRouter.add("GET", "/docs", HttpServerResponse.text(docsHtml, { contentType: "text/html" })),
     HttpRouter.add(

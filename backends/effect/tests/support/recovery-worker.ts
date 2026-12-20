@@ -37,7 +37,12 @@ const TwoStepsLive = TwoSteps.toLayer(
 
 const program = TwoSteps.execute({ id: "run-1" }).pipe(
   Effect.tap((result) => Console.log(`finished ${result}`)),
-  Effect.provide(TwoStepsLive.pipe(Layer.provideMerge(workflowEngineLayer({ secret: "recovery-worker-secret-for-tests-only" })), Layer.provideMerge(databaseLayer(url)))),
+  Effect.provide(
+    TwoStepsLive.pipe(
+      Layer.provideMerge(workflowEngineLayer({ secret: "recovery-worker-secret-for-tests-only" })),
+      Layer.provideMerge(databaseLayer(url)),
+    ),
+  ),
 );
 await Effect.runPromise(program);
 process.exit(0);

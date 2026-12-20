@@ -52,7 +52,8 @@ function writeApi(target: string, options: NewOptions): void {
     }
   });
   replaceName(join(api, "src/app-info.ts"), options.name);
-  for (const file of readdirSync(join(api, "src/generated"))) replaceName(join(api, "src/generated", file), options.name);
+  for (const file of readdirSync(join(api, "src/generated")))
+    replaceName(join(api, "src/generated", file), options.name);
 }
 
 function writeWeb(target: string, options: NewOptions): void {
@@ -63,7 +64,9 @@ function writeWeb(target: string, options: NewOptions): void {
     manifest.name = `@${options.name}/web`;
     manifest.dependencies = { [`@${options.name}/api`]: "workspace:*", ...manifest.dependencies };
   });
-  const sources = readdirSync(web, { recursive: true, encoding: "utf8" }).filter((file) => /\.(ts|tsx|css|json)$/.test(file));
+  const sources = readdirSync(web, { recursive: true, encoding: "utf8" }).filter((file) =>
+    /\.(ts|tsx|css|json)$/.test(file),
+  );
   for (const file of sources) replaceName(join(web, file), options.name);
 }
 
@@ -89,7 +92,9 @@ export function scaffold(options: NewOptions): void {
   }
   const env = readFileSync(join(target, ".env.example"), "utf8");
   const secret = randomBytes(32).toString("base64url");
-  writeFileSync(join(target, ".env"), env.replace("BETTER_AUTH_SECRET=", `BETTER_AUTH_SECRET=${secret}`), { mode: 0o600 });
+  writeFileSync(join(target, ".env"), env.replace("BETTER_AUTH_SECRET=", `BETTER_AUTH_SECRET=${secret}`), {
+    mode: 0o600,
+  });
 
   if (spawnSync("git", ["init", "--quiet", "--initial-branch=main"], { cwd: target }).status !== 0) {
     console.warn("git init failed. Run it yourself before installing, so that the hooks are set up.");

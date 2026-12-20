@@ -26,7 +26,14 @@ describe("workflow histories", () => {
 });
 
 describe("replay", () => {
-  const history = { workflow: "w", input: {}, steps: [{ name: "a", output: 1 }, { name: "b", output: 2 }] };
+  const history = {
+    workflow: "w",
+    input: {},
+    steps: [
+      { name: "a", output: 1 },
+      { name: "b", output: 2 },
+    ],
+  };
 
   it("accepts a step added at the end", async () => {
     const next = workflowOf(async (ctx) => {

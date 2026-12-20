@@ -17,10 +17,13 @@ const script = (name: string): string[] => [
   ...(isBun ? [] : ["--import", "tsx"]),
   `checks/scripts/${name}.ts`,
 ];
-const tool = (name: string, ...args: string[]): string[] => (isBun ? ["bunx", name, ...args] : ["pnpm", "exec", name, ...args]);
-const tests = (folder: string): string[] => (isBun ? ["bun", "test", `tests/${folder}`] : tool("vitest", "run", `tests/${folder}`));
+const tool = (name: string, ...args: string[]): string[] =>
+  isBun ? ["bunx", name, ...args] : ["pnpm", "exec", name, ...args];
+const tests = (folder: string): string[] =>
+  isBun ? ["bun", "test", `tests/${folder}`] : tool("vitest", "run", `tests/${folder}`);
 
 const fast: Check[] = [
+  { name: "format", command: isBun ? ["bun", "fmt", "--check", "."] : tool("oxfmt", "--check", ".") },
   { name: "structure", command: script("check-structure") },
   { name: "determinism", command: script("check-determinism") },
   { name: "migrations", command: script("check-migrations") },
@@ -31,7 +34,13 @@ const fast: Check[] = [
   { name: "types", command: tool("tsc", "--noEmit"), cwd: api },
   { name: "unit tests", command: tests("unit"), cwd: api },
   ...(usesEffect
-    ? [{ name: "effect", command: tool("effect-tsgo", "diagnostics", "--project", "tsconfig.json", "--strict"), cwd: api }]
+    ? [
+        {
+          name: "effect",
+          command: tool("effect-tsgo", "diagnostics", "--project", "tsconfig.json", "--strict"),
+          cwd: api,
+        },
+      ]
     : []),
   ...(hasWeb ? [{ name: "web types", command: tool("tsc", "--noEmit"), cwd: join(root, "packages/web") }] : []),
 ];
@@ -39,7 +48,15 @@ const fast: Check[] = [
 // One at a time: these boot servers and databases.
 const slow: Check[] = [
   { name: "integration tests", command: tests("integration"), cwd: api },
-  ...(hasWeb ? [{ name: "web build", command: isBun ? ["bun", "run", "build"] : ["pnpm", "build"], cwd: join(root, "packages/web") }] : []),
+  ...(hasWeb
+    ? [
+        {
+          name: "web build",
+          command: isBun ? ["bun", "run", "build"] : ["pnpm", "build"],
+          cwd: join(root, "packages/web"),
+        },
+      ]
+    : []),
 ];
 
 async function run(check: Check): Promise<boolean> {

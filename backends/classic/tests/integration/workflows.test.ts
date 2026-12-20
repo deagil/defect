@@ -8,8 +8,10 @@ import { migrate } from "../../src/db/migrate.js";
 import { workflows } from "../../src/workflows/index.js";
 import { temporaryDatabase } from "../support/database.js";
 
-const savedShapes = savedHistories()
-  .map(({ history }) => ({ workflow: history.workflow, steps: history.steps.map((step) => step.name) }));
+const savedShapes = savedHistories().map(({ history }) => ({
+  workflow: history.workflow,
+  steps: history.steps.map((step) => step.name),
+}));
 
 describe("scheduled workflows", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;

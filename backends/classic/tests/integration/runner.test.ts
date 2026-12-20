@@ -108,8 +108,13 @@ describe("runAction", () => {
   beforeEach(async () => {
     handlerRuns = 0;
     await pool.query("TRUNCATE items, audit_log, record_changes, domain_events, idempotency_keys, permission_grants");
-    await db.insert(items).values([{ id: "one", amount: 1 }, { id: "two", amount: 2 }]);
-    await db.insert(permissionGrants).values(["alice", "bob"].map((actorId) => ({ actorId, permission: "items.write" })));
+    await db.insert(items).values([
+      { id: "one", amount: 1 },
+      { id: "two", amount: 2 },
+    ]);
+    await db
+      .insert(permissionGrants)
+      .values(["alice", "bob"].map((actorId) => ({ actorId, permission: "items.write" })));
   });
   afterAll(async () => {
     await pool.end();

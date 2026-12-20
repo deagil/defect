@@ -4,7 +4,10 @@ import { callPort } from "../core/ports.js";
 export const Charge = Schema.Struct({ id: Schema.String });
 const decodeCharge = Schema.decodeUnknownPromise(Charge);
 
-export const chargeInvoice = Effect.fn("chargeInvoice")(function* (invoice: { invoiceId: string; amountCents: number }) {
+export const chargeInvoice = Effect.fn("chargeInvoice")(function* (invoice: {
+  invoiceId: string;
+  amountCents: number;
+}) {
   const baseUrl = process.env.PAYMENTS_URL;
   if (!baseUrl) return yield* Effect.die(new Error("PAYMENTS_URL is required"));
 

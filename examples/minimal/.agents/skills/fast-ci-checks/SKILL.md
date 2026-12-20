@@ -17,11 +17,12 @@ Both run `checks/scripts/quality.ts`, which prints the output of each check that
 ## Repair order
 
 1. Read the failing check. Do not rerun blindly.
-2. `contracts`: run `spec:generate`, and read the diff to confirm the API change is intended.
-3. `imports`: move the code. The rule's comment says where. Do not add an exception.
-4. `migrations`: add a new numbered SQL file. Do not edit one that has been applied.
-5. `unit tests`, on a workflow history: a run in progress would break. Use `ctx.patch()` and keep the old path. Do not edit the history.
-6. `unused code`: delete it, or use it.
+2. `format`: run `pnpm format` (or `bun fmt .`). Do not change `.oxfmtrc.json` to make a diff go away.
+3. `contracts`: run `spec:generate`, and read the diff to confirm the API change is intended.
+4. `imports`: move the code. The rule's comment says where. Do not add an exception.
+5. `migrations`: add a new numbered SQL file. Do not edit one that has been applied.
+6. `unit tests`, on a workflow history: a run in progress would break. Use `ctx.patch()` and keep the old path. Do not edit the history.
+7. `unused code`: delete it, or use it.
 
 ## Do not
 

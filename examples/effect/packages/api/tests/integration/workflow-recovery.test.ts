@@ -8,7 +8,9 @@ import { temporaryDatabase } from "../support/database.js";
 function startWorker(url: string, mode: "crash" | "finish") {
   const flags = "bun" in process.versions ? [] : ["--import", "tsx"];
   const script = join(import.meta.dirname, "../support/recovery-worker.ts");
-  const child: ChildProcess = spawn(process.execPath, [...flags, script, url, mode], { stdio: ["ignore", "pipe", "inherit"] });
+  const child: ChildProcess = spawn(process.execPath, [...flags, script, url, mode], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   let output = "";
   const readyToCrash = Promise.withResolvers<undefined>();
   child.stdout?.on("data", (chunk: Buffer) => {

@@ -27,7 +27,9 @@ class Rollback extends Error {
 }
 
 function hashInput(input: unknown): string {
-  return createHash("sha256").update(canonicalJson(toJson(input))).digest("hex");
+  return createHash("sha256")
+    .update(canonicalJson(toJson(input)))
+    .digest("hex");
 }
 
 function redact(action: ActionDef, value: unknown): unknown {
@@ -65,10 +67,9 @@ async function isPermitted(db: Database, action: ActionDef, request: RunRequest)
 }
 
 async function runRead(db: Database, prepared: Prepared<ReadContext>, request: RunRequest) {
-  return db.transaction(
-    (tx) => prepared.run({ db: tx, actorId: request.actorId, requestId: request.requestId }),
-    { accessMode: "read only" },
-  );
+  return db.transaction((tx) => prepared.run({ db: tx, actorId: request.actorId, requestId: request.requestId }), {
+    accessMode: "read only",
+  });
 }
 
 async function runWrite(
