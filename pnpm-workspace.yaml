@@ -3,3 +3,5 @@ packages:
   - backends/*
   - examples/minimal
   - examples/minimal/packages/api
+  - examples/effect
+  - examples/effect/packages/api

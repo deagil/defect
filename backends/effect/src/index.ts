@@ -12,6 +12,12 @@ const teardown: Runtime.Teardown = (exit, onExit) => {
   onExit(stoppedCleanly ? 0 : 1);
 };
 
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    console.log(`${signal} received, finishing work in progress`);
+  });
+}
+
 const main = Layer.launch(AppLive);
 if ("bun" in process.versions) BunRuntime.runMain(main, { teardown });
 else NodeRuntime.runMain(main, { teardown });

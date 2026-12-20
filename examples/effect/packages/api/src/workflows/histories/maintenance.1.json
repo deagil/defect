@@ -1,0 +1,5 @@
+{
+  "workflow": "Maintenance",
+  "payload": { "day": "2026-01-01", "keepKeysForDays": 30 },
+  "steps": [{ "name": "prune-idempotency-keys", "output": 0 }]
+}

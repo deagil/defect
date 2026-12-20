@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPool } from "../../src/db/client.js";
 import { temporaryDatabase } from "../support/database.js";
 import { startPaymentsProvider } from "../support/payments-provider.js";
+import { stepsOf } from "../support/payout-steps.js";
+import { until } from "../support/until.js";
 import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
 
 describe("approving and paying an invoice", () => {
@@ -27,15 +29,7 @@ describe("approving and paying an invoice", () => {
   };
   const statusOf = async (id: string) =>
     (await pool.query<{ status: string }>("SELECT status FROM invoices WHERE id = $1", [id])).rows[0]?.status;
-  const paid = (id: string) => expect.poll(() => statusOf(id), { timeout: 20_000, interval: 50 }).toBe("paid");
-  const stepsOf = async (id: string) =>
-    (
-      await pool.query<{ name: string }>(
-        "SELECT function_name AS name FROM dbos.operation_outputs WHERE workflow_uuid = $1 ORDER BY function_id",
-        [`invoice-payout:${id}`],
-      )
-    ).rows.map((row) => row.name);
-
+  const waitUntilPaid = (id: string) => until(async () => (await statusOf(id)) === "paid");
   beforeAll(async () => {
     database = await temporaryDatabase();
     pool = createPool(database.url);
@@ -63,9 +57,9 @@ describe("approving and paying an invoice", () => {
   it("charges once and records each step", async () => {
     const id = await addInvoice();
     expect(await approve(id)).toMatchObject({ status: 200, body: { value: { approvedBy: alice.userId } } });
-    await paid(id);
+    await waitUntilPaid(id);
     expect(provider.charges() - chargesBefore).toBe(1);
-    expect(await stepsOf(id)).toEqual(["charge", "action:invoices.markPaid"]);
+    expect(await stepsOf(pool, id)).toEqual(["charge", "action:invoices.markPaid"]);
     const changes = await pool.query("SELECT 1 FROM record_changes WHERE record_id = $1", [id]);
     expect(changes.rowCount).toBe(2);
   });
@@ -82,67 +76,117 @@ describe("approving and paying an invoice", () => {
     const id = await addInvoice();
     const answers = await Promise.all([approve(id, alice), approve(id, bob)]);
     expect(answers.map((answer) => answer.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
-    await paid(id);
+    await waitUntilPaid(id);
     expect(provider.charges() - chargesBefore).toBe(1);
   });
 
-  it("charges once when the provider's response is lost", async () => {
-    provider.script("lose-response", "lose-response");
-    const id = await addInvoice();
-    const requestsBefore = provider.requests();
-    await approve(id);
-    await paid(id);
-    expect(provider.requests() - requestsBefore).toBe(3);
-    expect(provider.charges() - chargesBefore).toBe(1);
+  describe("when the provider's response is lost twice", () => {
+    let id = "";
+    let charges = 0;
+    let requests = 0;
+    beforeAll(async () => {
+      provider.script("lose-response", "lose-response");
+      id = await addInvoice();
+      charges = provider.charges();
+      requests = provider.requests();
+      await approve(id);
+      await waitUntilPaid(id);
+    }, 60_000);
+
+    it("retries with the same key, so the provider charges once", () => {
+      expect(provider.requests() - requests).toBe(3);
+      expect(provider.charges() - charges).toBe(1);
+    });
   });
 
-  it("finishes after a crash in the middle of the charge", async () => {
-    provider.script("hold");
-    const id = await addInvoice();
-    await approve(id);
-    await provider.nextRequest();
-    server.signal("SIGKILL");
-    await server.exited;
-    expect(await statusOf(id)).toBe("approved");
+  describe("when the server crashes in the middle of the charge", () => {
+    let id = "";
+    let charges = 0;
+    let statusAfterCrash = "";
+    beforeAll(async () => {
+      provider.script("hold");
+      id = await addInvoice();
+      charges = provider.charges();
+      await approve(id);
+      await provider.nextRequest();
+      server.signal("SIGKILL");
+      await server.exited;
+      statusAfterCrash = (await statusOf(id)) ?? "";
+      server = await boot();
+      await waitUntilPaid(id);
+    }, 60_000);
 
-    server = await boot();
-    await paid(id);
-    expect(provider.charges() - chargesBefore).toBe(1);
+    it("leaves the invoice approved but unpaid while no server is running", () => {
+      expect(statusAfterCrash).toBe("approved");
+    });
+
+    it("pays it once another server starts", async () => {
+      expect(await statusOf(id)).toBe("paid");
+      expect(provider.charges() - charges).toBe(1);
+    });
   });
 
-  it("charges once when a second server starts during the charge, as in a rolling deploy", async () => {
-    provider.script("hold");
-    const id = await addInvoice();
-    await approve(id);
-    await provider.nextRequest();
-    const second = await boot();
-    await paid(id);
-    expect(provider.charges() - chargesBefore).toBe(1);
-    expect(await stepsOf(id)).toEqual(["charge", "action:invoices.markPaid"]);
-    server.signal("SIGKILL");
-    await server.exited;
-    server = second;
+  describe("when a new server replaces the old one during the charge, as in a rolling deploy", () => {
+    let id = "";
+    let charges = 0;
+    let exitCode: number | string = "";
+    beforeAll(async () => {
+      provider.script("slow");
+      id = await addInvoice();
+      charges = provider.charges();
+      await approve(id);
+      await provider.nextRequest();
+      const replacement = await boot();
+      server.signal("SIGTERM");
+      exitCode = await server.exited;
+      server = replacement;
+      await waitUntilPaid(id);
+    }, 60_000);
+
+    it("lets the old server stop cleanly", () => {
+      expect(exitCode).toBe(0);
+    });
+
+    it("pays the invoice once, with every step recorded", async () => {
+      expect(await statusOf(id)).toBe("paid");
+      expect(provider.charges() - charges).toBe(1);
+      expect(await stepsOf(pool, id)).toEqual(["charge", "action:invoices.markPaid"]);
+    });
   });
 
-  it("finishes the request in progress on SIGTERM", async () => {
-    const id = await addInvoice();
-    const blocker = await pool.connect();
-    await blocker.query("BEGIN");
-    await blocker.query("SELECT 1 FROM invoices WHERE id = $1 FOR UPDATE", [id]);
+  describe("when the server is stopped during a request", () => {
+    let id = "";
+    let answer: Awaited<ReturnType<typeof approve>> | undefined;
+    let exitCode: number | string = "";
+    beforeAll(async () => {
+      id = await addInvoice();
+      const blocker = await pool.connect();
+      await blocker.query("BEGIN");
+      await blocker.query("SELECT 1 FROM invoices WHERE id = $1 FOR UPDATE", [id]);
 
-    const pending = approve(id);
-    await expect
-      .poll(async () => (await pool.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'")).rowCount)
-      .toBeGreaterThan(0);
-    server.signal("SIGTERM");
-    await expect.poll(() => server.output()).toContain("SIGTERM received");
-    await blocker.query("COMMIT");
-    blocker.release();
+      const pending = approve(id);
+      await until(async () => {
+        const waiting = await pool.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'");
+        return (waiting.rowCount ?? 0) > 0;
+      });
+      server.signal("SIGTERM");
+      await until(async () => server.output().includes("SIGTERM received"));
+      await blocker.query("COMMIT");
+      blocker.release();
 
-    expect(await pending).toMatchObject({ status: 200 });
-    expect(await server.exited).toBe(0);
+      answer = await pending;
+      exitCode = await server.exited;
+      server = await boot();
+      await waitUntilPaid(id);
+    }, 60_000);
 
-    server = await boot();
-    await paid(id);
+    it("answers the request in progress", () => {
+      expect(answer).toMatchObject({ status: 200 });
+    });
+
+    it("exits cleanly, and a new server finishes the payout", async () => {
+      expect(exitCode).toBe(0);
+      expect(await statusOf(id)).toBe("paid");
+    });
   });
 });

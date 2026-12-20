@@ -119,6 +119,12 @@ BETTER_AUTH_SECRET=
 DSTACK_ENV=development
 `;
 
+const CLUSTER_ENV = `# With more than one server, each one's address as the others reach it, on a private
+# network. The port has no authentication. With one server, leave both unset.
+# CLUSTER_HOST=10.0.0.5
+# CLUSTER_PORT=34431
+`;
+
 function rootPackage(options: NewOptions): string {
   const isBun = options.runtime === "bun";
   const runner = isBun ? "bun" : "tsx";
@@ -191,7 +197,7 @@ Make the \`required\` CI job a required check on \`main\`.
 export function appFiles(options: NewOptions): Record<string, string> {
   const isBun = options.runtime === "bun";
   return {
-    ".env.example": ENV_EXAMPLE,
+    ".env.example": options.backend === "effect" ? ENV_EXAMPLE + CLUSTER_ENV : ENV_EXAMPLE,
     ".github/workflows/ci.yml": ciWorkflow(isBun),
     ".gitignore": GITIGNORE,
     "README.md": readme(options),

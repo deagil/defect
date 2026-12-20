@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
-import { Effect, ManagedRuntime, Schema } from "effect";
+import { Effect, Layer, ManagedRuntime, Schema } from "effect";
+import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type ActionDef, actionRegistry, defineAction, failure, type WriteSpec } from "../../src/core/action.js";
 import { ok } from "../../src/core/result.js";
@@ -108,7 +109,7 @@ const list: ActionDef[] = [
 const actions = actionRegistry(list);
 
 const connect = (pool: ReturnType<typeof createPool>) => drizzle({ client: pool });
-const start = (url: string) => ManagedRuntime.make(databaseLayer(url));
+const start = (url: string) => ManagedRuntime.make(Layer.merge(databaseLayer(url), WorkflowEngine.layerMemory));
 
 describe("runAction", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;

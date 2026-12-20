@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { Effect, Layer, Schema } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
 import { databaseLayer } from "../../src/db/client.js";
@@ -36,7 +37,7 @@ const serve = (url: string) => {
     billing: { action: "payments.record", permissions: ["payments.record"], verify: hmacVerifier(() => SECRET) },
     unconfigured: { action: "payments.record", permissions: [], verify: hmacVerifier(() => undefined) },
   };
-  const layer = webhookRoutes({ actions, sources }).pipe(Layer.provideMerge(databaseLayer(url)));
+  const layer = webhookRoutes({ actions, sources }).pipe(Layer.provideMerge(Layer.merge(databaseLayer(url), WorkflowEngine.layerMemory)));
   return HttpRouter.toWebHandler(layer, { disableLogger: true });
 };
 

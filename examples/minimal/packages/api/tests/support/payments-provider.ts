@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
-type Reply = "respond" | "lose-response" | "hold";
+type Reply = "respond" | "lose-response" | "hold" | "slow";
 
 /** A payment provider that honours idempotency keys, and can fail in the ways real ones do. */
 export async function startPaymentsProvider() {
@@ -11,6 +11,7 @@ export async function startPaymentsProvider() {
   let requests = 0;
   let arrived = Promise.withResolvers<undefined>();
 
+  // A charge in progress takes a second, or forever when held. The money moves either way.
   const handle = (request: IncomingMessage, response: ServerResponse) => {
     requests += 1;
     const key = String(request.headers["idempotency-key"]);
@@ -20,7 +21,11 @@ export async function startPaymentsProvider() {
     const reply = replies.shift() ?? "respond";
     if (reply === "lose-response") response.destroy();
     else if (reply === "hold") held.push(response);
-    else response.setHeader("content-type", "application/json").end(JSON.stringify({ id }));
+    else {
+      const send = () => response.setHeader("content-type", "application/json").end(JSON.stringify({ id }));
+      if (reply === "slow") setTimeout(send, 1000);
+      else send();
+    }
   };
 
   const server = createServer(handle).listen(0, "127.0.0.1");

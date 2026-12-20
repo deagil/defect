@@ -1,5 +1,6 @@
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Data, Effect, Schema } from "effect";
+import type { Workflow } from "effect/workflow";
 import { toJson } from "./json.js";
 import type { ErrorCode } from "./result.js";
 import type { ReadDb, TrackedDb } from "./tracked-db.js";
@@ -11,6 +12,9 @@ export function failure(code: ErrorCode, message: string): ActionFailure {
   return new ActionFailure({ code, message });
 }
 
+type PlainPayload = Workflow.AnyStructSchema & { EncodingServices: never };
+type PlainResult = Schema.Top & { DecodingServices: never };
+
 type BaseContext = { actorId: string | null; requestId: string };
 
 export type ReadContext = BaseContext & { db: ReadDb };
@@ -20,6 +24,11 @@ export type WriteContext = BaseContext & {
   idempotencyKey: string;
   /** Stores a domain event in the same transaction. The name must be listed in `events`. */
   emit: (event: string, payload: unknown) => void;
+  /** Starts a workflow if, and only if, this action commits. One payload key never starts twice. */
+  startWorkflow: <Tag extends string, P extends PlainPayload, S extends PlainResult, E extends PlainResult>(
+    workflow: Workflow.Workflow<Tag, P, S, E>,
+    payload: P["Type"],
+  ) => Effect.Effect<void>;
 };
 
 type Codec = Schema.ConstraintCodec<unknown, unknown>;

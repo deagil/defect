@@ -109,16 +109,21 @@ Workflows live in `workflows/`. Steps may run again after a crash, so each must 
 - `ctx.startWorkflow` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts.
 - `APPLICATION_VERSION` is fixed across deploys. DBOS only resumes runs started by the same version, so changing it strands runs in progress.
 - A change to the order or names of completed steps goes behind `ctx.patch("stable-name")`, with the old path kept.
+- DBOS has no replay check of its own. The one in `core/replay.ts` is ours, and follows the same rules DBOS uses on recovery.
 - `workflows/histories/` holds one JSON file per workflow shape that has ever been deployed. `quality:fast` replays each one against the current code, from every point where a deploy could interrupt it. `quality:full` checks that scheduled workflows' current steps are saved.
 - When a workflow's steps change, add a history. Delete an old one only when no run of that shape is in progress.
 
 ### effect (Effect Workflow)
 
 - Each workflow has a stable tag and an `idempotencyKey` derived from the payload.
-- Side effects run in named `Activity` values. Replay returns the recorded exit.
-- Timers use `DurableClock`. External decisions use `DurableDeferred`.
-- State is in Postgres, through a single-process engine. Run one instance, or replace `SingleRunner`.
-- There is no `ctx.startWorkflow` and no history replay yet, so treat a change to a workflow in use as unsafe.
+- Side effects run in `step` (a named `Activity` with a schema for its result). Data changes go through `actionStep`, which calls an action with the permissions listed. A step that finished returns its recorded result instead of running again.
+- Timers use `DurableClock`. External decisions use `DurableDeferred`. Schedules use `ClusterCron`.
+- `ctx.startWorkflow` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts.
+- State is in Postgres. Any number of servers can run: each one registers in the database and owns a share of the workflows, and when a server stops, the others take over its share.
+- Servers reach each other on `CLUSTER_HOST:CLUSTER_PORT` (default `127.0.0.1` and a free port). That port has no authentication, so keep it on a private network.
+- A server stopped with SIGTERM hands over its runs at once. One that crashes keeps them for up to 10 seconds (`shardLockExpiration`), so a crash recovers in about that long. A workflow started on another server begins within 1 second.
+- Steps are matched to the record by name, not position. To change the steps of a deployed workflow, give the new version a new workflow name and leave the old one registered until its runs finish. Renaming or removing a step in place is caught by the replay check.
+- `workflows/histories/` works as in classic: `quality:fast` replays each saved run against the current code, from every point where a deploy could interrupt it.
 
 ## 7. Surfaces
 

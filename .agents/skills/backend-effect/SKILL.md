@@ -31,14 +31,25 @@ Use this skill when `--backend effect` is selected.
 ## Workflow rules
 
 - Stable workflow tag, and an `idempotencyKey` from the payload
-- Side effects in named `Activity` values
+- Each side effect in `step({ name, success, execute })`. Data changes through `actionStep({ name, input, permissions })`, never a direct write.
 - `DurableClock` for timers, and `ClusterCron` for schedules
+- Start a workflow from an action with `yield* ctx.startWorkflow(Workflow, payload)`. It only starts if the action commits.
+- Register a new workflow in `workflows/index.ts` (`workflows`, `WorkflowsLive`, and `SchedulesLive` for a cron).
 
-## Known gaps
+## Changing a deployed workflow
 
-- The engine is single-process. Run one instance.
-- Actions cannot start a workflow in their own transaction.
-- Saved histories are not replayed, so there is no check that a workflow change is safe for runs in progress.
+Steps are matched by name. Renaming, removing or reordering a step that runs in progress have already done is unsafe, and the replay check fails on it. Instead:
+
+1. Copy the workflow under a new name, such as `InvoicePayoutV2`, and change the copy.
+2. Point `ctx.startWorkflow` at the new one. Keep the old one registered.
+3. Save a history for the new one in `workflows/histories/`.
+4. Remove the old workflow and its history once no run of it is in progress.
+
+## Running more than one server
+
+- Each server needs `CLUSTER_HOST` set to an address the others can reach, and `CLUSTER_PORT` open to them only. The port has no authentication.
+- SIGTERM hands work over at once. A crash hands it over within about 10 seconds.
+- `examples/effect` has the crash, lost-response and rolling-deploy tests to copy.
 
 ## Runtime
 

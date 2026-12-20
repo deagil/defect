@@ -36,6 +36,7 @@ The classic backend is the default. The Effect backend is experimental: the Effe
 | `plugins/` | Keep-or-cut recipes |
 | `cli/` | `dstack new` |
 | `examples/minimal/` | Classic app where approving an invoice starts a durable payout |
+| `examples/effect/` | The same app on the Effect backend, with the same tests |
 | `scripts/` | File sync and the generated-app test |
 
 ## Work on this repository
@@ -44,11 +45,12 @@ The classic backend is the default. The Effect backend is experimental: the Effe
 pnpm install
 export DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack
 pnpm lint && pnpm check:sync
-cd examples/minimal && pnpm quality:full
+(cd examples/minimal && pnpm quality:full)
+(cd examples/effect && pnpm quality:full)
 ```
 
 Tests create and drop their own databases, so the user in `DATABASE_URL` must be allowed to create them.
 
-Some files are copied from one source: the parts both backends share come from `backends/classic`, and most of `examples/minimal` comes from there and `checks/`. Change the source, then run `pnpm sync`. CI fails if a copy differs.
+Some files are copied from one source: the parts both backends share come from `backends/classic`, most of `examples/minimal` comes from there and `checks/`, and `examples/effect` shares its invoice files and tests with `examples/minimal`. Change the source, then run `pnpm sync`. CI fails if a copy differs.
 
 To test what a person gets from the CLI, run `pnpm --filter dstack build`, then `pnpm smoke --backend classic --web none --runtime node`. It makes an app, installs it, and runs its full gate.

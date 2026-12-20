@@ -1,0 +1,192 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createPool } from "../../src/db/client.js";
+import { temporaryDatabase } from "../support/database.js";
+import { startPaymentsProvider } from "../support/payments-provider.js";
+import { stepsOf } from "../support/payout-steps.js";
+import { until } from "../support/until.js";
+import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
+
+describe("approving and paying an invoice", () => {
+  let database: Awaited<ReturnType<typeof temporaryDatabase>>;
+  let pool: ReturnType<typeof createPool>;
+  let provider: Awaited<ReturnType<typeof startPaymentsProvider>>;
+  let server: RunningServer;
+  let alice: Awaited<ReturnType<typeof signUp>>;
+  let bob: Awaited<ReturnType<typeof signUp>>;
+
+  const boot = () => bootServer({ DATABASE_URL: database.url, PAYMENTS_URL: provider.url });
+  const grant = (userId: string) =>
+    pool.query("INSERT INTO permission_grants VALUES ($1, 'invoices.approve')", [userId]);
+  const approve = (invoiceId: string, user = alice, key = `approve-${invoiceId}`) =>
+    post(`${server.url}/actions/invoices.approve`, { invoiceId }, {
+      authorization: user.authorization,
+      "idempotency-key": key,
+    });
+  const addInvoice = async () => {
+    const id = `inv_${crypto.randomUUID()}`;
+    await pool.query("INSERT INTO invoices VALUES ($1, 'open', 4200)", [id]);
+    return id;
+  };
+  const statusOf = async (id: string) =>
+    (await pool.query<{ status: string }>("SELECT status FROM invoices WHERE id = $1", [id])).rows[0]?.status;
+  const waitUntilPaid = (id: string) => until(async () => (await statusOf(id)) === "paid");
+  beforeAll(async () => {
+    database = await temporaryDatabase();
+    pool = createPool(database.url);
+    provider = await startPaymentsProvider();
+    server = await boot();
+    alice = await signUp(server.url);
+    bob = await signUp(server.url);
+    await grant(alice.userId);
+    await grant(bob.userId);
+  }, 60_000);
+
+  let chargesBefore = 0;
+  beforeEach(() => {
+    chargesBefore = provider.charges();
+  });
+
+  afterAll(async () => {
+    server.signal("SIGKILL");
+    await server.exited;
+    await provider.stop();
+    await pool.end();
+    await database.drop();
+  });
+
+  it("charges once and records each step", async () => {
+    const id = await addInvoice();
+    expect(await approve(id)).toMatchObject({ status: 200, body: { value: { approvedBy: alice.userId } } });
+    await waitUntilPaid(id);
+    expect(provider.charges() - chargesBefore).toBe(1);
+    expect(await stepsOf(pool, id)).toEqual(["charge", "action:invoices.markPaid"]);
+    const changes = await pool.query("SELECT 1 FROM record_changes WHERE record_id = $1", [id]);
+    expect(changes.rowCount).toBe(2);
+  });
+
+  it("requires a session and the permission", async () => {
+    const id = await addInvoice();
+    const carol = await signUp(server.url);
+    expect(await approve(id, { userId: "", authorization: "Bearer nope" })).toMatchObject({ status: 401 });
+    expect(await approve(id, carol)).toMatchObject({ status: 403 });
+    expect(await statusOf(id)).toBe("open");
+  });
+
+  it("accepts only one of two approvers", async () => {
+    const id = await addInvoice();
+    const answers = await Promise.all([approve(id, alice), approve(id, bob)]);
+    expect(answers.map((answer) => answer.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+    await waitUntilPaid(id);
+    expect(provider.charges() - chargesBefore).toBe(1);
+  });
+
+  describe("when the provider's response is lost twice", () => {
+    let id = "";
+    let charges = 0;
+    let requests = 0;
+    beforeAll(async () => {
+      provider.script("lose-response", "lose-response");
+      id = await addInvoice();
+      charges = provider.charges();
+      requests = provider.requests();
+      await approve(id);
+      await waitUntilPaid(id);
+    }, 60_000);
+
+    it("retries with the same key, so the provider charges once", () => {
+      expect(provider.requests() - requests).toBe(3);
+      expect(provider.charges() - charges).toBe(1);
+    });
+  });
+
+  describe("when the server crashes in the middle of the charge", () => {
+    let id = "";
+    let charges = 0;
+    let statusAfterCrash = "";
+    beforeAll(async () => {
+      provider.script("hold");
+      id = await addInvoice();
+      charges = provider.charges();
+      await approve(id);
+      await provider.nextRequest();
+      server.signal("SIGKILL");
+      await server.exited;
+      statusAfterCrash = (await statusOf(id)) ?? "";
+      server = await boot();
+      await waitUntilPaid(id);
+    }, 60_000);
+
+    it("leaves the invoice approved but unpaid while no server is running", () => {
+      expect(statusAfterCrash).toBe("approved");
+    });
+
+    it("pays it once another server starts", async () => {
+      expect(await statusOf(id)).toBe("paid");
+      expect(provider.charges() - charges).toBe(1);
+    });
+  });
+
+  describe("when a new server replaces the old one during the charge, as in a rolling deploy", () => {
+    let id = "";
+    let charges = 0;
+    let exitCode: number | string = "";
+    beforeAll(async () => {
+      provider.script("slow");
+      id = await addInvoice();
+      charges = provider.charges();
+      await approve(id);
+      await provider.nextRequest();
+      const replacement = await boot();
+      server.signal("SIGTERM");
+      exitCode = await server.exited;
+      server = replacement;
+      await waitUntilPaid(id);
+    }, 60_000);
+
+    it("lets the old server stop cleanly", () => {
+      expect(exitCode).toBe(0);
+    });
+
+    it("pays the invoice once, with every step recorded", async () => {
+      expect(await statusOf(id)).toBe("paid");
+      expect(provider.charges() - charges).toBe(1);
+      expect(await stepsOf(pool, id)).toEqual(["charge", "action:invoices.markPaid"]);
+    });
+  });
+
+  describe("when the server is stopped during a request", () => {
+    let id = "";
+    let answer: Awaited<ReturnType<typeof approve>> | undefined;
+    let exitCode: number | string = "";
+    beforeAll(async () => {
+      id = await addInvoice();
+      const blocker = await pool.connect();
+      await blocker.query("BEGIN");
+      await blocker.query("SELECT 1 FROM invoices WHERE id = $1 FOR UPDATE", [id]);
+
+      const pending = approve(id);
+      await until(async () => {
+        const waiting = await pool.query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock'");
+        return (waiting.rowCount ?? 0) > 0;
+      });
+      server.signal("SIGTERM");
+      await until(async () => server.output().includes("SIGTERM received"));
+      await blocker.query("COMMIT");
+      blocker.release();
+
+      answer = await pending;
+      exitCode = await server.exited;
+      server = await boot();
+      await waitUntilPaid(id);
+    }, 60_000);
+
+    it("answers the request in progress", () => {
+      expect(answer).toMatchObject({ status: 200 });
+    });
+
+    it("exits cleanly, and a new server finishes the payout", async () => {
+      expect(exitCode).toBe(0);
+      expect(await statusOf(id)).toBe("paid");
+    });
+  });
+});

@@ -1,10 +1,12 @@
 // Some files must be the same in several places. This copies each one from its single source:
 //   - the parts of backends/classic that are not specific to it, into backends/effect
-//   - backends/classic, checks/ and the docs, into examples/minimal
+//   - each backend, checks/ and the docs, into that backend's example
+//   - the invoice tests and tables, from examples/minimal into examples/effect
 // With --check it changes nothing and fails if anything differs.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { appFiles } from "../cli/src/app-files.js";
+import type { Backend } from "../cli/src/index.js";
 
 const root = join(import.meta.dirname, "..");
 const check = process.argv.includes("--check");
@@ -65,8 +67,8 @@ const sharedByBackends = [
 ];
 for (const path of sharedByBackends) mirror(`backends/classic/${path}`, `backends/effect/${path}`);
 
-const example = "examples/minimal";
-const ownedByExample = [
+/** An example is an app made from one backend, plus these files of its own. */
+const invoiceFiles = [
   "src/actions/index.ts",
   "src/actions/invoices.",
   "src/db/schema.ts",
@@ -78,26 +80,38 @@ const ownedByExample = [
   "src/workflows/histories/invoice-",
   "tests/integration/invoices.",
   "tests/support/payments-provider.ts",
-].map((path) => `${example}/packages/api/${path}`);
-
-for (const path of ["src", "tests", "tsconfig.json", "vitest.config.ts"]) {
-  mirror(`backends/classic/${path}`, `${example}/packages/api/${path}`, ownedByExample);
-}
-const copied = [
-  "checks",
-  "AGENTS.md",
-  "SPEC.md",
-  "VISION.md",
-  ".agents/skills/dstack-core",
-  ".agents/skills/fast-ci-checks",
-  ".agents/skills/backend-classic-dbos",
+  "tests/support/payout-steps.ts",
+  "tests/support/until.ts",
 ];
-for (const path of copied) mirror(path, `${example}/${path}`);
 
-const rendered = appFiles({ name: "dstack-minimal", dir: example, backend: "classic", web: "none", runtime: "node" });
-for (const [name, contents] of Object.entries(rendered)) {
-  // The example is installed as part of this repository, so it has no workspace file of its own.
-  if (name !== "pnpm-workspace.yaml" && name !== "README.md") put(join(root, example, name), Buffer.from(contents));
+function syncExample(example: string, backend: Backend, name: string, skill: string): void {
+  const owned = invoiceFiles.map((path) => `${example}/packages/api/${path}`);
+  for (const path of ["src", "tests", "tsconfig.json", "vitest.config.ts"]) {
+    mirror(`backends/${backend}/${path}`, `${example}/packages/api/${path}`, owned);
+  }
+  const skills = ["dstack-core", "fast-ci-checks", skill].map((folder) => `.agents/skills/${folder}`);
+  for (const path of ["checks", "AGENTS.md", "SPEC.md", "VISION.md", ...skills]) mirror(path, `${example}/${path}`);
+
+  const rendered = appFiles({ name, dir: example, backend, web: "none", runtime: "node" });
+  for (const [path, contents] of Object.entries(rendered)) {
+    // Examples are installed as part of this repository, so they have no workspace file of their own.
+    if (path !== "pnpm-workspace.yaml" && path !== "README.md") put(join(root, example, path), Buffer.from(contents));
+  }
+}
+
+syncExample("examples/minimal", "classic", "dstack-minimal", "backend-classic-dbos");
+syncExample("examples/effect", "effect", "dstack-effect", "backend-effect");
+
+// Both examples must behave the same, so they share the database and the tests.
+for (const path of [
+  "src/actions/index.ts",
+  "src/db/schema.ts",
+  "src/db/migrations/0002_invoices.sql",
+  "tests/integration/invoices.test.ts",
+  "tests/support/payments-provider.ts",
+  "tests/support/until.ts",
+]) {
+  mirror(`examples/minimal/packages/api/${path}`, `examples/effect/packages/api/${path}`);
 }
 
 if (check && differences.length > 0) {

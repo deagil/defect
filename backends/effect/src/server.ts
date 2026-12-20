@@ -3,7 +3,9 @@ import { BunHttpServer } from "@effect/platform-bun";
 import { NodeHttpServer } from "@effect/platform-node";
 import { Console, Effect, Layer } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import { actions } from "./actions/index.js";
 import { createAuth } from "./auth.js";
+import { AppActions } from "./core/workflow.js";
 import { workflowEngineLayer } from "./core/workflow-engine.js";
 import { createPool, databaseLayer } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
@@ -12,7 +14,7 @@ import { chatRoutes } from "./surfaces/chat.js";
 import { httpRoutes } from "./surfaces/http.js";
 import { mcpRoutes } from "./surfaces/mcp.js";
 import { webhookRoutes } from "./surfaces/webhooks.js";
-import { WorkflowsLive } from "./workflows/index.js";
+import { SchedulesLive, WorkflowsLive } from "./workflows/index.js";
 
 /** The whole app. Closing its scope stops the server first, then workflows, then the database. */
 export const AppLive = Layer.unwrap(
@@ -33,7 +35,8 @@ export const AppLive = Layer.unwrap(
 
     return Layer.effectDiscard(Console.log(`listening on ${env.port}`)).pipe(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
-      Layer.provideMerge(WorkflowsLive.pipe(Layer.provide(workflowEngineLayer))),
+      Layer.provideMerge(Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(Layer.succeed(AppActions, actions)))),
+      Layer.provideMerge(workflowEngineLayer),
       Layer.provide(databaseLayer(env.databaseUrl)),
     );
   }),

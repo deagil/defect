@@ -1,0 +1,192 @@
+# dstack specification v1
+
+Principles govern evolution. Laws govern conformance. `VISION.md` explains why. This file names the laws a dstack app must keep.
+
+An app conforms when the checks in `checks/` pass on that revision and the observable behavior below holds.
+
+## 1. Layout
+
+A generated app is a `packages/` monorepo.
+
+| Path | Owns |
+| --- | --- |
+| `packages/api/src/core/` | Action runner, transactional audit and record-change logs, spec projector |
+| `packages/api/src/actions/` | Business reads and writes. Single declarative source of truth |
+| `packages/api/src/workflows/` | Durable multi-step flows and scheduled cron |
+| `packages/api/src/surfaces/` | Thin protocol adapters: `http`, `mcp`, `chat`, `webhooks` |
+| `packages/api/src/integrations/` | External SDKs behind typed ports |
+| `packages/api/src/generated/` | `openapi.json`, `mcp-tools.json`, `events.json`, `reference.md`, `llms.txt` |
+| `packages/web/` | React UI, present only when `--web` is not `none` |
+
+`generated/` is never hand-edited. CI fails on drift.
+
+## 2. Actions are the source of truth
+
+Every business capability is one action module under `actions/`, made with `defineAction`.
+
+An action declares:
+
+- a stable name (`invoices.approve`)
+- `kind`: `read` or `write`
+- `auth`: `public`, or `session` with the `permission` the actor must hold
+- input and output schemas. Output is checked, and fields outside the schema are dropped
+- the events it may emit
+- fields to `redact` from the audit log
+- a handler
+
+Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `llms.txt` are projections of that list. Adding a capability means adding an action. Adding a surface means calling the action runner.
+
+Law: two surfaces that invoke the same action with the same input and actor produce equivalent results.
+
+## 3. Action runner, audit, and change log
+
+The runner is the only entry to an action handler.
+
+On every call it:
+
+1. Enforces sign-in, then the permission, from `permission_grants`. Workflows and webhooks carry their own fixed grants instead.
+2. Validates input at the boundary.
+3. For writes, requires an idempotency key. The key belongs to one actor and one action. The same key with the same input returns the stored result. The same key with different input is a `conflict`. Simultaneous calls with one key run the handler once.
+4. Runs reads in a read-only transaction and writes in a read-write one.
+5. Rolls the whole write back if the handler returns an error or throws.
+6. Commits one `audit_log` row, the `record_changes` rows, any `domain_events`, and the idempotency key with the write.
+7. Records failed and forbidden writes in `audit_log` after the rollback. Rejected input is not recorded. Reads are recorded only with `auditRead`.
+
+Handlers write through `ctx.db`, which logs every inserted, updated, and deleted row itself. A table needs a primary key to be written this way, and updates and deletes need a `where`.
+
+Unexpected failures are logged with the request id and reported as `internal`, without details.
+
+### Platform tables
+
+| Table | Holds |
+| --- | --- |
+| `audit_log` | One row per write attempt: actor, action, redacted input and result, idempotency key, request id |
+| `record_changes` | One row per changed record, with `before` and `after`, linked to its audit row |
+| `domain_events` | Events an action emitted. Nothing consumes them yet |
+| `idempotency_keys` | Actor, action, key, input hash, and response. Pruned after 30 days |
+| `permission_grants` | Which actor holds which permission |
+
+## 4. Import graph
+
+Allowed direction:
+
+```
+surfaces  -> actions -> workflows -> integrations
+surfaces, actions, workflows, integrations -> core -> db
+actions -> db (schema only)
+```
+
+Forbidden:
+
+- `actions` importing `integrations`. A write holds a database transaction open, and a remote call cannot be rolled back. Start a workflow and call the vendor from a step.
+- `workflows` importing `actions` or `db`. They change data with `ctx.runAction`.
+- `surfaces` importing `integrations` or `workflows`
+- `core` importing the app
+- vendor SDKs, HTTP clients, or `fetch` anywhere but `integrations/`
+- `packages/web` importing anything from the API except the generated client
+- import cycles
+
+`checks/dependency-cruiser.mjs` and `checks/oxlintrc.json` enforce this.
+
+## 5. Integrations
+
+An integration is a typed port plus one adapter.
+
+Every outbound call goes through `callPort` and supplies:
+
+- a deadline, which holds even if the adapter ignores the abort signal
+- an idempotency key built from the business record, such as `invoice:<id>:charge`. A random key defeats the purpose, because a retry would look like a new operation.
+
+A call that times out may still have succeeded. Retries are safe only because they send the same key.
+
+## 6. Durable workflows
+
+Workflows live in `workflows/`. Steps may run again after a crash, so each must be idempotent. Workflow code does not read the clock or a random source outside a step.
+
+### classic (DBOS)
+
+- `defineWorkflow` declares the name, input, permissions, optional cron schedule, and handler.
+- `ctx.startWorkflow` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts.
+- `APPLICATION_VERSION` is fixed across deploys. DBOS only resumes runs started by the same version, so changing it strands runs in progress.
+- A change to the order or names of completed steps goes behind `ctx.patch("stable-name")`, with the old path kept.
+- DBOS has no replay check of its own. The one in `core/replay.ts` is ours, and follows the same rules DBOS uses on recovery.
+- `workflows/histories/` holds one JSON file per workflow shape that has ever been deployed. `quality:fast` replays each one against the current code, from every point where a deploy could interrupt it. `quality:full` checks that scheduled workflows' current steps are saved.
+- When a workflow's steps change, add a history. Delete an old one only when no run of that shape is in progress.
+
+### effect (Effect Workflow)
+
+- Each workflow has a stable tag and an `idempotencyKey` derived from the payload.
+- Side effects run in `step` (a named `Activity` with a schema for its result). Data changes go through `actionStep`, which calls an action with the permissions listed. A step that finished returns its recorded result instead of running again.
+- Timers use `DurableClock`. External decisions use `DurableDeferred`. Schedules use `ClusterCron`.
+- `ctx.startWorkflow` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts.
+- State is in Postgres. Any number of servers can run: each one registers in the database and owns a share of the workflows, and when a server stops, the others take over its share.
+- Servers reach each other on `CLUSTER_HOST:CLUSTER_PORT` (default `127.0.0.1` and a free port). That port has no authentication, so keep it on a private network.
+- A server stopped with SIGTERM hands over its runs at once. One that crashes keeps them for up to 10 seconds (`shardLockExpiration`), so a crash recovers in about that long. A workflow started on another server begins within 1 second.
+- Steps are matched to the record by name, not position. To change the steps of a deployed workflow, give the new version a new workflow name and leave the old one registered until its runs finish. Renaming or removing a step in place is caught by the replay check.
+- `workflows/histories/` works as in classic: `quality:fast` replays each saved run against the current code, from every point where a deploy could interrupt it.
+
+## 7. Surfaces
+
+Surfaces parse the protocol, call the runner, and encode the result.
+
+- `http` exposes `POST /actions/:name`, `GET /openapi.json`, and `/docs`. Errors use the matching HTTP status.
+- `mcp` is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument.
+- `chat` accepts a message and may only invoke actions.
+- `webhooks` accepts only the sources listed in `webhook-sources.ts`. Each verifies its own signature and runs one fixed action, with the delivery id as the idempotency key.
+
+No surface contains a business rule.
+
+## 8. Auth
+
+`better-auth` owns sessions. Session actions read the actor from the cookie, or from `Authorization: Bearer <session token>`.
+
+- The server does not start without `BETTER_AUTH_SECRET`, unless `DSTACK_ENV=development`, which uses a temporary one.
+- `DSTACK_TEST_AUTH=1` lets the `x-dstack-actor` header choose the user. It is refused outside development.
+- Signing up grants nothing. A person can run a session action only after a row is added to `permission_grants`.
+
+## 9. Web
+
+`packages/web` is standard React.
+
+- `--web tanstack`: TanStack Start for private workspace apps.
+- `--web next`: Next.js for public or SEO apps.
+- Tailwind and `components.json` are set up for `shadcn add`.
+- `@ui-sdk/react` registers WebMCP tools in the browser.
+- TanStack Query calls the generated typed client, `@<app>/api/client`.
+- The browser uses one origin. The dev server passes `/actions` and `/api/auth` to the API. Route them the same way in production.
+
+The web package does not import backend internals and does not change when `--backend` changes.
+
+## 10. Quality pipeline
+
+`checks/scripts/quality.ts` is the gate. Hooks, CI, and people all run that file.
+
+| Gate | Runs | Where |
+| --- | --- | --- |
+| `quality:fast` | structure, determinism, migrations, contracts, imports, unused code, lint, types, unit tests, saved workflow histories, Effect diagnostics, web types | pre-push and CI. Needs no database |
+| `quality:full` | all of the above, then integration tests against real Postgres and the web build | CI |
+
+Budgets: under 9 seconds for `quality:fast` on a developer machine, and a median under 2 minutes for a pull request.
+
+Integration tests boot the real server in its own process. Each test file creates and drops its own database.
+
+The `required` CI job fails unless both gates succeed. Make it the required check on `main`.
+
+## 11. Runtime
+
+- `--runtime node`: pnpm, `tsx`, Vitest, `node:http`. CI uses Node 26.
+- `--runtime bun`: Bun installs, runs, and tests the app, with `Bun.serve`.
+
+Both use `tsc` and Oxlint, so a change is judged the same way on either.
+
+The server listens on IPv4 by default. Set `HOST` to change that. On SIGTERM it finishes requests, then workflow steps, then closes the database.
+
+## 12. Conformance
+
+A revision conforms when `quality:full` passes. That covers:
+
+- `generated/` matches a fresh projection
+- the import graph holds
+- writes, their audit row, and their change log commit or roll back together
+- outbound calls carry deadlines and idempotency keys
+- every saved workflow history replays on the current code

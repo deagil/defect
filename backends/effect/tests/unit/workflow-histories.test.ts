@@ -1,0 +1,66 @@
+import { Effect, Schema } from "effect";
+import { Workflow } from "effect/workflow";
+import { describe, expect, it } from "vitest";
+import { replayHistory, savedHistories } from "../../src/core/replay.js";
+import { step } from "../../src/core/workflow.js";
+import { workflows, WorkflowsLive } from "../../src/workflows/index.js";
+
+const histories = savedHistories();
+
+describe("workflow histories", () => {
+  it.each(workflows.map((workflow) => [workflow._tag]))("%s has a saved history", (name) => {
+    expect(histories.some(({ history }) => history.workflow === name)).toBe(true);
+  });
+
+  it.each(histories.map(({ file, history }) => [file, history] as const))(
+    "%s still replays on the current code",
+    async (_file, history) => {
+      await expect(Effect.runPromise(replayHistory(WorkflowsLive, history))).resolves.toBeUndefined();
+    },
+  );
+});
+
+describe("replay", () => {
+  const history = { workflow: "W", payload: { id: "1" }, steps: [{ name: "a", output: 1 }, { name: "b", output: 2 }] };
+  const W = Workflow.make("W", { payload: { id: Schema.String }, idempotencyKey: ({ id }) => id });
+  const doing = (...names: string[]) =>
+    W.toLayer(() =>
+      Effect.forEach(names, (name) => step({ name, success: Schema.Finite, execute: Effect.succeed(0) }), {
+        discard: true,
+      }),
+    );
+  const replay = (...names: string[]) => Effect.runPromise(replayHistory(doing(...names), history));
+
+  it("accepts the same steps", async () => {
+    await expect(replay("a", "b")).resolves.toBeUndefined();
+  });
+
+  it("accepts a step added at the end", async () => {
+    await expect(replay("a", "b", "c")).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["inserted before a completed one", ["a", "new", "b"], /asks for "new"/],
+    ["renamed", ["a", "b2"], /asks for "b2"/],
+    ["reordered", ["b", "a"], /asks for "b"/],
+    ["removed", ["a"], /no longer runs "b"/],
+  ])("rejects a step %s", async (_case, names, message) => {
+    await expect(replay(...names)).rejects.toThrow(message);
+  });
+
+  it("rejects an output the step can no longer read", async () => {
+    const changed = W.toLayer(() =>
+      step({ name: "a", success: Schema.String, execute: Effect.succeed("") }).pipe(
+        Effect.andThen(step({ name: "b", success: Schema.Finite, execute: Effect.succeed(0) })),
+        Effect.asVoid,
+      ),
+    );
+    await expect(Effect.runPromise(replayHistory(changed, history))).rejects.toThrow(/replay failed/);
+  });
+
+  it("rejects a saved run whose workflow was deleted", async () => {
+    await expect(Effect.runPromise(replayHistory(doing("a"), { ...history, workflow: "Gone" }))).rejects.toThrow(
+      /no code/,
+    );
+  });
+});

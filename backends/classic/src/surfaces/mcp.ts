@@ -1,4 +1,4 @@
-import { Server, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
+import { Server, type Tool, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 import { actions } from "../actions/index.js";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
@@ -8,7 +8,8 @@ import type { Database } from "../db/client.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
 import { type ActorOptions, resolveActor } from "./actor.js";
 
-const tools = manifest.tools.map((tool) => ({ ...tool, inputSchema: { ...tool.inputSchema, type: "object" as const } }));
+// The type TypeScript infers from the JSON file changes with every action, so it is not used.
+const tools: Tool[] = JSON.parse(JSON.stringify(manifest.tools));
 
 /** MCP clients cannot set headers per call, so write tools take the key as an argument. */
 function splitKey(name: string, args: Record<string, unknown>) {

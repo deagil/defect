@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { Cause, Effect } from "effect";
+import { Cause, Effect, Option } from "effect";
+import { Sharding } from "effect/cluster";
+import { WorkflowEngine } from "effect/workflow";
 import { AppDb } from "../db/client.js";
 import { auditLog, domainEvents, idempotencyKeys, permissionGrants, recordChanges } from "../db/platform-schema.js";
 import {
@@ -81,6 +83,7 @@ const runWrite = Effect.fn("runWrite")(function* (
 
   const changes: RecordChange[] = [];
   const events: { name: string; payload: unknown }[] = [];
+  const engine = yield* WorkflowEngine.WorkflowEngine;
   const value = yield* prepared.run({
     db: trackWrites(tx, changes),
     actorId: request.actorId,
@@ -90,6 +93,12 @@ const runWrite = Effect.fn("runWrite")(function* (
       if (!action.events.includes(event)) throw new Error(`${action.name} does not declare the event ${event}`);
       events.push({ name: event, payload });
     },
+    // The engine saves the request with this transaction's connection, and servers only pick up
+    // saved requests. Nothing can start before the commit, or at all after a rollback.
+    startWorkflow: Effect.fnUntraced(function* (workflow, payload) {
+      const executionId = yield* workflow.executionId(payload);
+      yield* engine.execute(workflow, { executionId, payload, discard: true, detached: true }).pipe(Effect.orDie);
+    }),
   });
 
   const audit = auditRow(action, prepared.input, ok(value), request);
@@ -138,7 +147,12 @@ const perform = Effect.fn("perform")(function* (action: ActionDef, rawInput: unk
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;
   if (!key) return yield* failure("idempotency_required", "Writes require an idempotency key");
-  return yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key));
+  const value = yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key));
+  // A workflow started in the transaction was announced before the commit, when it could not yet be
+  // read. Ask again now. Runs owned by another server are found by its regular poll.
+  const sharding = yield* Effect.serviceOption(Sharding.Sharding);
+  if (Option.isSome(sharding)) yield* sharding.value.pollStorage;
+  return value;
 });
 
 const badRequest = new Set(["invalid_input", "idempotency_required"]);
