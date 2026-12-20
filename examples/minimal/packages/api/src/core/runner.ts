@@ -186,6 +186,9 @@ export async function runAction(
   let result: Result<unknown>;
   try {
     if (!(await isPermitted(db, action, request))) {
+      // Record the input as the action would see it, so unknown fields stay out of the log.
+      const prepared = action.prepare(rawInput);
+      if (prepared.ok) input = prepared.input;
       result = err("forbidden", `Requires the ${action.permission} permission`);
     } else if (action.kind === "read") {
       const prepared = action.prepare(rawInput);

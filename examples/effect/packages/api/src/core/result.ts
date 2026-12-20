@@ -5,9 +5,13 @@ export const errorStatus = {
   forbidden: 403,
   not_found: 404,
   conflict: 409,
+  too_large: 413,
   internal: 500,
   deadline_exceeded: 504,
 } as const;
+
+/** The largest request body any surface accepts. */
+export const MAX_BODY_BYTES = 1024 * 1024;
 
 export type ErrorCode = keyof typeof errorStatus;
 

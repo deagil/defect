@@ -2,11 +2,12 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
 import { Effect, Layer, ManagedRuntime, Schema } from "effect";
-import { WorkflowEngine } from "effect/workflow";
+import { Workflow, WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type ActionDef, actionRegistry, defineAction, failure, type WriteSpec } from "../../src/core/action.js";
 import { ok } from "../../src/core/result.js";
 import { runAction } from "../../src/core/runner.js";
+import { actionStep, AppActions } from "../../src/core/workflow.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import {
@@ -181,6 +182,20 @@ describe("runAction", () => {
     expect(handlerRuns).toBe(1);
   });
 
+  it("replays a retry that adds a field the action does not know", async () => {
+    const first = await run("items.add", { id: "one" });
+    expect(await run("items.add", { id: "one", extra: "ignored" })).toEqual(first);
+    expect(handlerRuns).toBe(1);
+  });
+
+  it("keeps fields the action does not know out of the audit log", async () => {
+    await run("items.add", { id: "one", extra: "leak" });
+    await run("items.add", { id: "one", extra: "leak" }, "k2", "mallory");
+    const audited = await db.select({ input: auditLog.input }).from(auditLog);
+    expect(audited).toHaveLength(2);
+    expect(JSON.stringify(audited)).not.toContain("leak");
+  });
+
   it("keeps each actor's keys apart", async () => {
     await run("items.add", { id: "one" }, "same", "alice");
     expect(await run("items.add", { id: "two" }, "same", "bob")).toEqual(ok({ amount: 3 }));
@@ -227,5 +242,49 @@ describe("runAction", () => {
   ])("%s with key %s as %s gives %s", async (name, key, actorId, code) => {
     expect(await run(name, { id: "one" }, key, actorId)).toMatchObject({ ok: false, error: { code } });
     expect(await amountOf("one")).toBe(1);
+  });
+});
+
+const AddInWorkflow = Workflow.make("AddInWorkflow", {
+  payload: { id: Schema.String },
+  success: Output,
+  idempotencyKey: ({ id }) => id,
+});
+const AddInWorkflowLive = AddInWorkflow.toLayer(
+  Effect.fn("AddInWorkflow")(function* ({ id }) {
+    const added: { readonly amount: number } = yield* actionStep({
+      name: "items.add",
+      input: { id },
+      permissions: ["items.write"],
+      success: Output,
+    });
+    return added;
+  }),
+);
+
+describe("actionStep", () => {
+  let database: Awaited<ReturnType<typeof temporaryDatabase>>;
+  let pool: ReturnType<typeof createPool>;
+
+  beforeAll(async () => {
+    database = await temporaryDatabase();
+    await migrate(database.url);
+    pool = createPool(database.url);
+    await pool.query("CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); INSERT INTO items VALUES ('one', 1)");
+  });
+  afterAll(async () => {
+    await pool.end();
+    await database.drop();
+  });
+
+  it("returns what the action returned to the workflow", async () => {
+    const layer = AddInWorkflowLive.pipe(
+      Layer.provideMerge(WorkflowEngine.layerMemory),
+      Layer.provide(Layer.succeed(AppActions, actions)),
+      Layer.provideMerge(databaseLayer(database.url)),
+    );
+    const runtime = ManagedRuntime.make(layer);
+    expect(await runtime.runPromise(AddInWorkflow.execute({ id: "one" }))).toEqual({ amount: 2 });
+    await runtime.dispose();
   });
 });

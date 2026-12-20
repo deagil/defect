@@ -117,6 +117,15 @@
               }
             }
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Unexpected failure",
             "content": {
@@ -265,6 +274,15 @@
           },
           "409": {
             "description": "Conflict with the current state, or a reused idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "413": {
             "content": {
               "application/json": {
                 "schema": {
@@ -430,6 +448,15 @@
               }
             }
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Unexpected failure",
             "content": {
@@ -475,6 +502,7 @@
                   "forbidden",
                   "not_found",
                   "conflict",
+                  "too_large",
                   "internal",
                   "deadline_exceeded"
                 ]

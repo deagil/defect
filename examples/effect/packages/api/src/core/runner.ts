@@ -185,9 +185,14 @@ export const runAction = Effect.fn("runAction")(function* (
   const rejectedEarly = !result.ok && badRequest.has(result.error.code);
   if (!rejectedEarly && (action.kind === "write" ? !result.ok : action.auditRead)) {
     const db = yield* AppDb;
+    // Record the input as the action would see it, so unknown fields stay out of the log.
+    const input = yield* action.prepare(rawInput).pipe(
+      Effect.map((prepared) => prepared.input),
+      Effect.orElseSucceed(() => rawInput),
+    );
     yield* db
       .insert(auditLog)
-      .values(auditRow(action, rawInput, result, request))
+      .values(auditRow(action, input, result, request))
       .pipe(
         Effect.catchCause((cause) =>
           Effect.logError(`could not audit ${name} (request ${request.requestId})\n${Cause.pretty(cause)}`),

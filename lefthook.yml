@@ -1,42 +1,26 @@
-# EXAMPLE USAGE:
-#
-#   Refer for explanation to following link:
-#   https://lefthook.dev/configuration/
-#
-# pre-push:
-#   jobs:
-#     - name: packages audit
-#       tags:
-#         - frontend
-#         - security
-#       run: yarn audit
-#
-#     - name: gems audit
-#       tags:
-#         - backend
-#         - security
-#       run: bundle audit
-#
-# pre-commit:
-#   parallel: true
-#   jobs:
-#     - run: yarn eslint {staged_files}
-#       glob: "*.{js,ts,jsx,tsx}"
-#
-#     - name: rubocop
-#       glob: "*.rb"
-#       exclude:
-#         - config/application.rb
-#         - config/routes.rb
-#       run: bundle exec rubocop --force-exclusion -- {all_files}
-#
-#     - name: govet
-#       files: git ls-files -m
-#       glob: "*.go"
-#       run: go vet -- {files}
-#
-#     - script: "hello.js"
-#       runner: node
-#
-#     - script: "hello.go"
-#       runner: go run
+# Hooks for working on dstack itself. They run what CI's repository job runs, so a push that
+# passes here should pass there too. Apps get their own lefthook.yml from the CLI.
+pre-commit:
+  commands:
+    lint:
+      glob: "*.{ts,tsx}"
+      # Templates have no dependencies installed here; they are checked in generated apps.
+      exclude:
+        - "cli/templates/**"
+      run: pnpm exec oxlint --type-aware -c checks/oxlintrc.json {staged_files}
+
+pre-push:
+  parallel: true
+  commands:
+    sync:
+      run: pnpm check:sync
+    lint:
+      run: pnpm lint
+    cli-types:
+      run: pnpm --filter dstack typecheck
+    example-minimal:
+      root: examples/minimal/
+      run: pnpm quality:fast
+    example-effect:
+      root: examples/effect/
+      run: pnpm quality:fast

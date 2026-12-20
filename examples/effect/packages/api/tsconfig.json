@@ -20,6 +20,7 @@
           "unstableApiUsage": "error"
         },
         "allowedUnstableApis": [
+          "effect/ByteSize",
           "effect/cluster",
           "effect/crypto",
           "effect/http",

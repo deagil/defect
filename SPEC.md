@@ -46,11 +46,11 @@ On every call it:
 
 1. Enforces sign-in, then the permission, from `permission_grants`. Workflows and webhooks carry their own fixed grants instead.
 2. Validates input at the boundary.
-3. For writes, requires an idempotency key. The key belongs to one actor and one action. The same key with the same input returns the stored result. The same key with different input is a `conflict`. Simultaneous calls with one key run the handler once.
+3. For writes, requires an idempotency key. The key belongs to one actor and one action. "Input" means the input after validation, so fields the action does not declare are ignored. The same key with the same input returns the stored result. The same key with different input is a `conflict`. Simultaneous calls with one key run the handler once.
 4. Runs reads in a read-only transaction and writes in a read-write one.
 5. Rolls the whole write back if the handler returns an error or throws.
 6. Commits one `audit_log` row, the `record_changes` rows, any `domain_events`, and the idempotency key with the write.
-7. Records failed and forbidden writes in `audit_log` after the rollback. Rejected input is not recorded. Reads are recorded only with `auditRead`.
+7. Records failed and forbidden writes in `audit_log` after the rollback. Rejected input is not recorded. Reads are recorded only with `auditRead`. The audit log only ever holds validated input, without undeclared fields.
 
 Handlers write through `ctx.db`, which logs every inserted, updated, and deleted row itself. A table needs a primary key to be written this way, and updates and deletes need a `where`.
 
@@ -116,7 +116,7 @@ Workflows live in `workflows/`. Steps may run again after a crash, so each must 
 ### effect (Effect Workflow)
 
 - Each workflow has a stable tag and an `idempotencyKey` derived from the payload.
-- Side effects run in `step` (a named `Activity` with a schema for its result). Data changes go through `actionStep`, which calls an action with the permissions listed. A step that finished returns its recorded result instead of running again.
+- Side effects run in `step` (a named `Activity` with a schema for its result). Data changes go through `actionStep`, which calls an action with the permissions listed and returns its result (typed and checked on replay when given `success`). A step that finished returns its recorded result instead of running again.
 - Timers use `DurableClock`. External decisions use `DurableDeferred`. Schedules use `ClusterCron`.
 - `ctx.startWorkflow` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts.
 - State is in Postgres. Any number of servers can run: each one registers in the database and owns a share of the workflows, and when a server stops, the others take over its share.
@@ -132,6 +132,8 @@ Workflows live in `workflows/`. Steps may run again after a crash, so each must 
 Surfaces parse the protocol, call the runner, and encode the result.
 
 - `http` exposes `POST /actions/:name`, `GET /openapi.json`, and `/docs`. Errors use the matching HTTP status.
+- Every surface refuses a body over 1 MB (`MAX_BODY_BYTES`) with `too_large` (413).
+- `/docs` loads the Scalar script from a CDN, pinned to one version and checked against its sha384 hash. Upgrading means changing both in `surfaces/docs-page.ts`.
 - `mcp` is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument.
 - `chat` accepts a message and may only invoke actions.
 - `webhooks` accepts only the sources listed in `webhook-sources.ts`. Each verifies its own signature and runs one fixed action, with the delivery id as the idempotency key.

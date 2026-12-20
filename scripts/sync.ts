@@ -55,6 +55,7 @@ const sharedByBackends = [
   "src/env.ts",
   "src/integrations",
   "src/surfaces/actor.ts",
+  "src/surfaces/docs-page.ts",
   "src/surfaces/webhook-source.ts",
   "src/surfaces/webhook-sources.ts",
   "tests/integration/migrations.test.ts",

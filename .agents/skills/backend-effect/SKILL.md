@@ -31,7 +31,7 @@ Use this skill when `--backend effect` is selected.
 ## Workflow rules
 
 - Stable workflow tag, and an `idempotencyKey` from the payload
-- Each side effect in `step({ name, success, execute })`. Data changes through `actionStep({ name, input, permissions })`, never a direct write.
+- Each side effect in `step({ name, success, execute })`. Data changes through `actionStep({ name, input, permissions, success? })`, never a direct write. It returns the action's result; pass `success` to type it.
 - `DurableClock` for timers, and `ClusterCron` for schedules
 - Start a workflow from an action with `yield* ctx.startWorkflow(Workflow, payload)`. It only starts if the action commits.
 - Register a new workflow in `workflows/index.ts` (`workflows`, `WorkflowsLive`, and `SchedulesLive` for a cron).

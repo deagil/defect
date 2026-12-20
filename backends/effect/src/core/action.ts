@@ -99,12 +99,16 @@ function describe<I extends Codec, O extends Codec>(spec: Describe<I, O>): Descr
 
 function preparer<C, I extends Codec, O extends Codec>(spec: Describe<I, O>, handler: Handler<C, I, O>): Prepare<C> {
   const decode = Schema.decodeUnknownEffect(spec.input);
+  const encodeInput = Schema.encodeUnknownEffect(spec.input);
   const encode = Schema.encodeUnknownEffect(spec.output);
   return (raw) =>
     decode(raw).pipe(
       Effect.mapError((error) => failure("invalid_input", error.message)),
-      Effect.map((input) => ({
-        input: toJson(raw),
+      // The input as the action sees it, encoded again: fields the schema does not know are gone,
+      // so they neither change the idempotency hash nor reach the audit log.
+      Effect.flatMap((input) => Effect.map(Effect.orDie(encodeInput(input)), (encoded) => ({ input, encoded }))),
+      Effect.map(({ input, encoded }) => ({
+        input: toJson(encoded),
         run: (ctx) =>
           handler(ctx, input).pipe(
             // Encoding also drops fields that the contract does not mention.

@@ -8,7 +8,7 @@ export type Actions = {
   };
 };
 
-export type ErrorCode = "invalid_input" | "idempotency_required" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "internal" | "deadline_exceeded";
+export type ErrorCode = "invalid_input" | "idempotency_required" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "too_large" | "internal" | "deadline_exceeded";
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: { code: ErrorCode; message: string } };
 

@@ -1,3 +1,4 @@
+import { request as httpRequest } from "node:http";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { temporaryDatabase } from "../support/database.js";
@@ -50,10 +51,49 @@ describe("the running server", () => {
     await client.close();
   });
 
-  it("serves the API description", async () => {
+  it("serves the API description, with the docs script pinned and checked", async () => {
     const spec = await fetch(`${server.url}/openapi.json`);
     expect(await spec.text()).toContain("/actions/health.get");
-    expect((await fetch(`${server.url}/docs`)).status).toBe(200);
+    const docs = await fetch(`${server.url}/docs`);
+    expect(docs.status).toBe(200);
+    expect(await docs.text()).toMatch(/@scalar\/api-reference@\d+\.\d+\.\d+\/[^"]+" integrity="sha384-/);
+  });
+
+  it("refuses a body over 1 MB", async () => {
+    const result = await post(`${server.url}/actions/health.get`, { ping: "x".repeat(2 * 1024 * 1024) });
+    expect(result).toMatchObject({ status: 413, body: { ok: false, error: { code: "too_large" } } });
+  });
+
+  it("stops reading a body over 1 MB sent without a length", async () => {
+    // Sends 64 KB chunks with no length until the server answers or closes, up to 4 MB.
+    const outcome = await new Promise<number | "closed">((resolve) => {
+      const request = httpRequest(`${server.url}/actions/health.get`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        agent: false,
+      });
+      const chunk = Buffer.alloc(64 * 1024, "x");
+      let sent = 0;
+      const send = (): void => {
+        while (sent < 4 * 1024 * 1024 && !request.destroyed) {
+          sent += chunk.length;
+          if (!request.write(chunk)) {
+            request.once("drain", send);
+            return;
+          }
+        }
+        request.end();
+      };
+      request.on("response", (response) => {
+        resolve(response.statusCode ?? 0);
+        response.resume();
+        request.destroy();
+      });
+      request.on("error", () => resolve("closed"));
+      send();
+    });
+    expect([400, 413, "closed"]).toContain(outcome);
+    expect(await post(`${server.url}/actions/health.get`, { ping: "still up" })).toMatchObject({ status: 200 });
   });
 
   it("refuses to start without an auth secret", async () => {

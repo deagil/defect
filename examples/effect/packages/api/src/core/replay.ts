@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Cause, Data, Effect, Exit, Layer, Option, Schema } from "effect";
+import { Cause, Data, Effect, Exit, Layer, Schema } from "effect";
 import { Workflow, WorkflowEngine } from "effect/workflow";
 import { AppDb } from "../db/client.js";
 import { AppActions } from "./workflow.js";
@@ -54,7 +54,7 @@ function replayEngine(history: WorkflowHistory, length: number) {
         return Effect.succeed(new Workflow.Complete({ exit: Exit.succeed(next.output) }));
       }),
     execute: () => unsupported,
-    poll: () => Effect.succeed(Option.none()),
+    poll: () => Effect.succeedNone,
     interrupt: () => Effect.void,
     interruptUnsafe: () => Effect.void,
     resume: () => Effect.void,

@@ -10,6 +10,7 @@ import { clusterSecret, workflowEngineLayer } from "./core/workflow-engine.js";
 import { createPool, databaseLayer } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
+import { bodyLimit } from "./surfaces/body-limit.js";
 import { chatRoutes } from "./surfaces/chat.js";
 import { httpRoutes } from "./surfaces/http.js";
 import { mcpRoutes } from "./surfaces/mcp.js";
@@ -28,7 +29,7 @@ export const AppLive = Layer.unwrap(
     );
     const actor = { auth: createAuth(pool, env.authSecret, env.authUrl), testAuth: env.testAuth };
 
-    const routes = Layer.mergeAll(httpRoutes(actor), mcpRoutes(actor), chatRoutes(actor), webhookRoutes());
+    const routes = Layer.mergeAll(httpRoutes(actor), mcpRoutes(actor), chatRoutes(actor), webhookRoutes(), bodyLimit);
     const server =
       "bun" in process.versions
         ? BunHttpServer.layer({ hostname: env.host, port: env.port })

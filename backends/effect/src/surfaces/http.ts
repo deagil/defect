@@ -7,18 +7,9 @@ import { findAction } from "../core/action.js";
 import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import openapi from "../generated/openapi.json" with { type: "json" };
+import { docsHtml } from "./docs-page.js";
 import { type ActorOptions, resolveActor } from "./actor.js";
 import { sendResult } from "./respond.js";
-
-const docsHtml = `<!doctype html>
-<html>
-  <head><title>API docs</title></head>
-  <body>
-    <div id="app"></div>
-    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1"></script>
-    <script>Scalar.createApiReference("#app", { url: "/openapi.json", hideClientButton: true });</script>
-  </body>
-</html>`;
 
 export function httpRoutes(options: ActorOptions) {
   return Layer.mergeAll(

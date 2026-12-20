@@ -160,6 +160,20 @@ describe("runAction", () => {
     expect(handlerRuns).toBe(1);
   });
 
+  it("replays a retry that adds a field the action does not know", async () => {
+    const first = await run("items.add", { id: "one" });
+    expect(await run("items.add", { id: "one", extra: "ignored" })).toEqual(first);
+    expect(handlerRuns).toBe(1);
+  });
+
+  it("keeps fields the action does not know out of the audit log", async () => {
+    await run("items.add", { id: "one", extra: "leak" });
+    await run("items.add", { id: "one", extra: "leak" }, "k2", "mallory");
+    const audited = await db.select({ input: auditLog.input }).from(auditLog);
+    expect(audited).toHaveLength(2);
+    expect(JSON.stringify(audited)).not.toContain("leak");
+  });
+
   it("keeps each actor's keys apart", async () => {
     await run("items.add", { id: "one" }, "same", "alice");
     expect(await run("items.add", { id: "two" }, "same", "bob")).toEqual(ok({ amount: 3 }));

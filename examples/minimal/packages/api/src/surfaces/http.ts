@@ -1,4 +1,3 @@
-import { Scalar } from "@scalar/hono-api-reference";
 import { type Context, Hono } from "hono";
 import { actions } from "../actions/index.js";
 import { findAction } from "../core/action.js";
@@ -6,6 +5,7 @@ import { err, httpStatus, type Result } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import type { Database } from "../db/client.js";
 import openapi from "../generated/openapi.json" with { type: "json" };
+import { docsHtml } from "./docs-page.js";
 import { type ActorOptions, resolveActor } from "./actor.js";
 
 export function sendResult(c: Context, result: Result<unknown>): Response {
@@ -19,7 +19,7 @@ export function createHttpApp(options: ActorOptions & { db: Database }): Hono {
 
   app.on(["GET", "POST"], "/api/auth/*", (c) => options.auth.handler(c.req.raw));
   app.get("/openapi.json", (c) => c.json(openapi));
-  app.get("/docs", Scalar({ url: "/openapi.json", hideClientButton: true }));
+  app.get("/docs", (c) => c.html(docsHtml));
 
   app.post("/actions/:name", async (c) => {
     const name = c.req.param("name");
