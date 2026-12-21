@@ -16,11 +16,21 @@ pnpm dstack new --name my-app --backend classic --web tanstack --runtime bun
 
 `pnpm build` is the same as `pnpm --filter dstack build`. The CLI also accepts `--dir DIR` (default: the app name). Omit a switch on a TTY to be prompted.
 
-| Switch      | Values                         | Default    |
-| ----------- | ------------------------------ | ---------- |
-| `--backend` | `classic` \| `effect`          | `classic`  |
-| `--web`     | `tanstack` \| `next` \| `none` | `tanstack` |
-| `--runtime` | `bun` \| `node`                | `bun`      |
+| Switch      | Values                           | Default    |
+| ----------- | -------------------------------- | ---------- |
+| `--backend` | `classic` \| `effect`            | `classic`  |
+| `--web`     | `tanstack` \| `next` \| `none`   | `tanstack` |
+| `--runtime` | `bun` \| `node`                  | `bun`      |
+| `--with`    | features to add, comma-separated |            |
+| `--without` | features to leave out            |            |
+
+The backend and runtime are fixed once the app exists. The rest are features, which `dstack add` and `dstack remove` change later, from inside the app:
+
+```sh
+pnpm dstack features --dir my-app        # mcp and docs are on by default; web follows --web
+pnpm dstack remove mcp --dir my-app
+pnpm dstack add web --web next --dir my-app
+```
 
 The classic backend is the default. The Effect backend is experimental: the Effect modules it uses for HTTP, SQL, and workflows are still marked unstable.
 
@@ -113,7 +123,7 @@ Corrections belong in the highest layer that can hold them. Layers 1–6 fail on
 | `backends/classic/` | Hono, Zod, Drizzle, better-auth, DBOS                                  |
 | `backends/effect/`  | Effect 4.2 HTTP, Workflow, SQL, Schema                                 |
 | `checks/`           | Determinism and CI guardrails copied into every generated app          |
-| `cli/`              | `dstack new`                                                           |
+| `cli/`              | `dstack new`, `dstack add`, `dstack remove`, `dstack features`         |
 | `examples/minimal/` | Classic app where approving an invoice starts a durable payout         |
 | `examples/effect/`  | The same app on the Effect backend, with the same tests                |
 | `plugins/`          | Keep-or-cut recipes for billing, email, AI chat, and docs              |

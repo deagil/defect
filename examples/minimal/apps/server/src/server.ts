@@ -11,7 +11,9 @@ import { readEnv } from "./env.js";
 import { bodyLimit } from "./surfaces/body-limit.js";
 import { createChatApp } from "./surfaces/chat.js";
 import { createHttpApp, sendResult } from "./surfaces/http.js";
+// dstack:feature mcp
 import { createMcpApp } from "./surfaces/mcp.js";
+// dstack:end mcp
 import { createWebhookApp } from "./surfaces/webhooks.js";
 import { workflows } from "./workflows/index.js";
 
@@ -60,7 +62,9 @@ export async function startServer(): Promise<Listener> {
 
   const actor = { auth, testAuth: env.testAuth };
   app.route("/", createHttpApp({ db, ...actor }));
+  // dstack:feature mcp
   app.route("/", createMcpApp({ db, ...actor }));
+  // dstack:end mcp
   app.route("/", createChatApp({ db, ...actor }));
   app.route("/", createWebhookApp({ db }));
 

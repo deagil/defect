@@ -88,6 +88,8 @@ const invoiceFiles = [
 ];
 
 function syncExample(example: string, backend: Backend, name: string, skill: string): void {
+  // Examples keep every server feature, so they test all of the backend's code.
+  const features = ["docs", "mcp"];
   const owned = invoiceFiles.map((path) => `${example}/apps/server/${path}`);
   for (const path of ["src", "tests", "tsconfig.json", "vitest.config.ts"]) {
     mirror(`backends/${backend}/${path}`, `${example}/apps/server/${path}`, owned);
@@ -97,8 +99,10 @@ function syncExample(example: string, backend: Backend, name: string, skill: str
   for (const path of ["AGENTS.md", "docs/SPEC.md", ...skills]) mirror(path, `${example}/${path}`);
   // The source checks/ has the same files as the example's, so its fingerprints are the example's lock.
   put(join(root, example, LOCK_FILE), Buffer.from(lockText(root)));
+  const manifest = { name, backend, runtime: "node", features: Object.fromEntries(features.map((f) => [f, {}])) };
+  put(join(root, example, "dstack.json"), Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
 
-  const rendered = appFiles({ name, dir: example, backend, web: "none", runtime: "node" });
+  const rendered = appFiles({ name, dir: example, backend, web: "none", runtime: "node", features });
   for (const [path, contents] of Object.entries(rendered)) {
     // Examples are installed as part of this repository, so they have no workspace file of their own.
     if (path !== "pnpm-workspace.yaml" && path !== "README.md") put(join(root, example, path), Buffer.from(contents));

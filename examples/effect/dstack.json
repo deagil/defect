@@ -1,0 +1,9 @@
+{
+  "name": "dstack-effect",
+  "backend": "effect",
+  "runtime": "node",
+  "features": {
+    "docs": {},
+    "mcp": {}
+  }
+}

@@ -13,7 +13,9 @@ import { readEnv } from "./env.js";
 import { bodyLimit } from "./surfaces/body-limit.js";
 import { chatRoutes } from "./surfaces/chat.js";
 import { httpRoutes } from "./surfaces/http.js";
+// dstack:feature mcp
 import { mcpRoutes } from "./surfaces/mcp.js";
+// dstack:end mcp
 import { webhookRoutes } from "./surfaces/webhooks.js";
 import { SchedulesLive, WorkflowsLive } from "./workflows/index.js";
 
@@ -29,7 +31,15 @@ export const AppLive = Layer.unwrap(
     );
     const actor = { auth: createAuth(pool, env.authSecret, env.authUrl), testAuth: env.testAuth };
 
-    const routes = Layer.mergeAll(httpRoutes(actor), mcpRoutes(actor), chatRoutes(actor), webhookRoutes(), bodyLimit);
+    const routes = Layer.mergeAll(
+      httpRoutes(actor),
+      // dstack:feature mcp
+      mcpRoutes(actor),
+      // dstack:end mcp
+      chatRoutes(actor),
+      webhookRoutes(),
+      bodyLimit,
+    );
     const server =
       "bun" in process.versions
         ? BunHttpServer.layer({ hostname: env.host, port: env.port })

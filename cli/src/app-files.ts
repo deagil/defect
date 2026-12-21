@@ -135,7 +135,6 @@ function rootPackage(options: NewOptions): string {
   const runner = isBun ? "bun" : "tsx";
   const api = (script: string) =>
     isBun ? `bun run --cwd apps/server ${script}` : `pnpm --filter ./apps/server ${script}`;
-  const web = isBun ? "bun run --cwd apps/web dev" : "pnpm --filter ./apps/web dev";
   const manifest = {
     name: options.name,
     private: true,
@@ -143,7 +142,6 @@ function rootPackage(options: NewOptions): string {
     type: "module",
     scripts: {
       dev: api("dev"),
-      ...(options.web === "none" ? {} : { "dev:web": web }),
       start: api("start"),
       "db:migrate": api("db:migrate"),
       "spec:generate": api("spec:generate"),
@@ -179,13 +177,15 @@ function readme(options: NewOptions): string {
       : "";
   return `# ${options.name}
 
-Made with \`dstack new\` (backend: ${options.backend}, web: ${options.web}, runtime: ${options.runtime}).
+Made with \`dstack new\` (backend: ${options.backend}, runtime: ${options.runtime}).
 ${effectNote}
 ## Start
 
 1. Start Postgres and check \`DATABASE_URL\` in \`.env\`.
 2. Run \`${options.runtime === "bun" ? "bun" : "pnpm"} install\`.
-3. Run \`${run} dev\`. The API is on http://localhost:3000, with its reference at /docs.
+3. Run \`${run} dev\`. The API is on http://localhost:3000${options.features.includes("docs") ? ", with its reference at /docs" : ""}.
+
+\`dstack features\` lists what the app has. Add or remove one with \`dstack add\` or \`dstack remove\`.
 
 ## Give someone a permission
 

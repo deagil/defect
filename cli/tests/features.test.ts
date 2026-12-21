@@ -1,0 +1,106 @@
+// Run with: pnpm test:cli
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { after, describe, it } from "node:test";
+import { addFeature, readManifest, removeFeature, switchOff, switchOn } from "../src/features.js";
+import { scaffold } from "../src/scaffold.js";
+
+const folder = mkdtempSync(join(tmpdir(), "dstack-cli-"));
+after(() => rmSync(folder, { recursive: true, force: true }));
+
+/** Every file in the app and a hash of its contents, so two states can be compared. */
+function snapshot(app: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      if (entry === ".git") continue;
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) walk(path);
+      else files[relative(app, path)] = createHash("sha256").update(readFileSync(path)).digest("hex");
+    }
+  };
+  walk(app);
+  return files;
+}
+
+const make = (name: string, more: Partial<Parameters<typeof scaffold>[0]> = {}) => {
+  const dir = join(folder, name);
+  scaffold({ name, dir, backend: "classic", web: "none", runtime: "node", features: ["mcp", "docs"], ...more });
+  return dir;
+};
+
+void describe("regions", () => {
+  const source = [
+    "a",
+    "  // dstack:feature x",
+    "  b",
+    "  // dstack:end x",
+    "c",
+    "// dstack:feature x",
+    "d",
+    "// dstack:end x",
+  ].join("\n");
+
+  void it("switches a feature off and back on", () => {
+    const off = switchOff(source, "x", "f.ts");
+    assert.equal(off, ["a", "  // dstack:feature x (off)", "c", "// dstack:feature x (off)"].join("\n"));
+    assert.equal(switchOn(off, source, "x", "f.ts"), source);
+  });
+
+  void it("refuses markers that do not match the regions", () => {
+    assert.throws(
+      () => switchOn("a\n// dstack:feature x (off)", source, "x", "f.ts"),
+      /1 .* markers where dstack has 2/,
+    );
+    assert.throws(() => switchOff("// dstack:feature x\n", "x", "f.ts"), /never closed/);
+  });
+});
+
+for (const backend of ["classic", "effect"] as const) {
+  void describe(`features on ${backend}`, () => {
+    for (const feature of ["mcp", "docs", "web"]) {
+      void it(`returns the app to the same files after removing and adding ${feature}, or adding and removing it`, () => {
+        const app = make(`${backend}-${feature}`, { backend, web: feature === "web" ? "tanstack" : "none" });
+        const before = snapshot(app);
+        removeFeature(app, feature);
+        assert.notDeepEqual(snapshot(app), before);
+        const removed = snapshot(app);
+        addFeature(app, feature, feature === "web" ? { template: "tanstack" } : {});
+        assert.deepEqual(snapshot(app), before);
+        removeFeature(app, feature);
+        assert.deepEqual(snapshot(app), removed);
+      });
+    }
+
+    void it("does nothing when a feature is added twice or removed twice", () => {
+      const app = make(`${backend}-twice`, { backend });
+      const before = snapshot(app);
+      assert.equal(addFeature(app, "mcp").changed, false);
+      assert.deepEqual(snapshot(app), before);
+      removeFeature(app, "mcp");
+      const removed = snapshot(app);
+      assert.equal(removeFeature(app, "mcp").changed, false);
+      assert.deepEqual(snapshot(app), removed);
+    });
+
+    void it("leaves a feature out at creation as if it had been removed", () => {
+      const app = make(`${backend}-without`, { backend, features: ["docs"] });
+      assert.deepEqual(Object.keys(readManifest(app).features), ["docs"]);
+      const server = readFileSync(join(app, "apps/server/src/server.ts"), "utf8");
+      assert.match(server, /\/\/ dstack:feature mcp \(off\)/);
+      assert.doesNotMatch(server, /mcp\.js/);
+      const pkg = readFileSync(join(app, "apps/server/package.json"), "utf8");
+      assert.doesNotMatch(pkg, /modelcontextprotocol/);
+    });
+
+    void it("refuses to remove a feature that other code still imports", () => {
+      const app = make(`${backend}-dangling`, { backend });
+      writeFileSync(join(app, "apps/server/src/extra.ts"), 'export { docsHtml } from "./surfaces/docs-page.js";\n');
+      assert.throws(() => removeFeature(app, "docs"), /src\/extra\.ts imports \.\/surfaces\/docs-page\.js/);
+      assert.ok(readManifest(app).features.docs);
+    });
+  });
+}

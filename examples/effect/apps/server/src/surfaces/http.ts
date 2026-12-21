@@ -6,7 +6,9 @@ import { findAction } from "../core/action.js";
 import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import openapi from "../generated/openapi.json" with { type: "json" };
+// dstack:feature docs
 import { docsHtml } from "./docs-page.js";
+// dstack:end docs
 import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 import { fromLimitedWebHandler } from "./body-limit.js";
 import { sendResult } from "./respond.js";
@@ -19,7 +21,9 @@ export function httpRoutes(options: ActorOptions) {
       fromLimitedWebHandler((request) => options.auth.handler(request)),
     ),
     HttpRouter.add("GET", "/openapi.json", HttpServerResponse.jsonUnsafe(openapi)),
+    // dstack:feature docs
     HttpRouter.add("GET", "/docs", HttpServerResponse.text(docsHtml, { contentType: "text/html" })),
+    // dstack:end docs
     HttpRouter.add(
       "POST",
       "/actions/:name",

@@ -20,6 +20,8 @@ This file is the operating manual for coding agents in a dstack repository or a 
 
 Do not hand-edit `apps/server/src/generated/`. Do not edit a migration that has been applied.
 
+Code between `// dstack:feature NAME` and `// dstack:end NAME` belongs to a feature, and `dstack add` or `dstack remove` replaces it whole. Put your own code outside these regions, and keep the `// dstack:feature NAME (off)` markers. `dstack.json` lists the app's features.
+
 ## Commands
 
 From the app root:
