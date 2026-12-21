@@ -1,5 +1,5 @@
 {
-  "workflow": "InvoicePayout",
+  "workflow": "invoice-payout",
   "payload": { "invoiceId": "inv_1", "amountCents": 4200 },
   "steps": [{ "name": "charge", "output": { "id": "ch_1" } }, { "name": "action:invoices.markPaid" }]
 }

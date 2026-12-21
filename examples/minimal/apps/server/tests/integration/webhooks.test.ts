@@ -25,7 +25,7 @@ const actions = actionRegistry([
     output: z.object({ actor: z.string() }),
     handler: async (ctx) => {
       runs += 1;
-      return ok({ actor: ctx.actorId ?? "" });
+      return ok({ actor: ctx.actorId });
     },
   }),
 ]);

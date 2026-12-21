@@ -74,7 +74,8 @@ Both backends keep the same action list, surfaces, generated artifacts, auth mod
 | Auth              | better-auth sessions                      | better-auth sessions                                  |
 | Durable workflows | DBOS                                      | Effect Workflow, state in Postgres, cluster over HTTP |
 | Runtime           | `--runtime bun` or `node`                 | `--runtime bun` or `node`                             |
-| Expected failure  | `err(...)`                                | yield `failure(...)`                                  |
+| Expected failure  | `err(...)`, `notFound`, `conflict`        | yield `failure(...)`, `notFound`, `conflict`          |
+| Handler           | async function                            | generator function (wrapped in `Effect.fn`)           |
 
 `examples/minimal` and `examples/effect` are the same invoice app on each backend, with the same tests.
 

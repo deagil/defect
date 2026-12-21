@@ -21,7 +21,9 @@ Use this skill when adding a business read or write, changing audit behavior, or
 - `kind: "read"` runs in a read-only transaction, so a write inside it fails.
 - `auth: "session"` needs a `permission`. Use a new one unless the action really is the same privilege.
 - List secrets and personal data in `redact`. The idempotency table still stores the full response, so do not return secrets.
+- In a session action `ctx.actorId` is a string. The runner refuses callers without one, so do not check it.
 - Lock with `.for("update")` before a decision that depends on current state. Two callers can otherwise both pass the check.
+- Use `notFound("Thing", id)` and `conflict(message)` for those two outcomes, so every action words them the same way.
 
 ## Do not
 

@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
-import { Effect, Schema } from "effect";
-import { defineAction, failure } from "../core/action.js";
+import { Schema } from "effect";
+import { conflict, defineAction } from "../core/action.js";
 import { invoices } from "../db/schema.js";
 
 export const invoicesMarkPaid = defineAction({
@@ -12,15 +12,13 @@ export const invoicesMarkPaid = defineAction({
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString, chargeId: Schema.NonEmptyString }),
   output: Schema.Struct({ invoiceId: Schema.String, status: Schema.Literal("paid") }),
   events: ["invoices.paid"],
-  handler: Effect.fn("invoices.markPaid")(function* (ctx, input) {
+  handler: function* (ctx, input) {
     const rows = yield* ctx.db
       .update(invoices)
       .set({ status: "paid", chargeId: input.chargeId })
       .where(and(eq(invoices.id, input.invoiceId), eq(invoices.status, "approved")));
-    if (rows.length === 0) {
-      return yield* failure("conflict", `Invoice ${input.invoiceId} is not waiting for payment`);
-    }
+    if (rows.length === 0) return yield* conflict(`Invoice ${input.invoiceId} is not waiting for payment`);
     ctx.emit("invoices.paid", input);
     return { invoiceId: input.invoiceId, status: "paid" as const };
-  }),
+  },
 });

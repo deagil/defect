@@ -25,22 +25,24 @@ Use this skill when `--backend effect` is selected.
 
 ## Handlers
 
-- Return an Effect. Yield `failure(code, message)` for an expected failure, which also rolls back.
+- Write the handler as a generator function: `handler: function* (ctx, input) { … }`. `defineAction` wraps it in `Effect.fn` with the action's name. A handler that yields nothing may return an Effect instead.
+- Yield `notFound("Invoice", id)`, `conflict(message)` or `failure(code, message)` for an expected failure, which also rolls back.
+- In a session action `ctx.actorId` is a string. Do not check it again.
 - `ctx.db` methods are Effects. One that is not yielded does nothing.
 
 ## Workflow rules
 
-- Stable workflow tag, and an `idempotencyKey` from the payload
-- Each side effect in `step({ name, success, execute })`. Data changes through `actionStep({ name, input, permissions, success? })`, never a direct write. It returns the action's result; pass `success` to type it.
-- `DurableClock` for timers, and `ClusterCron` for schedules
-- Start a workflow from an action with `yield* ctx.startWorkflow(Workflow, payload)`. It only starts if the action commits.
-- Register a new workflow in `workflows/index.ts` (`workflows`, `WorkflowsLive`, and `SchedulesLive` for a cron).
+- `defineWorkflow({ name, input, key, permissions, schedule, handler })`, the same shape as classic (SPEC section 6). The handler is a generator function of the input.
+- Each side effect in `step({ name, success, execute })`. Data changes through `actionStep({ name, input, success? })`, never a direct write. It runs with the workflow's `permissions` and returns the action's result; pass `success` to type it.
+- `DurableClock` for timers, and `schedule` for cron
+- Start a workflow from an action with `yield* ctx.startWorkflow(workflow, input)`. It only starts if the action commits.
+- Add a new workflow to the `workflows` list in `workflows/index.ts`.
 
 ## Changing a deployed workflow
 
 Steps are matched by name. Renaming, removing or reordering a step that runs in progress have already done is unsafe, and the replay check fails on it. Instead:
 
-1. Copy the workflow under a new name, such as `InvoicePayoutV2`, and change the copy.
+1. Copy the workflow under a new name, such as `invoice-payout-v2`, and change the copy.
 2. Point `ctx.startWorkflow` at the new one. Keep the old one registered.
 3. Save a history for the new one in `workflows/histories/`.
 4. Remove the old workflow and its history once no run of it is in progress.

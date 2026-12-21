@@ -1,9 +1,9 @@
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { Data, Effect, Schema } from "effect";
-import type { Workflow } from "effect/workflow";
 import { toJson } from "./json.js";
 import type { ErrorCode } from "./result.js";
 import type { ReadDb, TrackedDb } from "./tracked-db.js";
+import type { WorkflowEngine } from "effect/workflow";
 
 /** An expected failure. Yield it from a handler to stop, roll back and tell the caller why. */
 export class ActionFailure extends Data.TaggedError("ActionFailure")<{ code: ErrorCode; message: string }> {}
@@ -12,28 +12,46 @@ export function failure(code: ErrorCode, message: string): ActionFailure {
   return new ActionFailure({ code, message });
 }
 
-type PlainPayload = Workflow.AnyStructSchema & { EncodingServices: never };
-type PlainResult = Schema.Top & { DecodingServices: never };
+/**
+ * The standard failure for a record that does not exist: `yield* notFound("Invoice", id)`.
+ * @public Apps call this from their actions.
+ */
+export function notFound(what: string, id: string): ActionFailure {
+  return failure("not_found", `${what} ${id} was not found`);
+}
 
-type BaseContext = { actorId: string | null; requestId: string };
+/**
+ * The standard failure for a record whose state does not allow the change.
+ * @public Apps call this from their actions.
+ */
+export function conflict(message: string): ActionFailure {
+  return failure("conflict", message);
+}
 
-export type ReadContext = BaseContext & { db: ReadDb };
+/** What an action needs in order to start a workflow. `defineWorkflow` makes one. */
+export type WorkflowRef<Input> = {
+  name: string;
+  /** Starts a run, detached. A run with the same key is not started again. */
+  start: (input: Input) => Effect.Effect<void, never, WorkflowEngine.WorkflowEngine>;
+};
 
-export type WriteContext = BaseContext & {
+/** The actor is a string in session actions, because the runner refuses them without one. */
+type BaseContext<Actor> = { actorId: Actor; requestId: string };
+
+export type ReadContext<Actor extends string | null = string | null> = BaseContext<Actor> & { db: ReadDb };
+
+export type WriteContext<Actor extends string | null = string | null> = BaseContext<Actor> & {
   db: TrackedDb;
   idempotencyKey: string;
   /** Stores a domain event in the same transaction. The name must be listed in `events`. */
   emit: (event: string, payload: unknown) => void;
-  /** Starts a workflow if, and only if, this action commits. One payload key never starts twice. */
-  startWorkflow: <Tag extends string, P extends PlainPayload, S extends PlainResult, E extends PlainResult>(
-    workflow: Workflow.Workflow<Tag, P, S, E>,
-    payload: P["Type"],
-  ) => Effect.Effect<void>;
+  /** Starts a workflow if, and only if, this action commits. The same workflow key never starts twice. */
+  startWorkflow: <Input>(workflow: WorkflowRef<Input>, input: Input) => Effect.Effect<void>;
 };
 
 type Codec = Schema.ConstraintCodec<unknown, unknown>;
 
-type Describe<I extends Codec, O extends Codec> = {
+type Common<I extends Codec, O extends Codec> = {
   name: string;
   description: string;
   input: I;
@@ -43,24 +61,43 @@ type Describe<I extends Codec, O extends Codec> = {
   redact?: string[];
   /** Reads are not audited unless this is true. Writes are always audited. */
   auditRead?: boolean;
-} & ({ auth: "public" } | { auth: "session"; permission: string });
+};
+
+type Describe<I extends Codec, O extends Codec> = Common<I, O> &
+  ({ auth: "public" } | { auth: "session"; permission: string });
 
 export type HandlerError = ActionFailure | EffectDrizzleQueryError;
 
-type Handler<C, I extends Codec, O extends Codec> = (
-  ctx: C,
-  input: I["Type"],
-) => Effect.Effect<O["Type"], HandlerError>;
+type Run<C, I extends Codec, O extends Codec> = (ctx: C, input: I["Type"]) => Effect.Effect<O["Type"], HandlerError>;
 
-export type ReadSpec<I extends Codec, O extends Codec> = Describe<I, O> & {
-  kind: "read";
-  handler: Handler<ReadContext, I, O>;
-};
+/**
+ * Usually a generator function, which `defineAction` wraps in `Effect.fn(name)`. A handler that
+ * yields nothing may instead return an Effect, which runs in a span with the same name.
+ */
+export type Handler<C, I extends Codec, O extends Codec> =
+  | ((ctx: C, input: I["Type"]) => Generator<Effect.Effect<unknown, HandlerError>, O["Type"], unknown>)
+  | Run<C, I, O>;
 
-export type WriteSpec<I extends Codec, O extends Codec> = Describe<I, O> & {
-  kind: "write";
-  handler: Handler<WriteContext, I, O>;
-};
+/** `auth` picks the context: a session handler sees `actorId` as a string. */
+type ByAuth<I extends Codec, O extends Codec, Public, Session> = Common<I, O> &
+  (
+    | { auth: "public"; handler: Handler<Public, I, O> }
+    | { auth: "session"; permission: string; handler: Handler<Session, I, O> }
+  );
+
+export type ReadSpec<I extends Codec, O extends Codec> = { kind: "read" } & ByAuth<
+  I,
+  O,
+  ReadContext,
+  ReadContext<string>
+>;
+
+export type WriteSpec<I extends Codec, O extends Codec> = { kind: "write" } & ByAuth<
+  I,
+  O,
+  WriteContext,
+  WriteContext<string>
+>;
 
 /** Valid input, bound to the handler that accepts it. */
 export type Prepared<C> = { input: unknown; run: (ctx: C) => Effect.Effect<unknown, HandlerError> };
@@ -97,7 +134,7 @@ function describe<I extends Codec, O extends Codec>(spec: Describe<I, O>): Descr
   };
 }
 
-function preparer<C, I extends Codec, O extends Codec>(spec: Describe<I, O>, handler: Handler<C, I, O>): Prepare<C> {
+function preparer<C, I extends Codec, O extends Codec>(spec: Describe<I, O>, handler: Run<C, I, O>): Prepare<C> {
   const decode = Schema.decodeUnknownEffect(spec.input);
   const encodeInput = Schema.encodeUnknownEffect(spec.input);
   const encode = Schema.encodeUnknownEffect(spec.output);
@@ -119,12 +156,48 @@ function preparer<C, I extends Codec, O extends Codec>(spec: Describe<I, O>, han
     );
 }
 
+function signedIn<C extends { actorId: string | null }>(ctx: C): ctx is C & { actorId: string } {
+  return ctx.actorId !== null;
+}
+
+const GeneratorFunction: unknown = Object.getPrototypeOf(function* () {});
+
+function isGenerator<C, I extends Codec, O extends Codec>(
+  handler: Handler<C, I, O>,
+): handler is Exclude<Handler<C, I, O>, Run<C, I, O>> {
+  return Object.getPrototypeOf(handler) === GeneratorFunction;
+}
+
+function wrap<C, I extends Codec, O extends Codec>(name: string, handler: Handler<C, I, O>): Run<C, I, O> {
+  if (isGenerator(handler)) return Effect.fn(name)(handler);
+  return (ctx, input) => handler(ctx, input).pipe(Effect.withSpan(name));
+}
+
+/** A session handler, given only contexts with an actor. The runner has refused the others already. */
+function withActor<C extends { actorId: string | null }, I extends Codec, O extends Codec>(
+  name: string,
+  handler: Handler<C & { actorId: string }, I, O>,
+): Run<C, I, O> {
+  const run = wrap(name, handler);
+  return (ctx, input) =>
+    signedIn(ctx) ? run(ctx, input) : Effect.die(new Error(`${name} is a session action and ran without an actor`));
+}
+
 export function defineAction<I extends Codec, O extends Codec>(spec: ReadSpec<I, O>): ReadAction;
 export function defineAction<I extends Codec, O extends Codec>(spec: WriteSpec<I, O>): WriteAction;
 export function defineAction<I extends Codec, O extends Codec>(spec: ReadSpec<I, O> | WriteSpec<I, O>): ActionDef {
-  return spec.kind === "read"
-    ? { ...describe(spec), kind: spec.kind, prepare: preparer(spec, spec.handler) }
-    : { ...describe(spec), kind: spec.kind, prepare: preparer(spec, spec.handler) };
+  if (spec.kind === "read") {
+    const run =
+      spec.auth === "session"
+        ? withActor<ReadContext, I, O>(spec.name, spec.handler)
+        : wrap<ReadContext, I, O>(spec.name, spec.handler);
+    return { ...describe(spec), kind: spec.kind, prepare: preparer(spec, run) };
+  }
+  const run =
+    spec.auth === "session"
+      ? withActor<WriteContext, I, O>(spec.name, spec.handler)
+      : wrap<WriteContext, I, O>(spec.name, spec.handler);
+  return { ...describe(spec), kind: spec.kind, prepare: preparer(spec, run) };
 }
 
 export type ActionRegistry = Record<string, ActionDef>;

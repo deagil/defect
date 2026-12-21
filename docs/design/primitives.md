@@ -1,6 +1,6 @@
 # Design note: thin primitives
 
-Status: proposal for #30 and #4. Written from `invoices.approve`, `invoices.markPaid`, `integrations/payments.ts` and the invoice payout workflow, on classic (`examples/minimal`) and Effect (`examples/effect`).
+Status: implemented in #30 and #4. Written from `invoices.approve`, `invoices.markPaid`, `integrations/payments.ts` and the invoice payout workflow, on classic (`examples/minimal`) and Effect (`examples/effect`).
 
 The aim, from Dune: make the easy path the only legal path, so an agent with little context writes correct code by default. The primitives stay thin. Handler bodies remain plain Drizzle + Zod on classic and plain Effect on Effect. There is no query or control-flow DSL.
 
@@ -65,6 +65,16 @@ defineWorkflow({
 - Effect builds its `Workflow.make` from this, using `name` as the tag and `key` as the idempotency key.
 - Classic uses `key` for the run id that `ctx.startWorkflow` now takes as a separate argument.
 - Saved histories must keep replaying. Any rename of a running workflow goes through the existing rules in SPEC section 6.
+
+## As built (#4)
+
+Three details differ from the proposal above:
+
+- `schedule.input` is a function of the time the run was due. Effect needs the day in the payload to give each daily run its own key, and classic can use the same form.
+- `key` may be left out by a workflow that only runs on a schedule. Its runs are then identified by their input.
+- An Effect handler that yields nothing may return an Effect instead of being a generator, because the lint rule `require-yield` rejects an empty generator.
+
+The Effect workflows were renamed from `InvoicePayout` and `Maintenance` to `invoice-payout` and `maintenance`, and their saved histories were renamed with them. Nothing had been deployed, so no run was in progress under the old tags.
 
 ## Out of scope
 

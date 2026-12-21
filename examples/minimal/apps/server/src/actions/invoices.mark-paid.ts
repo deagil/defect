@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { defineAction } from "../core/action.js";
-import { err, ok } from "../core/result.js";
+import { conflict, defineAction } from "../core/action.js";
+import { ok } from "../core/result.js";
 import { invoices } from "../db/schema.js";
 
 export const invoicesMarkPaid = defineAction({
@@ -18,7 +18,7 @@ export const invoicesMarkPaid = defineAction({
       .update(invoices)
       .set({ status: "paid", chargeId: input.chargeId })
       .where(and(eq(invoices.id, input.invoiceId), eq(invoices.status, "approved")));
-    if (rows.length === 0) return err("conflict", `Invoice ${input.invoiceId} is not waiting for payment`);
+    if (rows.length === 0) return conflict(`Invoice ${input.invoiceId} is not waiting for payment`);
     ctx.emit("invoices.paid", input);
     return ok({ invoiceId: input.invoiceId, status: "paid" as const });
   },
