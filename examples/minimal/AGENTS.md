@@ -45,6 +45,7 @@ pnpm format         # oxfmt, or bun fmt on bun; the pre-commit hook runs it on s
 - Do not add `oxlint-disable` without a reason on the line above.
 - Do not skip hooks with `--no-verify`.
 - Do not weaken a check to make a change pass. Fix the change.
+- In an app, do not edit `checks/`. Its files are locked by `checks/lock.json`, and `quality:fast` fails if one changes. A change to a check belongs in dstack, or goes through `dstack lock` with the reason in the pull request.
 
 ## Done
 

@@ -25,6 +25,7 @@ const tests = (folder: string): string[] =>
 const fast: Check[] = [
   { name: "format", command: isBun ? ["bun", "fmt", "--check", "."] : tool("oxfmt", "--check", ".") },
   { name: "structure", command: script("check-structure") },
+  { name: "locked checks", command: script("check-lock") },
   { name: "determinism", command: script("check-determinism") },
   { name: "migrations", command: script("check-migrations") },
   { name: "contracts", command: script("check-contracts") },

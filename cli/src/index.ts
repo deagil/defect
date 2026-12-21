@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
+import { resolve } from "node:path";
+import { writeLock } from "./checks-lock.js";
 import { scaffold } from "./scaffold.js";
 
 export type Backend = "classic" | "effect";
@@ -63,9 +65,19 @@ async function parseNew(args: string[]): Promise<NewOptions> {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
+  if (args[0] === "lock") {
+    const dir = resolve(readFlag(args, "--dir") ?? ".");
+    writeLock(dir);
+    console.log(`updated ${dir}/checks/lock.json. Say why the checks changed in the pull request.`);
+    return;
+  }
   if (args[0] !== "new") {
     console.log(
-      "Usage: dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]",
+      [
+        "Usage:",
+        "  dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]",
+        "  dstack lock [--dir DIR]   record the current checks/ files as the locked ones",
+      ].join("\n"),
     );
     process.exit(args.length === 0 ? 0 : 1);
   }

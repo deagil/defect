@@ -170,10 +170,12 @@ The web package does not import backend internals and does not change when `--ba
 
 `checks/scripts/quality.ts` is the gate. Hooks, CI, and people all run that file.
 
-| Gate           | Runs                                                                                                                                                          | Where                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `quality:fast` | format, structure, determinism, migrations, contracts, imports, unused code, lint, types, unit tests, saved workflow histories, Effect diagnostics, web types | pre-push and CI. Needs no database |
-| `quality:full` | all of the above, then integration tests against real Postgres and the web build                                                                              | CI                                 |
+| Gate           | Runs                                                                                                                                                                         | Where                              |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `quality:fast` | format, structure, locked checks, determinism, migrations, contracts, imports, unused code, lint, types, unit tests, saved workflow histories, Effect diagnostics, web types | pre-push and CI. Needs no database |
+| `quality:full` | all of the above, then integration tests against real Postgres and the web build                                                                                             | CI                                 |
+
+The files in `checks/` are copied from dstack and locked: `checks/lock.json` holds their SHA-256 fingerprints, and the `locked checks` step fails if one is changed, removed, or added. `dstack lock` records a deliberate change.
 
 Budgets: under 9 seconds for `quality:fast` on a developer machine, and a median under 2 minutes for a pull request.
 
