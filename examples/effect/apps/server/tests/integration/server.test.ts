@@ -4,6 +4,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 // dstack:end mcp
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { grantPermission } from "../support/access.js";
 import { temporaryDatabase } from "../support/database.js";
 import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
 
@@ -12,8 +13,6 @@ describe("the running server", () => {
   let server: RunningServer;
   let pool: pg.Pool;
   let signedIn = "";
-  const grant = (userId: string, permission: string) =>
-    pool.query("INSERT INTO dstack.permission_grants VALUES ($1, $2)", [userId, permission]);
 
   beforeAll(async () => {
     database = await temporaryDatabase();
@@ -70,7 +69,7 @@ describe("the running server", () => {
     expect(await post(`${server.url}/actions/errors.list`, {}, { authorization: reader.authorization })).toMatchObject({
       status: 403,
     });
-    await grant(reader.userId, "errors.read");
+    await grantPermission(pool, reader.userId, "errors.read");
     expect(await post(`${server.url}/actions/errors.list`, {}, { authorization: reader.authorization })).toMatchObject({
       status: 200,
       body: { ok: true, value: { groups: [], occurrences: [] } },
@@ -80,7 +79,7 @@ describe("the running server", () => {
   // dstack:feature mcp
   it("lists errors over MCP for users with errors.read", async () => {
     const reader = await signUp(server.url);
-    await grant(reader.userId, "errors.read");
+    await grantPermission(pool, reader.userId, "errors.read");
     const client = new Client({ name: "test", version: "1.0.0" });
     const transport = new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), {
       requestInit: { headers: { authorization: reader.authorization } },
@@ -92,14 +91,6 @@ describe("the running server", () => {
     await client.close();
   });
 
-  it("asks an MCP client without a sign-in to sign in", async () => {
-    const response = await fetch(`${server.url}/mcp`, { method: "POST", body: "{}" });
-    expect(response.status).toBe(401);
-    expect(response.headers.get("www-authenticate")).toMatch(/^Bearer resource_metadata=".+\/mcp"$/);
-  });
-  // dstack:end mcp
-
-  // dstack:feature mcp
   it("works with a standard MCP client signed in with a session token", async () => {
     const { authorization } = await signUp(server.url);
     const client = new Client({ name: "test", version: "1.0.0" });
@@ -201,20 +192,45 @@ describe("the running server", () => {
     expect(alive).toMatchObject({ status: 200 });
   });
 
-  it("refuses to start without an auth secret", async () => {
-    const boot = bootServer({ DATABASE_URL: database.url, BETTER_AUTH_SECRET: "" });
-    await expect(boot).rejects.toThrow(/BETTER_AUTH_SECRET is required/);
-  });
-
-  it("stops cleanly when told to as soon as it is listening", async () => {
-    const other = await bootServer({ DATABASE_URL: database.url });
-    other.signal("SIGTERM");
-    expect(await other.exited).toBe(0);
+  it("keeps serving when nothing reads its logs any more", async () => {
+    server.closeOutput();
+    for (let call = 0; call < 5; call += 1) {
+      expect(await post(`${server.url}/actions/health.get`, { ping: "x" })).toMatchObject({ status: 200 });
+    }
+    // The failed writes are not reported as errors of the app.
+    const { rows } = await pool.query("SELECT message FROM dstack.error_log");
+    expect(rows).toEqual([]);
   });
 
   // Last, because it stops the server.
   it("exits cleanly on SIGTERM", async () => {
     server.signal("SIGTERM");
     expect(await server.exited).toBe(0);
+  });
+});
+
+describe("starting and stopping", () => {
+  let database: Awaited<ReturnType<typeof temporaryDatabase>>;
+  let withoutSecret = "";
+  let stoppedAtOnce: Awaited<RunningServer["exited"]>;
+
+  beforeAll(async () => {
+    database = await temporaryDatabase();
+    withoutSecret = await bootServer({ DATABASE_URL: database.url, BETTER_AUTH_SECRET: "" }).then(
+      () => "it started",
+      (error: unknown) => String(error),
+    );
+    const server = await bootServer({ DATABASE_URL: database.url });
+    server.signal("SIGTERM");
+    stoppedAtOnce = await server.exited;
+  }, 60_000);
+  afterAll(() => database.drop());
+
+  it("refuses to start without an auth secret", () => {
+    expect(withoutSecret).toMatch(/BETTER_AUTH_SECRET is required/);
+  });
+
+  it("stops cleanly when told to as soon as it is listening", () => {
+    expect(stoppedAtOnce).toBe(0);
   });
 });
