@@ -1,9 +1,10 @@
 import { DBOS, DBOSClient } from "@dbos-inc/dbos-sdk";
-import { lt } from "drizzle-orm";
+import { eq, lt } from "drizzle-orm";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import type { Database } from "../db/client.js";
-import { idempotencyKeys } from "../db/platform-schema.js";
+import { idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
 import type { ActionRegistry } from "./action.js";
+import { applyRetention } from "./logs.js";
 import { runAction } from "./runner.js";
 import { bindWorkflowEnqueuer, type WorkflowContext, type WorkflowDef } from "./workflow.js";
 
@@ -30,11 +31,19 @@ function contextFor(workflow: WorkflowDef, db: Database, actions: ActionRegistry
     step,
     runAction: (name, input) =>
       step(`action:${name}`, async () => {
+        // A run an action started acts for that action's user. Other runs were started by a schedule.
+        const [started] = await db
+          .select({ actorId: workflowRuns.actorId })
+          .from(workflowRuns)
+          .where(eq(workflowRuns.runId, workflowId));
         const result = await runAction(db, actions, name, input, {
           actorId: `workflow:${workflow.name}`,
           requestId: workflowId,
           idempotencyKey: `${workflowId}:${DBOS.stepID}`,
           grants: workflow.permissions,
+          via: started ? "workflow" : "schedule",
+          viaRef: workflowId,
+          onBehalfOf: started?.actorId ?? null,
         });
         if (result.ok) return result.value;
         const message = `${name} failed: ${result.error.code}: ${result.error.message}`;
@@ -48,6 +57,7 @@ function contextFor(workflow: WorkflowDef, db: Database, actions: ActionRegistry
         const removed = await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, cutoff));
         return removed.rowCount ?? 0;
       },
+      applyRetention: (retention) => applyRetention(db, retention),
     },
   };
 }

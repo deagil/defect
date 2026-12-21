@@ -5,7 +5,7 @@ description: Add or change a dstack action, keep the runner as the only entry, a
 
 # dstack core
 
-Use this skill when adding a business read or write, changing audit behavior, or regenerating `generated/`.
+Use this skill when adding a business read or write, changing what the action log records, or regenerating `generated/`.
 
 ## Steps
 
@@ -22,6 +22,7 @@ Use this skill when adding a business read or write, changing audit behavior, or
 - `auth: "session"` needs a `permission`. Use a new one unless the action really is the same privilege.
 - List secrets and personal data in `redact`. The idempotency table still stores the full response, so do not return secrets.
 - In a session action `ctx.actorId` is a string. The runner refuses callers without one, so do not check it.
+- Show a record's history with `recordHistory(ctx.db, table, id)` from `core/logs.ts`, inside a read action with its own permission. Never query `dstack.*` directly.
 - Lock with `.for("update")` before a decision that depends on current state. Two callers can otherwise both pass the check.
 - Use `notFound("Thing", id)` and `conflict(message)` for those two outcomes, so every action words them the same way.
 

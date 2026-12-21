@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import type { z } from "zod";
+import type { Retention } from "./logs.js";
 
 export type StepOptions = { maxAttempts?: number };
 
@@ -12,7 +13,10 @@ export type WorkflowContext = {
   /** True for runs that reach this point on the new code, false for runs already past it. */
   patch: (name: string) => Promise<boolean>;
   sleep: (ms: number) => Promise<void>;
-  platform: { pruneIdempotencyKeys: (olderThanDays: number) => Promise<number> };
+  platform: {
+    pruneIdempotencyKeys: (olderThanDays: number) => Promise<number>;
+    applyRetention: (retention: Retention) => Promise<number>;
+  };
 };
 
 /** What an action needs in order to start a workflow. */

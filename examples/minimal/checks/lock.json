@@ -7,7 +7,7 @@
     "checks/scripts/check-contracts.ts": "135c31e280aa2e9ade3175abdbb61807c70c8a16aa93f82970ff851ee052fae1",
     "checks/scripts/check-determinism.ts": "5dbe60ff29ffe54b2871a4f67a19992a54a44b7e49b19b0989c4fe487fdfc238",
     "checks/scripts/check-lock.ts": "b34eb2e0e36e1fc00f8e41a6eb9d2816c4a63c5d70ee1dc87e27c7443a4aec02",
-    "checks/scripts/check-migrations.ts": "e4739c05e406265c2a101b9a5184d01ab04570e07741ec4dea94ab2ba6a80696",
+    "checks/scripts/check-migrations.ts": "95d6cac8a8aedc5619bce2cefb0819d83f16f9b0a44cbc644abf4238ae73a7cf",
     "checks/scripts/check-structure.ts": "4fffb25e28b8085a9badb1bac262526ae81484a63faea2b19edaf9313b5b3800",
     "checks/scripts/install-hooks.ts": "598e4b94262e009e444e0c502812a96a22934e6c3dd0e699cd704b69803712d4",
     "checks/scripts/quality.ts": "b682150673e077b95ff997757ca990806d8900083f62876c8d3eb2ff6abc46d3"

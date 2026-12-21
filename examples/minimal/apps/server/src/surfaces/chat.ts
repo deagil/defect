@@ -4,7 +4,7 @@ import { actions } from "../actions/index.js";
 import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import type { Database } from "../db/client.js";
-import { type ActorOptions, resolveActor } from "./actor.js";
+import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 import { sendResult } from "./http.js";
 
 const Message = z.object({ action: z.string(), input: z.unknown().optional() });
@@ -18,6 +18,8 @@ export function createChatApp(options: ActorOptions & { db: Database }): Hono {
       actorId: await resolveActor(c.req.raw.headers, options),
       requestId: crypto.randomUUID(),
       idempotencyKey: c.req.header("idempotency-key") ?? null,
+      via: "http",
+      ...callerDetails(c.req.raw.headers),
     });
     return sendResult(c, result);
   });

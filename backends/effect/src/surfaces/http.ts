@@ -7,7 +7,7 @@ import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import openapi from "../generated/openapi.json" with { type: "json" };
 import { docsHtml } from "./docs-page.js";
-import { type ActorOptions, resolveActor } from "./actor.js";
+import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 import { fromLimitedWebHandler } from "./body-limit.js";
 import { sendResult } from "./respond.js";
 
@@ -40,6 +40,8 @@ export function httpRoutes(options: ActorOptions) {
           actorId: needsActor ? yield* Effect.promise(() => resolveActor(headers, options)) : null,
           requestId: headers.get("x-request-id") ?? crypto.randomUUID(),
           idempotencyKey: headers.get("idempotency-key"),
+          via: "http",
+          ...callerDetails(headers),
         });
         return sendResult(result);
       }),

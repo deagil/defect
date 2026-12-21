@@ -27,6 +27,8 @@ export function createWebhookApp(options: {
       requestId: delivery.id,
       idempotencyKey: delivery.id,
       grants: source.permissions,
+      via: "webhook",
+      viaRef: `${name}:${delivery.id}`,
     });
     return sendResult(c, result);
   });

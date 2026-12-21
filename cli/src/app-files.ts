@@ -192,7 +192,7 @@ ${effectNote}
 Signed-in users can do nothing until they are granted a permission:
 
 \`\`\`sql
-INSERT INTO permission_grants (actor_id, permission) VALUES ('<user id>', '<permission>');
+INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('<user id>', '<permission>');
 \`\`\`
 
 ## Check your work

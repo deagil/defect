@@ -10,7 +10,7 @@ A generated app is a monorepo: deployable apps live in `apps/`. `packages/` is r
 
 | Path                            | Owns                                                                        |
 | ------------------------------- | --------------------------------------------------------------------------- |
-| `apps/server/src/core/`         | Action runner, transactional audit and record-change logs, spec projector   |
+| `apps/server/src/core/`         | Action runner, transactional action and change logs, spec projector         |
 | `apps/server/src/actions/`      | Business reads and writes. Single declarative source of truth               |
 | `apps/server/src/workflows/`    | Durable multi-step flows and scheduled cron                                 |
 | `apps/server/src/surfaces/`     | Thin protocol adapters: `http`, `mcp`, `chat`, `webhooks`                   |
@@ -31,7 +31,7 @@ An action declares:
 - `auth`: `public`, or `session` with the `permission` the actor must hold
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the events it may emit
-- fields to `redact` from the audit log
+- fields to `redact` from the action log
 - a handler: an async function returning a `Result` (classic), or a generator function (effect) that `defineAction` wraps in `Effect.fn(name)`. An effect handler that yields nothing may return an Effect instead.
 
 In a session action `ctx.actorId` is a string: the runner refuses the call before the handler runs if there is no actor. `notFound("Invoice", id)` and `conflict(message)` give the standard errors with consistent messages (return them on classic, yield them on effect). They do not take the lock: `.for("update")` stays in the handler.
@@ -40,38 +40,64 @@ Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `l
 
 Law: two surfaces that invoke the same action with the same input and actor produce equivalent results.
 
-## 3. Action runner, audit, and change log
+## 3. Action runner and logs
 
 The runner is the only entry to an action handler.
 
 On every call it:
 
-1. Enforces sign-in, then the permission, from `permission_grants`. Workflows and webhooks carry their own fixed grants instead.
+1. Enforces sign-in, then the permission, from `dstack.permission_grants`. Workflows and webhooks carry their own fixed grants instead.
 2. Validates input at the boundary.
 3. For writes, requires an idempotency key. The key belongs to one actor and one action. "Input" means the input after validation, so fields the action does not declare are ignored. The same key with the same input returns the stored result. The same key with different input is a `conflict`. Anonymous callers (public writes without a session) share one key space, so a repeated key from an anonymous caller is never answered with the stored response: the handler still runs only once, and the repeat gets a `conflict` saying the request was already processed. Simultaneous calls with one key run the handler once.
 4. Runs reads in a read-only transaction and writes in a read-write one.
 5. Rolls the whole write back if the handler returns an error or throws.
-6. Commits one `audit_log` row, the `record_changes` rows, any `domain_events`, and the idempotency key with the write.
-7. Records failed and forbidden writes in `audit_log` after the rollback. Rejected input is not recorded. Reads are recorded only with `auditRead`. The audit log only ever holds validated input, without undeclared fields.
+6. Commits one `action_log` row, the `change_log` rows, any `event_log` rows, the runs it started in `workflow_runs`, and the idempotency key with the write.
+7. Records failed and forbidden writes in `action_log` after the rollback. Rejected input is not recorded. Reads are recorded only with `auditRead`. The action log only ever holds validated input, without undeclared fields.
 
 Handlers write through `ctx.db`, which logs every inserted, updated, and deleted row itself. A table needs a primary key to be written this way, and updates and deletes need a `where`.
 
 ### Redaction
 
-- An action's `redact` list replaces those top-level input and output fields with `"[redacted]"` in `audit_log` and in the response stored for its idempotency key. A replay of that key returns the redacted response, so a value such as a token is only ever returned once.
-- A table wrapped in `sensitive(table, ["column"])` (from `core/sensitive.ts`) has those columns replaced with `"[redacted]"` in `record_changes.before` and `after`. The handler still gets the real rows.
+- An action's `redact` list replaces those top-level input and output fields with `"[redacted]"` in `action_log` and in the response stored for its idempotency key. A replay of that key returns the redacted response, so a value such as a token is only ever returned once.
+- A table wrapped in `sensitive(table, ["column"])` (from `core/sensitive.ts`) has those columns replaced with `"[redacted]"` in `change_log.before` and `after`. The handler still gets the real rows.
 
 Unexpected failures are logged with the request id and reported as `internal`, without details.
 
+### Who and how
+
+Every call names how it arrived (`via`) and, through `action_log.actor_id`, the user accountable for it:
+
+| `via`      | `via_ref`                | `actor_id`                            |
+| ---------- | ------------------------ | ------------------------------------- |
+| `http`     |                          | the signed-in caller                  |
+| `mcp`      |                          | the signed-in caller                  |
+| `webhook`  | `<source>:<delivery id>` | nobody                                |
+| `workflow` | the run id               | the user whose action started the run |
+| `schedule` | the run id               | nobody                                |
+
+`actor_id` is for accountability only. Permissions still come from the caller: a workflow step runs with the workflow's own permissions, whoever started it. `client` is what the caller says it is (`x-dstack-client`, set by the generated client as `web /<path>`, or the user agent) and `ip` comes from `x-forwarded-for`. Neither is ever used for permissions. `trace_id` is filled when tracing is on (#7). Every row also records `ok`, `error_code` and `duration_ms`.
+
 ### Platform tables
 
-| Table               | Holds                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `audit_log`         | One row per write attempt: actor, action, redacted input and result, idempotency key, request id |
-| `record_changes`    | One row per changed record, with `before` and `after`, linked to its audit row                   |
-| `domain_events`     | Events an action emitted. Nothing consumes them yet                                              |
-| `idempotency_keys`  | Actor, action, key, input hash, and the redacted response. Pruned after 30 days                  |
-| `permission_grants` | Which actor holds which permission                                                               |
+dstack's tables live in the `dstack` Postgres schema and better-auth's (`user`, `session`, `account`, `verification`) in `auth`. App tables stay in `public`; the first migration pins the database's `search_path` to `public`, so a role named `dstack` still creates them there. Only the runner writes `dstack.*`: `ctx.db` refuses writes to `dstack` and `auth` tables. Apps read the logs through core helpers.
+
+| Table                      | Holds                                                                                                                                                                                        |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dstack.action_log`        | One row per recorded call: action, kind, `actor_id`, `via`, `via_ref`, `client`, `ip`, `trace_id`, redacted input and result, `ok`, `error_code`, `duration_ms`, idempotency key, request id |
+| `dstack.change_log`        | One row per changed record: `record_table`, `record_id`, `op`, `before` and `after`, linked to its `action_log` row                                                                          |
+| `dstack.event_log`         | Events an action emitted, numbered in order by `seq`. Nothing consumes them yet                                                                                                              |
+| `dstack.workflow_runs`     | Each workflow run an action started, and the user it acts for                                                                                                                                |
+| `dstack.idempotency_keys`  | Key space, action, key, input hash, and the redacted response. Pruned after 30 days                                                                                                          |
+| `dstack.permission_grants` | Which actor holds which permission                                                                                                                                                           |
+| `dstack.migrations`        | Applied migrations                                                                                                                                                                           |
+
+Every platform table that records a time calls it `created_at`.
+
+### Reading and keeping the logs
+
+- `recordHistory(ctx.db, table, id)` (from `core/logs.ts`) returns a record's changes, newest first, with the action and user behind each. Call it from a read action, so that action's permission decides who may see the history. Sensitive columns are already redacted.
+- `src/retention.ts` sets how many days each log keeps. The daily `maintenance` run deletes older rows in batches. The tables are not partitioned; a high-volume app can partition them itself.
+- `scrubPersonalData({ userId, records })` handles an erasure request: that user's `action_log` rows lose input, result, IP, client and the link to them, and `change_log` loses `before` and `after` for the records named.
 
 ## 4. Import graph
 
@@ -165,7 +191,7 @@ No surface contains a business rule.
 
 - The server does not start without `BETTER_AUTH_SECRET`, unless `DSTACK_ENV=development`, which uses a temporary one.
 - `DSTACK_TEST_AUTH=1` lets the `x-dstack-actor` header choose the user. It is refused outside development.
-- Signing up grants nothing. A person can run a session action only after a row is added to `permission_grants`.
+- Signing up grants nothing. A person can run a session action only after a row is added to `dstack.permission_grants`.
 
 ## 9. Web
 
@@ -214,6 +240,6 @@ A revision conforms when `quality:full` passes. That covers:
 
 - `generated/` matches a fresh projection
 - the import graph holds
-- writes, their audit row, and their change log commit or roll back together
+- writes, their action log row, and their change log commit or roll back together
 - outbound calls carry deadlines and idempotency keys
 - every saved workflow history replays on the current code

@@ -6,7 +6,7 @@ import { redactRow } from "./sensitive.js";
 import { Effect } from "effect";
 
 export type RecordChange = {
-  tableName: string;
+  recordTable: string;
   recordId: string;
   op: "insert" | "update" | "delete";
   before: unknown;
@@ -45,8 +45,14 @@ function asRows(rows: unknown): Row[] {
   return rows;
 }
 
+/** Only the runner writes dstack's tables, and only better-auth writes its own. */
+const PROTECTED_SCHEMAS = new Set(["dstack", "auth"]);
+
 function describeTable(table: PgTable) {
   const config = getTableConfig(table);
+  if (config.schema && PROTECTED_SCHEMAS.has(config.schema)) {
+    throw new Error(`${config.schema}.${config.name} cannot be written from an action`);
+  }
   const composite = config.primaryKeys[0]?.columns.map((column) => column.name) ?? [];
   const single = config.columns.filter((column) => column.primary).map((column) => column.name);
   const keyColumns = composite.length > 0 ? composite : single;
@@ -72,7 +78,7 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
         const rows = asRows(yield* tx.insert(table).values(values).returning());
         for (const row of rows) {
           changes.push({
-            tableName: name,
+            recordTable: name,
             recordId: idOf(row),
             op: "insert",
             before: null,
@@ -93,7 +99,7 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
           for (const row of rows) {
             const id = idOf(row);
             changes.push({
-              tableName: name,
+              recordTable: name,
               recordId: id,
               op: "update",
               before: redactRow(table, previous.get(id) ?? null),
@@ -115,7 +121,7 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
         );
         for (const row of rows) {
           changes.push({
-            tableName: name,
+            recordTable: name,
             recordId: idOf(row),
             op: "delete",
             before: redactRow(table, row),

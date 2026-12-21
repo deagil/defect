@@ -22,6 +22,8 @@ export function webhookRoutes({ sources = webhookSources, actions = appActions }
         requestId: delivery.id,
         idempotencyKey: delivery.id,
         grants: source.permissions,
+        via: "webhook",
+        viaRef: `${name}:${delivery.id}`,
       });
       return sendResult(result);
     }),

@@ -11,23 +11,26 @@ export async function migrate(databaseUrl: string): Promise<void> {
   try {
     // Instances that start together take turns. Closing the connection releases the lock.
     await client.query("SELECT pg_advisory_lock(hashtextextended('dstack_migrations', 0))");
+    // Unqualified names in migrations mean public, whatever the role is called.
+    await client.query("SET search_path TO public");
+    await client.query("CREATE SCHEMA IF NOT EXISTS dstack");
     await client.query(`
-      CREATE TABLE IF NOT EXISTS dstack_migrations (
+      CREATE TABLE IF NOT EXISTS dstack.migrations (
         id text PRIMARY KEY,
-        applied_at timestamptz NOT NULL DEFAULT now()
+        created_at timestamptz NOT NULL DEFAULT now()
       )
     `);
     const files = readdirSync(migrationsDir)
       .filter((name) => name.endsWith(".sql"))
       .toSorted();
     for (const file of files) {
-      const applied = await client.query("SELECT 1 FROM dstack_migrations WHERE id = $1", [file]);
+      const applied = await client.query("SELECT 1 FROM dstack.migrations WHERE id = $1", [file]);
       if ((applied.rowCount ?? 0) > 0) continue;
       const sql = readFileSync(join(migrationsDir, file), "utf8");
       await client.query("BEGIN");
       try {
         await client.query(sql);
-        await client.query("INSERT INTO dstack_migrations (id) VALUES ($1)", [file]);
+        await client.query("INSERT INTO dstack.migrations (id) VALUES ($1)", [file]);
         await client.query("COMMIT");
       } catch (error) {
         await client.query("ROLLBACK");

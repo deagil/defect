@@ -6,7 +6,7 @@ import { findAction } from "../core/action.js";
 import { runAction } from "../core/runner.js";
 import type { Database } from "../db/client.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
-import { type ActorOptions, resolveActor } from "./actor.js";
+import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 
 // The type TypeScript infers from the JSON file changes with every action, so it is not used.
 const tools: Tool[] = JSON.parse(JSON.stringify(manifest.tools));
@@ -30,6 +30,8 @@ export function createMcpApp(options: ActorOptions & { db: Database }): Hono {
         actorId: await resolveActor(c.req.raw.headers, options),
         requestId: crypto.randomUUID(),
         idempotencyKey: splitKey(name, args).idempotencyKey,
+        via: "mcp",
+        ...callerDetails(c.req.raw.headers),
       });
       return { content: [{ type: "text", text: JSON.stringify(result) }], isError: !result.ok };
     });

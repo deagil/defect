@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { toJson } from "./json.js";
+import type { Via } from "../db/platform-schema.js";
 import { err, ok, type Result } from "./result.js";
 import type { ReadDb, TrackedDb } from "./tracked-db.js";
 import type { WorkflowRef } from "./workflow.js";
@@ -171,6 +172,11 @@ export function findAction(actions: ActionRegistry, name: string): ActionDef | u
 }
 
 export type RunRequest = {
+  /**
+   * Who is acting, for permissions and the idempotency key space: a user id, or for callers the
+   * server itself created, a name such as `workflow:invoice-payout`. In a session action this is
+   * `ctx.actorId`.
+   */
   actorId: string | null;
   requestId: string;
   idempotencyKey: string | null;
@@ -179,4 +185,17 @@ export type RunRequest = {
    * When present they replace the permission table. Never fill this from client input.
    */
   grants?: readonly string[];
+  /** How the call arrived. */
+  via: Via;
+  /** Which webhook delivery, workflow run or schedule. */
+  viaRef?: string | null;
+  /**
+   * The accountable user, logged as `action_log.actor_id`. Defaults to `actorId` for calls over
+   * HTTP and MCP, and to nobody otherwise. A workflow step passes the user who started the run.
+   */
+  onBehalfOf?: string | null;
+  /** What sent the call, such as `web /invoices` or `claude-code`. For debugging only. */
+  client?: string | null;
+  ip?: string | null;
+  traceId?: string | null;
 };
