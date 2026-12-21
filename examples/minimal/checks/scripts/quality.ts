@@ -19,6 +19,8 @@ const script = (name: string): string[] => [
 ];
 const tool = (name: string, ...args: string[]): string[] =>
   isBun ? ["bunx", name, ...args] : ["pnpm", "exec", name, ...args];
+// Fast native checkers, both ports of the TypeScript 7 checker. quality:full also runs tsc as a reference.
+const typecheck = (): string[] => (isBun ? ["bun", "check"] : tool("tsrs", "--noEmit"));
 const tests = (folder: string): string[] =>
   isBun ? ["bun", "test", `tests/${folder}`] : tool("vitest", "run", `tests/${folder}`);
 
@@ -32,7 +34,7 @@ const fast: Check[] = [
   { name: "imports", command: tool("depcruise", "--config", "checks/dependency-cruiser.mjs", "apps") },
   { name: "unused code", command: tool("knip", "--config", "checks/knip.json") },
   { name: "lint", command: tool("oxlint", "--type-aware", "-c", "checks/oxlintrc.json", "apps") },
-  { name: "types", command: tool("tsc", "--noEmit"), cwd: api },
+  { name: "types", command: typecheck(), cwd: api },
   { name: "unit tests", command: tests("unit"), cwd: api },
   ...(usesEffect
     ? [
@@ -43,11 +45,14 @@ const fast: Check[] = [
         },
       ]
     : []),
-  ...(hasWeb ? [{ name: "web types", command: tool("tsc", "--noEmit"), cwd: join(root, "apps/web") }] : []),
+  ...(hasWeb ? [{ name: "web types", command: typecheck(), cwd: join(root, "apps/web") }] : []),
 ];
 
 // One at a time: these boot servers and databases.
 const slow: Check[] = [
+  // tsc is the reference: if it disagrees with the fast checker above, this fails.
+  { name: "types (tsc)", command: tool("tsc", "--noEmit"), cwd: api },
+  ...(hasWeb ? [{ name: "web types (tsc)", command: tool("tsc", "--noEmit"), cwd: join(root, "apps/web") }] : []),
   { name: "integration tests", command: tests("integration"), cwd: api },
   ...(hasWeb
     ? [

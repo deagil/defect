@@ -10,6 +10,6 @@
     "checks/scripts/check-migrations.ts": "e4739c05e406265c2a101b9a5184d01ab04570e07741ec4dea94ab2ba6a80696",
     "checks/scripts/check-structure.ts": "4fffb25e28b8085a9badb1bac262526ae81484a63faea2b19edaf9313b5b3800",
     "checks/scripts/install-hooks.ts": "598e4b94262e009e444e0c502812a96a22934e6c3dd0e699cd704b69803712d4",
-    "checks/scripts/quality.ts": "ba874863fae3f21d666ea391c0ef69b96326d5f608918374cd05621baf8f7fba"
+    "checks/scripts/quality.ts": "b682150673e077b95ff997757ca990806d8900083f62876c8d3eb2ff6abc46d3"
   }
 }

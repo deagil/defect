@@ -37,7 +37,7 @@ const bunScripts: Record<string, string> = {
   start: "bun src/index.ts",
   "spec:generate": "bun src/core/generate.ts",
   "db:migrate": "bun src/db/migrate.ts",
-  typecheck: "tsc --noEmit",
+  typecheck: "bun check",
   test: "bun test tests/unit",
   "test:integration": "bun test tests/integration",
 };
@@ -50,6 +50,7 @@ function writeServer(target: string, options: NewOptions): void {
     if (options.runtime === "bun") {
       manifest.scripts = { ...manifest.scripts, ...bunScripts };
       delete manifest.devDependencies?.tsx;
+      delete manifest.devDependencies?.tsrs;
     }
   });
   replaceName(join(server, "src/app-info.ts"), options.name);
@@ -64,6 +65,10 @@ function writeWeb(target: string, options: NewOptions): void {
   editManifest(join(web, "package.json"), (manifest) => {
     manifest.name = `@${options.name}/web`;
     manifest.dependencies = { [`@${options.name}/server`]: "workspace:*", ...manifest.dependencies };
+    if (options.runtime === "bun") {
+      manifest.scripts = { ...manifest.scripts, typecheck: "bun check" };
+      delete manifest.devDependencies?.tsrs;
+    }
   });
   const sources = readdirSync(web, { recursive: true, encoding: "utf8" }).filter((file) =>
     /\.(ts|tsx|css|json)$/.test(file),

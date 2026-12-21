@@ -173,7 +173,7 @@ The web package does not import backend internals and does not change when `--ba
 | Gate           | Runs                                                                                                                                                                         | Where                              |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | `quality:fast` | format, structure, locked checks, determinism, migrations, contracts, imports, unused code, lint, types, unit tests, saved workflow histories, Effect diagnostics, web types | pre-push and CI. Needs no database |
-| `quality:full` | all of the above, then integration tests against real Postgres and the web build                                                                                             | CI                                 |
+| `quality:full` | all of the above, then `tsc` as a reference type check, integration tests against real Postgres, and the web build                                                           | CI                                 |
 
 The files in `checks/` are copied from dstack and locked: `checks/lock.json` holds their SHA-256 fingerprints, and the `locked checks` step fails if one is changed, removed, or added. `dstack lock` records a deliberate change.
 
@@ -190,7 +190,7 @@ Generated apps gate the `required` CI job on two jobs, `quality:fast` and `quali
 - `--runtime node`: pnpm, `tsx`, Vitest, `node:http`. CI uses Node 26.
 - `--runtime bun`: Bun installs, runs, and tests the app, with `Bun.serve`.
 
-Both use `tsc` and Oxlint, so a change is judged the same way on either.
+Type checking uses the fastest native checker for the runtime: `bun check` on Bun and tsrs on Node. Both are ports of the TypeScript 7 checker, so they report the same errors. `quality:full` also runs `tsc` as a reference and fails if it disagrees. Oxlint is the linter on both runtimes, so the lint rules are one set.
 
 The server listens on IPv4 by default. Set `HOST` to change that. On SIGTERM it finishes requests, then workflow steps, then closes the database.
 

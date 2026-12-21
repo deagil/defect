@@ -6,7 +6,7 @@
     "dev": "next dev --port 3001",
     "build": "next build",
     "start": "next start --port 3001",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.9",
@@ -24,6 +24,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "tailwindcss": "4.3.5",
+    "tsrs": "7.1.0",
     "typescript": "7.1.2"
   }
 }

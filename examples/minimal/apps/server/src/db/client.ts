@@ -1,9 +1,8 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import * as schema from "./schema.js";
 
 /** Anything queries can run on: the pool, or one transaction. */
-export type Executor = NodePgDatabase<typeof schema>;
+export type Executor = NodePgDatabase;
 export type Database = Executor & { $client: pg.Pool };
 
 export function createPool(databaseUrl: string): pg.Pool {
@@ -16,5 +15,5 @@ export function createPool(databaseUrl: string): pg.Pool {
 }
 
 export function createDb(pool: pg.Pool): Database {
-  return drizzle(pool, { schema });
+  return drizzle({ client: pool });
 }
