@@ -79,6 +79,9 @@ describe("the running server", () => {
           let sent = 0;
           let answered = false;
           const send = (): void => {
+            // Like a real client, stop sending once the server has answered. The Node adapter only
+            // drains the rest of a refused upload for 500 ms before closing the connection.
+            if (answered) return;
             while (sent < 4 * 1024 * 1024 && !request.destroyed) {
               sent += chunk.length;
               if (!request.write(chunk)) {
@@ -86,10 +89,11 @@ describe("the running server", () => {
                 return;
               }
             }
-            request.end();
+            if (!request.writableEnded) request.end();
           };
           request.on("response", (response) => {
             answered = true;
+            if (!request.writableEnded) request.end();
             const parts: Buffer[] = [];
             const finish = (): void => {
               const text = Buffer.concat(parts).toString();
@@ -110,7 +114,7 @@ describe("the running server", () => {
           });
           send();
         });
-      // A reset can beat the 413 onto the socket; try once more before failing.
+      // A reset can still beat the 413 onto the socket on a slow runner; try once more before failing.
       const first = await sendChunked();
       const outcome = first.status === "closed" ? await sendChunked() : first;
       expect(outcome).toMatchObject({ status: 413, body: { ok: false, error: { code: "too_large" } } });
