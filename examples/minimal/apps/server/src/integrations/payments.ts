@@ -1,19 +1,18 @@
 import { z } from "zod";
-import { callPort } from "../core/ports.js";
+import { defineIntegration, method } from "../core/ports.js";
 
 const Charge = z.object({ id: z.string() });
 
-export async function chargeInvoice(invoice: { invoiceId: string; amountCents: number }): Promise<{ id: string }> {
-  const baseUrl = process.env.PAYMENTS_URL;
-  if (!baseUrl) throw new Error("PAYMENTS_URL is required");
+type Invoice = { invoiceId: string; amountCents: number };
 
-  // Built from the invoice, so every retry is the same charge to the provider.
-  const idempotencyKey = `invoice:${invoice.invoiceId}:charge`;
-  return callPort({
-    name: "payments.charge",
-    deadlineMs: 5000,
-    idempotencyKey,
-    run: async (signal) => {
+export const payments = defineIntegration("payments", {
+  charge: method({
+    deadline: 5000,
+    // Built from the invoice, so every retry is the same charge to the provider.
+    key: (invoice: Invoice) => `invoice:${invoice.invoiceId}:charge`,
+    run: async (invoice, { signal, idempotencyKey }) => {
+      const baseUrl = process.env.PAYMENTS_URL;
+      if (!baseUrl) throw new Error("PAYMENTS_URL is required");
       const response = await fetch(`${baseUrl}/charges`, {
         method: "POST",
         headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
@@ -23,5 +22,5 @@ export async function chargeInvoice(invoice: { invoiceId: string; amountCents: n
       if (!response.ok) throw new Error(`payments.charge returned ${response.status}`);
       return Charge.parse(await response.json());
     },
-  });
-}
+  }),
+});

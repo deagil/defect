@@ -95,12 +95,10 @@ Forbidden:
 
 ## 5. Integrations
 
-An integration is a typed port plus one adapter.
+An integration is declared with `defineIntegration(name, { method: method({ deadline, key, run }) })` and called as `payments.charge(input)`. Each call runs through `callPort` as `<name>.<method>`. A method must supply:
 
-Every outbound call goes through `callPort` and supplies:
-
-- a deadline, which holds even if the adapter ignores the abort signal
-- an idempotency key built from the business record, such as `invoice:<id>:charge`. A random key defeats the purpose, because a retry would look like a new operation.
+- `deadline`, which holds even if the adapter ignores the abort signal
+- `key`, a function from the input to an idempotency key built from the business record, such as `invoice:<id>:charge`. A random key defeats the purpose, because a retry would look like a new operation. `run` receives the key to send to the vendor.
 
 A call that times out may still have succeeded. Retries are safe only because they send the same key.
 

@@ -1,23 +1,19 @@
-import { Effect, Schema } from "effect";
-import { callPort } from "../core/ports.js";
+import { Schema } from "effect";
+import { defineIntegration, method } from "../core/ports.js";
 
 export const Charge = Schema.Struct({ id: Schema.String });
 const decodeCharge = Schema.decodeUnknownPromise(Charge);
 
-export const chargeInvoice = Effect.fn("chargeInvoice")(function* (invoice: {
-  invoiceId: string;
-  amountCents: number;
-}) {
-  const baseUrl = process.env.PAYMENTS_URL;
-  if (!baseUrl) return yield* Effect.die(new Error("PAYMENTS_URL is required"));
+type Invoice = { invoiceId: string; amountCents: number };
 
-  // Built from the invoice, so every retry is the same charge to the provider.
-  const idempotencyKey = `invoice:${invoice.invoiceId}:charge`;
-  return yield* callPort({
-    name: "payments.charge",
+export const payments = defineIntegration("payments", {
+  charge: method({
     deadline: "5 seconds",
-    idempotencyKey,
-    run: async (signal) => {
+    // Built from the invoice, so every retry is the same charge to the provider.
+    key: (invoice: Invoice) => `invoice:${invoice.invoiceId}:charge`,
+    run: async (invoice, { signal, idempotencyKey }) => {
+      const baseUrl = process.env.PAYMENTS_URL;
+      if (!baseUrl) throw new Error("PAYMENTS_URL is required");
       const response = await fetch(`${baseUrl}/charges`, {
         method: "POST",
         headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
@@ -27,5 +23,5 @@ export const chargeInvoice = Effect.fn("chargeInvoice")(function* (invoice: {
       if (!response.ok) throw new Error(`payments.charge returned ${response.status}`);
       return decodeCharge(await response.json());
     },
-  });
+  }),
 });
