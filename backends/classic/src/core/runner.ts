@@ -4,7 +4,6 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import type { Database, Executor } from "../db/client.js";
 import { auditLog, domainEvents, idempotencyKeys, permissionGrants, recordChanges } from "../db/platform-schema.js";
-import * as schema from "../db/schema.js";
 import {
   type ActionDef,
   type ActionRegistry,
@@ -80,7 +79,7 @@ async function runWrite(
   key: string,
 ): Promise<Result<unknown>> {
   const { input } = prepared;
-  const tx: Executor = drizzle(client, { schema });
+  const tx: Executor = drizzle({ client });
   const actor = request.actorId ?? "";
   const inputHash = hashInput(input);
 

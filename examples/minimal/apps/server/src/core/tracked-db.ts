@@ -33,6 +33,11 @@ export type TrackedDb = ReadDb & {
 
 type Row = Record<string, unknown>;
 
+function asRows(rows: unknown): Row[] {
+  if (!Array.isArray(rows)) throw new Error("the query did not return rows");
+  return rows;
+}
+
 function describeTable(table: PgTable) {
   const config = getTableConfig(table);
   const composite = config.primaryKeys[0]?.columns.map((column) => column.name) ?? [];
@@ -57,7 +62,7 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
     insert: (table: PgTable) => ({
       values: async (values: Row | Row[]) => {
         const { name, idOf } = describeTable(table);
-        const rows: Row[] = await tx.insert(table).values(values).returning();
+        const rows = asRows(await tx.insert(table).values(values).returning());
         for (const row of rows) {
           changes.push({
             tableName: name,
@@ -75,8 +80,8 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
         where: async (where: SQL | undefined) => {
           const { name, idOf } = describeTable(table);
           const filter = requireWhere(where, "update", name);
-          const before: Row[] = await tx.select().from(table).where(filter).for("update");
-          const rows: Row[] = await tx.update(table).set(values).where(filter).returning();
+          const before = asRows(await tx.select().from(table).where(filter).for("update"));
+          const rows = asRows(await tx.update(table).set(values).where(filter).returning());
           const previous = new Map(before.map((row) => [idOf(row), row]));
           for (const row of rows) {
             const id = idOf(row);
@@ -95,10 +100,12 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
     delete: (table: PgTable) => ({
       where: async (where: SQL | undefined) => {
         const { name, idOf } = describeTable(table);
-        const rows: Row[] = await tx
-          .delete(table)
-          .where(requireWhere(where, "delete", name))
-          .returning();
+        const rows = asRows(
+          await tx
+            .delete(table)
+            .where(requireWhere(where, "delete", name))
+            .returning(),
+        );
         for (const row of rows) {
           changes.push({
             tableName: name,

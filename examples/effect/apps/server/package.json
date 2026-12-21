@@ -11,7 +11,7 @@
     "start": "tsx src/index.ts",
     "spec:generate": "tsx src/core/generate.ts",
     "db:migrate": "tsx src/db/migrate.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsrs --noEmit",
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "effect:check": "effect-tsgo diagnostics --project tsconfig.json --strict"
@@ -31,6 +31,7 @@
     "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "22.19.1",
     "@types/pg": "8.16.0",
+    "tsrs": "7.1.0",
     "tsx": "4.21.0",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
