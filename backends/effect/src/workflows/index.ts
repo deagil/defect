@@ -1,7 +1,5 @@
-import { Layer } from "effect";
-import { Maintenance, MaintenanceLive, MaintenanceSchedule } from "./maintenance.workflow.js";
+import type { WorkflowDef } from "../core/workflow.js";
+import { maintenance } from "./maintenance.workflow.js";
 
 /** Every workflow needs a saved run in histories/. */
-export const workflows = [Maintenance];
-export const WorkflowsLive = Layer.mergeAll(MaintenanceLive);
-export const SchedulesLive = Layer.mergeAll(MaintenanceSchedule);
+export const workflows: WorkflowDef[] = [maintenance];

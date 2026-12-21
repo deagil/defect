@@ -18,9 +18,9 @@ Use this skill when `--backend classic` is selected.
 
 ## Workflow rules
 
-1. Define it with `defineWorkflow` and add it to `workflows/index.ts`.
-2. Start it from an action with `ctx.startWorkflow(workflow, id, input)`. Build the id from the record, so it can only start once.
-3. Put each side effect in `ctx.step`. Change data with `ctx.runAction`, and list the permissions it needs.
+1. Define it with `defineWorkflow({ name, input, key, permissions, schedule?, handler })` and add it to `workflows/index.ts`. `key` builds the run's identity from the record, so it can only start once.
+2. Start it from an action with `ctx.startWorkflow(workflow, input)`.
+3. Put each side effect in `ctx.step`. Change data with `ctx.runAction`, and list the permissions it needs in `permissions`.
 4. Save its steps in `workflows/histories/<workflow>.1.json`: the input, and each step's name and output in order. `ctx.runAction("x")` is recorded as `action:x`, `ctx.patch("y")` as `DBOS.patch-y`, and `ctx.sleep` as `DBOS.sleep`.
 5. To change a workflow that has been deployed, put the change behind `ctx.patch("stable-name")`, keep the old path, and add a new history. Keep the old one.
 6. Leave `APPLICATION_VERSION` alone.

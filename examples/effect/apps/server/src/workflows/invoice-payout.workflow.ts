@@ -1,20 +1,14 @@
-import { Effect, Schema } from "effect";
-import { Workflow } from "effect/workflow";
-import { actionStep, step } from "../core/workflow.js";
+import { Schema } from "effect";
+import { actionStep, defineWorkflow, step } from "../core/workflow.js";
 import { Charge, payments } from "../integrations/payments.js";
 
-export const InvoicePayout = Workflow.make("InvoicePayout", {
-  payload: { invoiceId: Schema.String, amountCents: Schema.Finite },
-  idempotencyKey: ({ invoiceId }) => invoiceId,
+export const invoicePayout = defineWorkflow({
+  name: "invoice-payout",
+  input: Schema.Struct({ invoiceId: Schema.String, amountCents: Schema.Finite }),
+  key: (input) => input.invoiceId,
+  permissions: ["invoices.mark-paid"],
+  handler: function* (input) {
+    const charge = yield* step({ name: "charge", success: Charge, execute: payments.charge(input) });
+    yield* actionStep({ name: "invoices.markPaid", input: { invoiceId: input.invoiceId, chargeId: charge.id } });
+  },
 });
-
-export const InvoicePayoutLive = InvoicePayout.toLayer(
-  Effect.fn("InvoicePayout")(function* (payload) {
-    const charge = yield* step({ name: "charge", success: Charge, execute: payments.charge(payload) });
-    yield* actionStep({
-      name: "invoices.markPaid",
-      input: { invoiceId: payload.invoiceId, chargeId: charge.id },
-      permissions: ["invoices.mark-paid"],
-    });
-  }),
-);

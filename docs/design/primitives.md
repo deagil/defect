@@ -1,6 +1,6 @@
 # Design note: thin primitives
 
-Status: proposal for #30 and #4. Written from `invoices.approve`, `invoices.markPaid`, `integrations/payments.ts` and the invoice payout workflow, on classic (`examples/minimal`) and Effect (`examples/effect`).
+Status: done in #30 and #4. Written from `invoices.approve`, `invoices.markPaid`, `integrations/payments.ts` and the invoice payout workflow, on classic (`examples/minimal`) and Effect (`examples/effect`).
 
 The aim, from Dune: make the easy path the only legal path, so an agent with little context writes correct code by default. The primitives stay thin. Handler bodies remain plain Drizzle + Zod on classic and plain Effect on Effect. There is no query or control-flow DSL.
 

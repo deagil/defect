@@ -34,6 +34,8 @@ An action declares:
 - fields to `redact` from the audit log
 - a handler
 
+The handler body is plain Drizzle with Zod (classic) or plain Effect (effect). In a session action `ctx.actorId` is a string, because the runner refuses a session action without an actor before the handler runs. Expected failures use the standard errors: `notFound("Invoice", id)` and `conflict(message)`, or `err(code, message)` (classic) and `failure(code, message)` (effect) for the rest. On effect the handler is a generator function, which `defineAction` runs in a span named after the action.
+
 Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `llms.txt` are projections of that list. Adding a capability means adding an action. Adding a surface means calling the action runner.
 
 Law: two surfaces that invoke the same action with the same input and actor produce equivalent results.
@@ -106,10 +108,19 @@ A call that times out may still have succeeded. Retries are safe only because th
 
 Workflows live in `workflows/`. Steps may run again after a crash, so each must be idempotent. Workflow code does not read the clock or a random source outside a step.
 
+`defineWorkflow` has one shape on both backends:
+
+- `name`: the stable name. Runs in progress find their code by it, so a deployed workflow is never renamed.
+- `input`: a Zod object (classic) or a `Schema.Struct` (effect).
+- `key`: a function from the input to the run's identity, built from the business record. The same key never starts a second run.
+- `permissions`: granted to the actions the workflow runs, and to nothing else.
+- `schedule`: an optional UTC cron and the input for each scheduled run. One run starts each time it is due, however many servers are running.
+- `handler`: the body. It returns nothing.
+
+`ctx.startWorkflow(workflow, input)` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts.
+
 ### classic (DBOS)
 
-- `defineWorkflow` declares the name, input, permissions, optional cron schedule, and handler.
-- `ctx.startWorkflow` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts.
 - `APPLICATION_VERSION` is fixed across deploys. DBOS only resumes runs started by the same version, so changing it strands runs in progress.
 - A change to the order or names of completed steps goes behind `ctx.patch("stable-name")`, with the old path kept.
 - DBOS has no replay check of its own. The one in `core/replay.ts` is ours, and follows the same rules DBOS uses on recovery.
@@ -118,10 +129,9 @@ Workflows live in `workflows/`. Steps may run again after a crash, so each must 
 
 ### effect (Effect Workflow)
 
-- Each workflow has a stable tag and an `idempotencyKey` derived from the payload.
-- Side effects run in `step` (a named `Activity` with a schema for its result). Data changes go through `actionStep`, which calls an action with the permissions listed and returns its result (typed and checked on replay when given `success`). A step that finished returns its recorded result instead of running again.
-- Timers use `DurableClock`. External decisions use `DurableDeferred`. Schedules use `ClusterCron`.
-- `ctx.startWorkflow` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts.
+- `defineWorkflow` builds the Effect `Workflow` with `name` as its tag and `key` as its idempotency key. The handler is a generator function.
+- Side effects run in `step` (a named `Activity` with a schema for its result). Data changes go through `actionStep`, which calls an action with the workflow's permissions and returns its result (typed and checked on replay when given `success`). A step that finished returns its recorded result instead of running again.
+- Timers use `DurableClock`. External decisions use `DurableDeferred`. A `schedule` runs on `ClusterCron`, and each scheduled run's id is its key plus the time it was due.
 - State is in Postgres. Any number of servers can run: each one registers in the database and owns a share of the workflows, and when a server stops, the others take over its share.
 - Servers reach each other over HTTP on `CLUSTER_HOST:CLUSTER_PORT` (default `127.0.0.1` and a free port). Every request carries `CLUSTER_SECRET`, and the engine refuses any request without it, because a message on that port reaches workflows without going through the action runner.
 - On one machine the secret is derived from `BETTER_AUTH_SECRET`. If `CLUSTER_HOST` is anything else, the server will not start without a `CLUSTER_SECRET` of at least 32 characters, the same on every server. A server with a different secret is refused by the others and marked unhealthy.

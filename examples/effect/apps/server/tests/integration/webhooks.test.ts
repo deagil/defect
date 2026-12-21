@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { Effect, Layer, Schema } from "effect";
+import { Layer, Schema } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -24,11 +24,11 @@ const actions = actionRegistry([
     description: "Record a payment.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ actor: Schema.String }),
-    handler: (ctx) =>
-      Effect.sync(() => {
-        runs += 1;
-        return { actor: ctx.actorId ?? "" };
-      }),
+    // oxlint-disable-next-line require-yield -- a handler is a generator even when it yields nothing
+    handler: function* (ctx) {
+      runs += 1;
+      return { actor: ctx.actorId };
+    },
   }),
 ]);
 

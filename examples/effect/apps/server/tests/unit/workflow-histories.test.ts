@@ -2,20 +2,20 @@ import { Effect, Schema } from "effect";
 import { Workflow } from "effect/workflow";
 import { describe, expect, it } from "vitest";
 import { replayHistory, savedHistories } from "../../src/core/replay.js";
-import { step } from "../../src/core/workflow.js";
-import { workflows, WorkflowsLive } from "../../src/workflows/index.js";
+import { step, workflowsLayer } from "../../src/core/workflow.js";
+import { workflows } from "../../src/workflows/index.js";
 
 const histories = savedHistories();
 
 describe("workflow histories", () => {
-  it.each(workflows.map((workflow) => [workflow._tag]))("%s has a saved history", (name) => {
+  it.each(workflows.map((workflow) => [workflow.name]))("%s has a saved history", (name) => {
     expect(histories.some(({ history }) => history.workflow === name)).toBe(true);
   });
 
   it.each(histories.map(({ file, history }) => [file, history] as const))(
     "%s still replays on the current code",
     async (_file, history) => {
-      await expect(Effect.runPromise(replayHistory(WorkflowsLive, history))).resolves.toBeUndefined();
+      await expect(Effect.runPromise(replayHistory(workflowsLayer(workflows), history))).resolves.toBeUndefined();
     },
   );
 });

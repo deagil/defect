@@ -2,13 +2,13 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
 import { Effect, Layer, ManagedRuntime, Schema } from "effect";
-import { Workflow, WorkflowEngine } from "effect/workflow";
+import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type ActionDef, actionRegistry, defineAction, failure, type WriteSpec } from "../../src/core/action.js";
 import { ok } from "../../src/core/result.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
-import { actionStep, AppActions } from "../../src/core/workflow.js";
+import { actionStep, AppActions, defineWorkflow, workflowsLayer } from "../../src/core/workflow.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import {
@@ -34,7 +34,9 @@ const Positive = Schema.Struct({ amount: Schema.Finite.check(Schema.isGreaterTha
 
 let handlerRuns = 0;
 
-const write = (name: string, handler: WriteSpec<typeof Input, typeof Output>["handler"]) =>
+type SessionWrite = Extract<WriteSpec<typeof Input, typeof Output>, { auth: "session" }>;
+
+const write = (name: string, handler: SessionWrite["handler"]) =>
   defineAction({
     name,
     kind: "write",
@@ -56,7 +58,7 @@ const list: ActionDef[] = [
     description: "A write anyone can call.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ amount: Schema.Finite, receipt: Schema.String }),
-    handler: Effect.fnUntraced(function* (ctx, input) {
+    handler: function* (ctx, input) {
       handlerRuns += 1;
       const where = eq(items.id, input.id);
       const [row] = yield* ctx.db.select().from(items).where(where).for("update");
@@ -66,7 +68,7 @@ const list: ActionDef[] = [
         .set({ amount: row.amount + 1 })
         .where(where);
       return { amount: row.amount + 1, receipt: `receipt-${handlerRuns}` };
-    }),
+    },
   }),
   defineAction({
     name: "vault.put",
@@ -77,7 +79,7 @@ const list: ActionDef[] = [
     input: Schema.Struct({ id: Schema.String, secret: Schema.String }),
     output: Schema.Struct({ id: Schema.String, token: Schema.String }),
     redact: ["secret", "token"],
-    handler: Effect.fnUntraced(function* (ctx, input) {
+    handler: function* (ctx, input) {
       yield* ctx.db.delete(vault).where(eq(vault.id, input.id));
       yield* ctx.db.insert(vault).values({ id: input.id, secret: input.secret });
       yield* ctx.db
@@ -85,49 +87,36 @@ const list: ActionDef[] = [
         .set({ secret: `${input.secret}!` })
         .where(eq(vault.id, input.id));
       return { id: input.id, token: `token-for-${input.secret}` };
-    }),
+    },
   }),
-  write(
-    "items.add",
-    Effect.fnUntraced(function* (ctx, input) {
-      handlerRuns += 1;
-      const where = eq(items.id, input.id);
-      const [row] = yield* ctx.db.select().from(items).where(where).for("update");
-      if (!row) return yield* failure("not_found", "no such item");
-      const amount = row.amount + (input.amount ?? 1);
-      yield* ctx.db.update(items).set({ amount }).where(where);
-      ctx.emit("items.changed", { id: input.id });
-      return { amount };
-    }),
-  ),
-  write(
-    "items.writeThenFail",
-    Effect.fnUntraced(function* (ctx, input) {
-      yield* ctx.db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
-      return yield* failure("conflict", "changed my mind");
-    }),
-  ),
-  write(
-    "items.throws",
-    Effect.fnUntraced(function* (ctx, input) {
-      yield* ctx.db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
-      return yield* Effect.die(new Error("secret detail"));
-    }),
-  ),
-  write(
-    "items.replace",
-    Effect.fnUntraced(function* (ctx, input) {
-      yield* ctx.db.delete(items).where(eq(items.id, input.id));
-      yield* ctx.db.insert(items).values({ id: input.id, amount: 5 });
-      return { amount: 5 };
-    }),
-  ),
-  write("items.undeclaredEvent", (ctx) =>
-    Effect.sync(() => {
-      ctx.emit("items.other", {});
-      return { amount: 1 };
-    }),
-  ),
+  write("items.add", function* (ctx, input) {
+    handlerRuns += 1;
+    const where = eq(items.id, input.id);
+    const [row] = yield* ctx.db.select().from(items).where(where).for("update");
+    if (!row) return yield* failure("not_found", "no such item");
+    const amount = row.amount + (input.amount ?? 1);
+    yield* ctx.db.update(items).set({ amount }).where(where);
+    ctx.emit("items.changed", { id: input.id });
+    return { amount };
+  }),
+  write("items.writeThenFail", function* (ctx, input) {
+    yield* ctx.db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
+    return yield* failure("conflict", "changed my mind");
+  }),
+  write("items.throws", function* (ctx, input) {
+    yield* ctx.db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
+    return yield* Effect.die(new Error("secret detail"));
+  }),
+  write("items.replace", function* (ctx, input) {
+    yield* ctx.db.delete(items).where(eq(items.id, input.id));
+    yield* ctx.db.insert(items).values({ id: input.id, amount: 5 });
+    return { amount: 5 };
+  }),
+  // oxlint-disable-next-line require-yield -- a handler is a generator even when it yields nothing
+  write("items.undeclaredEvent", function* (ctx) {
+    ctx.emit("items.other", {});
+    return { amount: 1 };
+  }),
   defineAction({
     name: "items.badOutput",
     kind: "read",
@@ -135,7 +124,10 @@ const list: ActionDef[] = [
     description: "Returns the wrong shape.",
     input: Schema.Struct({}),
     output: Positive,
-    handler: () => Effect.succeed({ amount: -1 }),
+    // oxlint-disable-next-line require-yield -- a handler is a generator even when it yields nothing
+    handler: function* () {
+      return { amount: -1 };
+    },
   }),
   defineAction({
     name: "items.sneakyRead",
@@ -144,10 +136,10 @@ const list: ActionDef[] = [
     description: "Tries to write from a read.",
     input: Schema.Struct({}),
     output: Output,
-    handler: Effect.fnUntraced(function* (ctx) {
+    handler: function* (ctx) {
       const [row] = yield* ctx.db.select({ amount: sql<number>`nextval('items_seq')::int` }).from(items);
       return { amount: row?.amount ?? 0 };
-    }),
+    },
   }),
 ];
 const actions = actionRegistry(list);
@@ -328,22 +320,19 @@ describe("runAction", () => {
   });
 });
 
-const AddInWorkflow = Workflow.make("AddInWorkflow", {
-  payload: { id: Schema.String },
-  success: Output,
-  idempotencyKey: ({ id }) => id,
-});
-const AddInWorkflowLive = AddInWorkflow.toLayer(
-  Effect.fn("AddInWorkflow")(function* ({ id }) {
-    const added: { readonly amount: number } = yield* actionStep({
-      name: "items.add",
-      input: { id },
-      permissions: ["items.write"],
-      success: Output,
-    });
-    return added;
-  }),
-);
+const added: { readonly amount: number }[] = [];
+const addInWorkflow = (name: string, permissions: string[]) =>
+  defineWorkflow({
+    name,
+    input: Schema.Struct({ id: Schema.String }),
+    key: (input) => input.id,
+    permissions,
+    handler: function* (input) {
+      added.push(yield* actionStep({ name: "items.add", input: { id: input.id }, success: Output }));
+    },
+  });
+const granted = addInWorkflow("add-granted", ["items.write"]);
+const ungranted = addInWorkflow("add-ungranted", []);
 
 describe("actionStep", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
@@ -362,14 +351,25 @@ describe("actionStep", () => {
     await database.drop();
   });
 
-  it("returns what the action returned to the workflow", async () => {
-    const layer = AddInWorkflowLive.pipe(
-      Layer.provideMerge(WorkflowEngine.layerMemory),
-      Layer.provide(Layer.succeed(AppActions, actions)),
-      Layer.provideMerge(databaseLayer(database.url)),
+  const runtimeFor = () =>
+    ManagedRuntime.make(
+      workflowsLayer([granted, ungranted]).pipe(
+        Layer.provideMerge(WorkflowEngine.layerMemory),
+        Layer.provide(Layer.succeed(AppActions, actions)),
+        Layer.provideMerge(databaseLayer(database.url)),
+      ),
     );
-    const runtime = ManagedRuntime.make(layer);
-    expect(await runtime.runPromise(AddInWorkflow.execute({ id: "one" }))).toEqual({ amount: 2 });
+
+  it("runs the action with the workflow's permissions and returns what it returned", async () => {
+    const runtime = runtimeFor();
+    await runtime.runPromise(granted.workflow.execute({ id: "one" }));
+    expect(added).toEqual([{ amount: 2 }]);
+    await runtime.dispose();
+  });
+
+  it("refuses an action the workflow was not granted", async () => {
+    const runtime = runtimeFor();
+    await expect(runtime.runPromise(ungranted.workflow.execute({ id: "one" }))).rejects.toThrow(/forbidden/);
     await runtime.dispose();
   });
 });

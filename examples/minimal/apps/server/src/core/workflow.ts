@@ -16,7 +16,11 @@ export type WorkflowContext = {
 };
 
 /** What an action needs in order to start a workflow. */
-export type WorkflowRef<I> = { name: string; readonly __input?: (input: I) => void };
+export type WorkflowRef<I> = {
+  name: string;
+  /** The run id for this input: the workflow name and its key. Throws if the input is invalid. */
+  runId: (input: I) => string;
+};
 
 export type WorkflowDef = {
   name: string;
@@ -26,18 +30,22 @@ export type WorkflowDef = {
 };
 
 export function defineWorkflow<I extends z.ZodType>(spec: {
+  /** The stable name. Runs in progress find their code by it, so never rename a workflow. */
   name: string;
   input: I;
+  /** The run's identity, built from the business record. The same key never starts twice. */
+  key: (input: z.output<I>) => string;
   /** Permissions granted to the actions this workflow runs. */
   permissions?: string[];
-  /** UTC cron schedule. */
+  /** UTC cron schedule. One run starts each time it is due, however many servers are running. */
   schedule?: { cron: string; input: z.input<I> };
-  handler: (ctx: WorkflowContext, input: z.output<I>) => Promise<unknown>;
+  handler: (ctx: WorkflowContext, input: z.output<I>) => Promise<void>;
 }): WorkflowDef & WorkflowRef<z.input<I>> {
   return {
     name: spec.name,
     permissions: spec.permissions ?? [],
     schedule: spec.schedule ?? null,
+    runId: (input) => `${spec.name}:${spec.key(spec.input.parse(input))}`,
     run: (ctx, rawInput) => spec.handler(ctx, spec.input.parse(rawInput)),
   };
 }

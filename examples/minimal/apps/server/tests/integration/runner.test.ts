@@ -6,7 +6,7 @@ import { type ActionDef, actionRegistry, defineAction, type WriteSpec } from "..
 import { err, ok } from "../../src/core/result.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
-import { bindWorkflowEnqueuer } from "../../src/core/workflow.js";
+import { bindWorkflowEnqueuer, defineWorkflow, type WorkflowRequest } from "../../src/core/workflow.js";
 import { createDb, createPool, type Database } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import {
@@ -27,7 +27,16 @@ const vault = sensitive(pgTable("vault", { id: text("id").primaryKey(), secret: 
 
 let handlerRuns = 0;
 
-const write = (name: string, handler: WriteSpec<typeof Input, typeof Output>["handler"]) =>
+const itemWorkflow = defineWorkflow({
+  name: "item-workflow",
+  input: z.object({ id: z.string() }),
+  key: (input) => input.id,
+  handler: async () => {},
+});
+
+type SessionWrite = Extract<WriteSpec<typeof Input, typeof Output>, { auth: "session" }>;
+
+const write = (name: string, handler: SessionWrite["handler"]) =>
   defineAction({
     name,
     kind: "write",
@@ -69,8 +78,8 @@ const list: ActionDef[] = [
     ctx.emit("items.other", {});
     return ok({ amount: 1 });
   }),
-  write("items.startsWorkflow", async (ctx) => {
-    ctx.startWorkflow({ name: "w" }, "w-1", {});
+  write("items.startsWorkflow", async (ctx, input) => {
+    ctx.startWorkflow(itemWorkflow, { id: input.id });
     return ok({ amount: 1 });
   }),
   defineAction({
@@ -310,6 +319,16 @@ describe("runAction", () => {
   ])("%s with key %s as %s gives %s", async (name, key, actorId, code) => {
     expect(await run(name, { id: "one" }, key, actorId)).toMatchObject({ ok: false, error: { code } });
     expect(await amountOf("one")).toBe(1);
+  });
+
+  it("starts a workflow with a run id built from its key, after the action's writes", async () => {
+    const started: WorkflowRequest[] = [];
+    bindWorkflowEnqueuer(async (_client, request) => {
+      started.push(request);
+    });
+    expect(await run("items.startsWorkflow", { id: "one" })).toMatchObject({ ok: true });
+    expect(started).toEqual([{ name: "item-workflow", id: "item-workflow:one", input: { id: "one" } }]);
+    bindWorkflowEnqueuer(undefined);
   });
 
   it("rolls back when a workflow cannot be started", async () => {

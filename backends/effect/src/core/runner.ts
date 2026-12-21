@@ -101,10 +101,7 @@ const runWrite = Effect.fn("runWrite")(function* (
     },
     // The engine saves the request with this transaction's connection, and servers only pick up
     // saved requests. Nothing can start before the commit, or at all after a rollback.
-    startWorkflow: Effect.fnUntraced(function* (workflow, payload) {
-      const executionId = yield* workflow.executionId(payload);
-      yield* engine.execute(workflow, { executionId, payload, discard: true, detached: true }).pipe(Effect.orDie);
-    }),
+    startWorkflow: (workflow, input) => workflow.start(engine, input),
   });
 
   const audit = auditRow(action, prepared.input, ok(value), request);

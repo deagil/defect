@@ -113,8 +113,8 @@ async function runWrite(
       if (!action.events.includes(event)) throw new Error(`${action.name} does not declare the event ${event}`);
       events.push({ name: event, payload });
     },
-    startWorkflow: (workflow, id, workflowInput) => {
-      workflows.push({ name: workflow.name, id, input: workflowInput });
+    startWorkflow: (workflow, workflowInput) => {
+      workflows.push({ name: workflow.name, id: workflow.runId(workflowInput), input: workflowInput });
     },
   });
   if (!result.ok) throw new Rollback(result);

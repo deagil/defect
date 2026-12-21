@@ -1,9 +1,10 @@
 import type { z } from "zod";
 import { toJson } from "./json.js";
-import { ok, type Result } from "./result.js";
+import { err, ok, type Result } from "./result.js";
 import type { ReadDb, TrackedDb } from "./tracked-db.js";
 import type { WorkflowRef } from "./workflow.js";
 
+/** `actorId` is a string in session actions, because the runner refuses them without an actor. */
 type BaseContext = { actorId: string | null; requestId: string };
 
 export type ReadContext = BaseContext & { db: ReadDb };
@@ -13,11 +14,27 @@ export type WriteContext = BaseContext & {
   idempotencyKey: string;
   /** Stores a domain event in the same transaction. The name must be listed in `events`. */
   emit: (event: string, payload: unknown) => void;
-  /** Starts a workflow if, and only if, this action commits. The same id never starts twice. */
-  startWorkflow: <I>(workflow: WorkflowRef<I>, id: string, input: I) => void;
+  /** Starts a workflow if, and only if, this action commits. The same workflow key never starts twice. */
+  startWorkflow: <I>(workflow: WorkflowRef<I>, input: I) => void;
 };
 
-type Describe<I extends z.ZodType, O extends z.ZodType> = {
+/**
+ * The standard "not found" error, with the same message in every action.
+ * @public Apps call this from their actions.
+ */
+export function notFound<T = never>(what: string, id: string): Result<T> {
+  return err("not_found", `${what} ${id} was not found`);
+}
+
+/**
+ * The standard "conflict" error: the record exists but is not in a state that allows this.
+ * @public Apps call this from their actions.
+ */
+export function conflict<T = never>(message: string): Result<T> {
+  return err("conflict", message);
+}
+
+type Common<I extends z.ZodType, O extends z.ZodType> = {
   name: string;
   description: string;
   input: I;
@@ -27,19 +44,31 @@ type Describe<I extends z.ZodType, O extends z.ZodType> = {
   redact?: string[];
   /** Reads are not audited unless this is true. Writes are always audited. */
   auditRead?: boolean;
-} & ({ auth: "public" } | { auth: "session"; permission: string });
+};
+
+type Describe<I extends z.ZodType, O extends z.ZodType> = Common<I, O> &
+  ({ auth: "public" } | { auth: "session"; permission: string });
 
 type Handler<C, I extends z.ZodType, O extends z.ZodType> = (ctx: C, input: z.output<I>) => Promise<Result<z.input<O>>>;
 
-export type ReadSpec<I extends z.ZodType, O extends z.ZodType> = Describe<I, O> & {
-  kind: "read";
-  handler: Handler<ReadContext, I, O>;
-};
+type Signed<C> = C & { actorId: string };
 
-export type WriteSpec<I extends z.ZodType, O extends z.ZodType> = Describe<I, O> & {
-  kind: "write";
-  handler: Handler<WriteContext, I, O>;
-};
+/** The handler of a session action sees a signed-in actor. */
+type WithHandler<C, I extends z.ZodType, O extends z.ZodType> =
+  | { auth: "public"; handler: Handler<C, I, O> }
+  | { auth: "session"; permission: string; handler: Handler<Signed<C>, I, O> };
+
+export type ReadSpec<I extends z.ZodType, O extends z.ZodType> = Common<I, O> & { kind: "read" } & WithHandler<
+    ReadContext,
+    I,
+    O
+  >;
+
+export type WriteSpec<I extends z.ZodType, O extends z.ZodType> = Common<I, O> & { kind: "write" } & WithHandler<
+    WriteContext,
+    I,
+    O
+  >;
 
 /** Valid input, bound to the handler that accepts it. */
 export type Prepared<C> = { ok: true; input: unknown; run: (ctx: C) => Promise<Result<unknown>> };
@@ -76,7 +105,16 @@ function describe<I extends z.ZodType, O extends z.ZodType>(spec: Describe<I, O>
   };
 }
 
-function preparer<C, I extends z.ZodType, O extends z.ZodType>(spec: Describe<I, O>, handler: Handler<C, I, O>) {
+function preparer<C extends BaseContext, I extends z.ZodType, O extends z.ZodType>(
+  spec: Common<I, O> & WithHandler<C, I, O>,
+) {
+  const call = async (ctx: C, input: z.output<I>): Promise<Result<z.input<O>>> => {
+    if (spec.auth === "public") return spec.handler(ctx, input);
+    const { actorId } = ctx;
+    // The runner checks this first. Checked again so the handler's type is true.
+    if (actorId === null) return err("unauthenticated", "Sign in required");
+    return spec.handler({ ...ctx, actorId }, input);
+  };
   return (raw: unknown): Prepared<C> | Invalid => {
     const parsed = spec.input.safeParse(raw);
     if (!parsed.success) return { ok: false, message: parsed.error.message };
@@ -84,7 +122,7 @@ function preparer<C, I extends z.ZodType, O extends z.ZodType>(spec: Describe<I,
       ok: true,
       input: parsed.data,
       run: async (ctx) => {
-        const result = await handler(ctx, parsed.data);
+        const result = await call(ctx, parsed.data);
         if (!result.ok) return result;
         // Parsing also drops fields that the contract does not mention.
         const output = spec.output.safeParse(result.value);
@@ -101,8 +139,8 @@ export function defineAction<I extends z.ZodType, O extends z.ZodType>(
   spec: ReadSpec<I, O> | WriteSpec<I, O>,
 ): ActionDef {
   return spec.kind === "read"
-    ? { ...describe(spec), kind: spec.kind, prepare: preparer(spec, spec.handler) }
-    : { ...describe(spec), kind: spec.kind, prepare: preparer(spec, spec.handler) };
+    ? { ...describe(spec), kind: spec.kind, prepare: preparer(spec) }
+    : { ...describe(spec), kind: spec.kind, prepare: preparer(spec) };
 }
 
 export type ActionRegistry = Record<string, ActionDef>;
