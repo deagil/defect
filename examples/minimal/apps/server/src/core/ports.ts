@@ -1,4 +1,5 @@
-import { span } from "./trace.js";
+import { reportError } from "./errors.js";
+import { currentTraceId, span } from "./trace.js";
 
 export type PortCall<T> = {
   name: string;
@@ -33,6 +34,9 @@ export async function callPort<T>(call: PortCall<T>): Promise<T> {
     }, call.deadlineMs);
     try {
       return await Promise.race([call.run(controller.signal), deadline.promise]);
+    } catch (error) {
+      await reportError({ source: "integration", sourceRef: call.name, traceId: currentTraceId(), error });
+      throw error;
     } finally {
       clearTimeout(timer);
     }

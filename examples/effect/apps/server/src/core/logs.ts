@@ -2,7 +2,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { Cause, Clock, Effect, Layer, Schedule } from "effect";
 import { AppDb } from "../db/client.js";
-import { actionLog, changeLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
+import { actionLog, changeLog, errorLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
+import { reportError } from "./errors.js";
 import type { Executor, ReadDb } from "./tracked-db.js";
 
 /**
@@ -36,6 +37,7 @@ export type Retention = {
   eventLogDays: number;
   workflowRunsDays: number;
   idempotencyKeysDays: number;
+  errorLogDays: number;
 };
 
 const BATCH = 5000;
@@ -71,6 +73,7 @@ export const applyRetention = Effect.fn("applyRetention")(function* (retention: 
         [workflowRuns, retention.workflowRunsDays],
         [actionLog, retention.actionLogDays],
         [idempotencyKeys, retention.idempotencyKeysDays],
+        [errorLog, retention.errorLogDays],
       ];
       let removed = 0;
       for (const [table, days] of tables) removed += yield* deleteOlderThan(tx, table, days);
@@ -86,7 +89,9 @@ export const applyRetention = Effect.fn("applyRetention")(function* (retention: 
 export function cleanupLayer(retention: Retention, timing = { firstAfter: "1 minute", every: "1 day" } as const) {
   return Layer.effectDiscard(
     applyRetention(retention).pipe(
-      Effect.catchCause((cause) => Effect.logError(`cleanup failed\n${Cause.pretty(cause)}`)),
+      Effect.catchCause((cause) =>
+        Effect.promise(() => reportError({ source: "schedule", sourceRef: "cleanup", error: Cause.squash(cause) })),
+      ),
       Effect.repeat(Schedule.spaced(timing.every)),
       Effect.delay(timing.firstAfter),
       Effect.forkScoped,

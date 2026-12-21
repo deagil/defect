@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { AppDb } from "../db/client.js";
 import { workflowRuns } from "../db/platform-schema.js";
 import type { ActionRegistry, WorkflowRef } from "./action.js";
+import { reportError } from "./errors.js";
 import { runAction } from "./runner.js";
 
 /** The app's actions, for workflow steps. A service, so that workflows need not import actions. */
@@ -128,7 +129,19 @@ export function step<S extends Schema.Constraint, E, R>(options: {
     name: options.name,
     success: options.success,
     execute: options.execute.pipe(
-      Effect.tapError((error) => Effect.logWarning(`step ${options.name} failed`, error)),
+      Effect.tapError((error) =>
+        Effect.gen(function* () {
+          const { executionId } = yield* WorkflowEngine.WorkflowInstance;
+          yield* Effect.promise(() =>
+            reportError({
+              source: "workflow_step",
+              sourceRef: `${executionId}:${options.name}`,
+              requestId: executionId,
+              error,
+            }),
+          );
+        }),
+      ),
       Effect.retry(retries),
       Effect.orDie,
     ),

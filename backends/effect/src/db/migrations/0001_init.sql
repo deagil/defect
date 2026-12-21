@@ -101,6 +101,36 @@ CREATE TABLE dstack.event_log (
 CREATE INDEX event_log_action_log_idx ON dstack.event_log (action_log_id);
 CREATE INDEX event_log_name_idx ON dstack.event_log (name);
 
+CREATE TABLE dstack.error_log (
+  id uuid PRIMARY KEY,
+  created_at timestamptz NOT NULL,
+  source text NOT NULL CONSTRAINT error_log_source_check
+    CHECK (source IN ('action', 'workflow_step', 'integration', 'webhook', 'schedule', 'process')),
+  source_ref text,
+  request_id text,
+  trace_id text,
+  fingerprint text NOT NULL,
+  error_type text NOT NULL,
+  message text NOT NULL,
+  stack text,
+  context jsonb
+);
+CREATE INDEX error_log_created_at_idx ON dstack.error_log (created_at);
+CREATE INDEX error_log_fingerprint_idx ON dstack.error_log (fingerprint, created_at);
+CREATE INDEX error_log_request_idx ON dstack.error_log (request_id);
+
+-- Each kind of error once: the same type thrown from the same place.
+CREATE VIEW dstack.error_groups AS
+SELECT fingerprint,
+       (array_agg(error_type ORDER BY created_at DESC))[1] AS error_type,
+       (array_agg(source ORDER BY created_at DESC))[1] AS source,
+       (array_agg(message ORDER BY created_at DESC))[1] AS last_message,
+       count(*)::integer AS count,
+       min(created_at) AS first_seen,
+       max(created_at) AS last_seen
+  FROM dstack.error_log
+ GROUP BY fingerprint;
+
 CREATE TABLE dstack.workflow_runs (
   run_id text PRIMARY KEY,
   workflow text NOT NULL,

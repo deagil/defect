@@ -5,13 +5,31 @@ import { savedHistories } from "../../src/core/replay.js";
 import { startWorkflowRuntime, type WorkflowRuntime } from "../../src/core/workflow-runtime.js";
 import { createDb, createPool } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
+import { installErrorLog } from "../../src/core/errors.js";
+import { defineWorkflow } from "../../src/core/workflow.js";
 import { workflows } from "../../src/workflows/index.js";
+import { z } from "zod";
 import { temporaryDatabase } from "../support/database.js";
 
 const savedShapes = savedHistories().map(({ history }) => ({
   workflow: history.workflow,
   steps: history.steps.map((step) => step.name),
 }));
+
+let flakyAttempts = 0;
+// Runs only when triggered here: its schedule is once a year.
+const flaky = defineWorkflow({
+  name: "test-flaky",
+  input: z.object({}),
+  schedule: { cron: "0 0 1 1 *", input: () => ({}) },
+  handler: async (ctx) => {
+    await ctx.step("call-vendor", async () => {
+      flakyAttempts += 1;
+      if (flakyAttempts === 1) throw new Error("first try fails");
+      return flakyAttempts;
+    });
+  },
+});
 
 describe("scheduled workflows", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
@@ -22,12 +40,33 @@ describe("scheduled workflows", () => {
     database = await temporaryDatabase();
     await migrate(database.url);
     pool = createPool(database.url);
-    runtime = await startWorkflowRuntime({ databaseUrl: database.url, db: createDb(pool), actions, workflows });
+    installErrorLog(pool);
+    runtime = await startWorkflowRuntime({
+      databaseUrl: database.url,
+      db: createDb(pool),
+      actions,
+      workflows: [...workflows, flaky],
+    });
   }, 60_000);
   afterAll(async () => {
+    installErrorLog(undefined);
     await runtime.stop();
     await pool.end();
     await database.drop();
+  });
+
+  it("records a step that failed, then succeeds on the retry", async () => {
+    const handle = await DBOS.triggerSchedule("test-flaky");
+    await handle.getResult();
+    const { rows } = await pool.query("SELECT source, source_ref, request_id, message FROM dstack.error_log");
+    expect(rows).toEqual([
+      {
+        source: "workflow_step",
+        source_ref: `${handle.workflowID}:call-vendor`,
+        request_id: handle.workflowID,
+        message: "first try fails",
+      },
+    ]);
   });
 
   const scheduled = workflows.filter((workflow) => workflow.schedule).map((workflow) => [workflow.name]);

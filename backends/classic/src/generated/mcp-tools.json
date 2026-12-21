@@ -1,6 +1,23 @@
 {
   "tools": [
     {
+      "name": "errors.list",
+      "description": "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        }
+      }
+    },
+    {
       "name": "health.get",
       "description": "Return API health.",
       "inputSchema": {

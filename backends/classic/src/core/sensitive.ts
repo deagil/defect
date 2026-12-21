@@ -29,3 +29,14 @@ export function redactRow(table: PgTable, row: Record<string, unknown> | null): 
     Object.entries(row).map(([key, value]) => [key, columns.has(key) && value != null ? REDACTED : value]),
   );
 }
+
+/** The values of a row's sensitive columns, as text, so they can be scrubbed from error reports. */
+export function sensitiveValues(table: PgTable, row: Record<string, unknown> | null | undefined): string[] {
+  const columns = marked.get(table);
+  if (!row || !columns) return [];
+  return [...columns].flatMap((column) => {
+    const value = row[column];
+    if (value == null) return [];
+    return [typeof value === "string" ? value : JSON.stringify(value)];
+  });
+}

@@ -4,6 +4,7 @@ import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import type { Database } from "../db/client.js";
 import { workflowRuns } from "../db/platform-schema.js";
 import type { ActionRegistry } from "./action.js";
+import { reportError } from "./errors.js";
 import { log } from "./log.js";
 import { runAction } from "./runner.js";
 import { bindWorkflowEnqueuer, type WorkflowContext, type WorkflowDef } from "./workflow.js";
@@ -14,13 +15,31 @@ const QUEUE = "workflows";
 class ActionRefused extends Error {}
 
 const step: WorkflowContext["step"] = (name, run, options) =>
-  DBOS.runStep(run, {
-    name,
-    retriesAllowed: true,
-    maxAttempts: options?.maxAttempts ?? 5,
-    intervalSeconds: 1,
-    shouldRetry: (error) => !(error instanceof ActionRefused),
-  });
+  DBOS.runStep(
+    async () => {
+      try {
+        return await run();
+      } catch (error) {
+        // A refusal is an action's expected answer, not a fault. The runner reports its own errors.
+        if (!(error instanceof ActionRefused)) {
+          await reportError({
+            source: "workflow_step",
+            sourceRef: `${DBOS.workflowID ?? ""}:${name}`,
+            requestId: DBOS.workflowID,
+            error,
+          });
+        }
+        throw error;
+      }
+    },
+    {
+      name,
+      retriesAllowed: true,
+      maxAttempts: options?.maxAttempts ?? 5,
+      intervalSeconds: 1,
+      shouldRetry: (error) => !(error instanceof ActionRefused),
+    },
+  );
 
 function contextFor(workflow: WorkflowDef, db: Database, actions: ActionRegistry): WorkflowContext {
   const workflowId = DBOS.workflowID;

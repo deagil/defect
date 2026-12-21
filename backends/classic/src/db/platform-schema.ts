@@ -144,6 +144,46 @@ export const eventLog = dstackSchema.table(
   (table) => [index("event_log_action_log_idx").on(table.actionLogId), index("event_log_name_idx").on(table.name)],
 );
 
+/** Unexpected errors, written outside the failing transaction. See core/errors.ts. */
+export const errorLog = dstackSchema.table(
+  "error_log",
+  {
+    id: uuid("id").primaryKey(),
+    createdAt: instant("created_at").notNull(),
+    source: text("source").notNull(),
+    sourceRef: text("source_ref"),
+    requestId: text("request_id"),
+    traceId: text("trace_id"),
+    fingerprint: text("fingerprint").notNull(),
+    errorType: text("error_type").notNull(),
+    message: text("message").notNull(),
+    stack: text("stack"),
+    context: jsonb("context"),
+  },
+  (table) => [
+    check(
+      "error_log_source_check",
+      sql`${table.source} IN ('action', 'workflow_step', 'integration', 'webhook', 'schedule', 'process')`,
+    ),
+    index("error_log_created_at_idx").on(table.createdAt),
+    index("error_log_fingerprint_idx").on(table.fingerprint, table.createdAt),
+    index("error_log_request_idx").on(table.requestId),
+  ],
+);
+
+/** `error_log` grouped by fingerprint, newest details first. A view, defined in the migration. */
+export const errorGroups = dstackSchema
+  .view("error_groups", {
+    fingerprint: text("fingerprint").notNull(),
+    errorType: text("error_type").notNull(),
+    source: text("source").notNull(),
+    lastMessage: text("last_message").notNull(),
+    count: integer("count").notNull(),
+    firstSeen: instant("first_seen").notNull(),
+    lastSeen: instant("last_seen").notNull(),
+  })
+  .existing();
+
 /** Workflow runs started by actions, and the user each run acts for. */
 export const workflowRuns = dstackSchema.table(
   "workflow_runs",

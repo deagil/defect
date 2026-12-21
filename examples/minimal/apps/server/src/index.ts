@@ -1,8 +1,17 @@
+import { reportError } from "./core/errors.js";
 import { log } from "./core/log.js";
 import { loadDotEnv } from "./env.js";
 import { startServer } from "./server.js";
 
 loadDotEnv();
+
+// Errors nothing else caught. The process may be in a bad state, so it stops after reporting one.
+process.on("unhandledRejection", (reason) => {
+  void reportError({ source: "process", sourceRef: "unhandledRejection", error: reason });
+});
+process.on("uncaughtException", (error) => {
+  void reportError({ source: "process", sourceRef: "uncaughtException", error }).finally(() => process.exit(1));
+});
 const starting = startServer();
 
 const SHUTDOWN_LIMIT_MS = 20_000;

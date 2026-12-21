@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { actions } from "../actions/index.js";
 import type { ActionRegistry } from "../core/action.js";
+import { reportError } from "../core/errors.js";
 import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import type { Database } from "../db/client.js";
@@ -18,7 +19,14 @@ export function createWebhookApp(options: {
   app.post("/webhooks/:source", async (c) => {
     const name = c.req.param("source");
     const source = Object.hasOwn(sources, name) ? sources[name] : undefined;
-    const delivery = source?.verify(await c.req.text(), c.req.raw.headers);
+    const body = await c.req.text();
+    let delivery: ReturnType<WebhookSource["verify"]>;
+    try {
+      delivery = source?.verify(body, c.req.raw.headers) ?? null;
+    } catch (error) {
+      await reportError({ source: "webhook", sourceRef: name, error });
+      return sendResult(c, err("internal", "Something went wrong"));
+    }
     // Unknown sources and bad signatures look the same from outside.
     if (!source || !delivery) return sendResult(c, err("unauthenticated", "Invalid webhook signature"));
 

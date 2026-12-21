@@ -22,6 +22,7 @@ import {
   type RunRequest,
   type WriteContext,
 } from "./action.js";
+import { reportError } from "./errors.js";
 import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
 import { err, ok, type Result } from "./result.js";
@@ -36,6 +37,17 @@ class Rollback extends Error {
   constructor(readonly result: Result<unknown>) {
     super("action returned an error");
   }
+}
+
+function redactedValues(action: ActionDef, input: unknown): Set<string> {
+  const values = new Set<string>();
+  if (!input || typeof input !== "object") return values;
+  for (const field of action.redact) {
+    const value: unknown = Reflect.get(input, field);
+    if (typeof value === "string") values.add(value);
+    else if (value != null) values.add(JSON.stringify(value));
+  }
+  return values;
 }
 
 function hashInput(input: unknown): string {
@@ -105,6 +117,7 @@ async function runWrite(
   request: RunRequest,
   key: string,
   startedAt: number,
+  secrets: Set<string>,
 ): Promise<Result<unknown>> {
   const { input } = prepared;
   const tx: Executor = drizzle({ client });
@@ -135,7 +148,7 @@ async function runWrite(
   const workflows: { name: string; id: string; input: unknown }[] = [];
   // dstack:end workflows
   const result = await prepared.run({
-    db: trackWrites(tx, changes),
+    db: trackWrites(tx, changes, secrets),
     actorId: request.actorId,
     requestId: request.requestId,
     idempotencyKey: key,
@@ -274,6 +287,8 @@ async function run(
   const key = request.idempotencyKey;
   let input = rawInput;
   let result: Result<unknown>;
+  // Redacted input fields and sensitive column values, kept out of any error report.
+  const secrets = redactedValues(action, rawInput);
   try {
     if (!(await isPermitted(db, action, request))) {
       // Record the input as the action would see it, so unknown fields stay out of the log.
@@ -290,13 +305,23 @@ async function run(
       if (!prepared.ok) return err("invalid_input", prepared.message);
       if (!key) return err("idempotency_required", "Writes require an idempotency key");
       input = prepared.input;
-      result = await inTransaction(db, (client) => runWrite(client, action, prepared, request, key, startedAt));
+      result = await inTransaction(db, (client) =>
+        runWrite(client, action, prepared, request, key, startedAt, secrets),
+      );
     }
   } catch (error) {
     if (error instanceof Rollback) {
       result = error.result;
     } else {
-      writeLog("error", "action failed unexpectedly", { action: action.name, requestId: request.requestId, error });
+      // After the rollback, so the report survives it.
+      await reportError({
+        source: "action",
+        sourceRef: action.name,
+        requestId: request.requestId,
+        traceId: currentTraceId(),
+        error,
+        secrets,
+      });
       result = err("internal", "Something went wrong");
     }
   }

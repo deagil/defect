@@ -2,6 +2,7 @@ import { request as httpRequest } from "node:http";
 // dstack:feature mcp
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 // dstack:end mcp
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { temporaryDatabase } from "../support/database.js";
 import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
@@ -9,12 +10,17 @@ import { bootServer, post, type RunningServer, signUp } from "../support/server.
 describe("the running server", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let server: RunningServer;
+  let pool: pg.Pool;
+  const grant = (userId: string, permission: string) =>
+    pool.query("INSERT INTO dstack.permission_grants VALUES ($1, $2)", [userId, permission]);
 
   beforeAll(async () => {
     database = await temporaryDatabase();
     server = await bootServer({ DATABASE_URL: database.url });
+    pool = new pg.Pool({ connectionString: database.url });
   }, 60_000);
   afterAll(async () => {
+    await pool.end();
     server.signal("SIGKILL");
     await server.exited;
     await database.drop();
@@ -56,6 +62,34 @@ describe("the running server", () => {
   ])("POST %s with %j gives %i", async (path, body, status, code) => {
     expect(await post(`${server.url}${path}`, body)).toMatchObject({ status, body: { ok: false, error: { code } } });
   });
+
+  it("lists errors over HTTP only for users with errors.read", async () => {
+    const reader = await signUp(server.url);
+    expect(await post(`${server.url}/actions/errors.list`, {}, { authorization: reader.authorization })).toMatchObject({
+      status: 403,
+    });
+    await grant(reader.userId, "errors.read");
+    expect(await post(`${server.url}/actions/errors.list`, {}, { authorization: reader.authorization })).toMatchObject({
+      status: 200,
+      body: { ok: true, value: { groups: [], occurrences: [] } },
+    });
+  });
+
+  // dstack:feature mcp
+  it("lists errors over MCP for users with errors.read", async () => {
+    const reader = await signUp(server.url);
+    await grant(reader.userId, "errors.read");
+    const client = new Client({ name: "test", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), {
+      requestInit: { headers: { authorization: reader.authorization } },
+    });
+    await client.connect(transport);
+    const result = await client.callTool({ name: "errors.list", arguments: {} });
+    expect(result.isError).toBe(false);
+    expect(JSON.stringify(result)).toContain("groups");
+    await client.close();
+  });
+  // dstack:end mcp
 
   // dstack:feature mcp
   it("works with a standard MCP client", async () => {
