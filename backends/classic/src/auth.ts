@@ -1,18 +1,92 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins";
+// dstack:feature mcp
+import { oauthProvider } from "@better-auth/oauth-provider";
+import { jwt } from "better-auth/plugins/jwt";
+// dstack:end mcp
+// dstack:feature passkeys
+import { passkey } from "@better-auth/passkey";
+import { APP_NAME } from "./app-info.js";
+// dstack:end passkeys
 import type { Database } from "./db/client.js";
-import { account, session, user, verification } from "./db/platform-schema.js";
+import {
+  account,
+  jwks,
+  oauthAccessToken,
+  oauthClient,
+  oauthClientAssertion,
+  oauthClientResource,
+  oauthConsent,
+  oauthRefreshToken,
+  oauthResource,
+  passkey as passkeyTable,
+  session,
+  user,
+  verification,
+} from "./db/platform-schema.js";
+
+// dstack:feature mcp
+/** MCP clients sign in with OAuth and call /mcp with an access token for it (surfaces/mcp-auth.ts). */
+export const mcpResource = (baseURL: string) => `${new URL(baseURL).origin}/mcp`;
+
+/** Options for better-auth's OAuth provider. */
+export function mcpOAuthOptions(baseURL: string) {
+  const resource = mcpResource(baseURL);
+  return {
+    loginPage: "/oauth/sign-in",
+    consentPage: "/oauth/consent",
+    // MCP clients register themselves, and are public clients that prove themselves with PKCE.
+    allowDynamicClientRegistration: true,
+    allowUnauthenticatedClientRegistration: true,
+    validAudiences: [resource],
+    resources: [resource],
+    clientRegistrationDefaultResources: [resource],
+  };
+}
+// dstack:end mcp
 
 export function createAuth(db: Database, secret: string, baseURL: string) {
   return betterAuth({
     secret,
     baseURL,
     basePath: "/api/auth",
-    database: drizzleAdapter(db, { provider: "pg", schema: { account, session, user, verification } }),
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: {
+        account,
+        jwks,
+        oauthAccessToken,
+        oauthClient,
+        oauthClientAssertion,
+        oauthClientResource,
+        oauthConsent,
+        oauthRefreshToken,
+        oauthResource,
+        passkey: passkeyTable,
+        session,
+        user,
+        verification,
+      },
+    }),
     emailAndPassword: { enabled: true },
-    // Lets MCP clients and scripts send the session token as "Authorization: Bearer".
-    plugins: [bearer()],
+    plugins: [
+      // Lets scripts send the session token as "Authorization: Bearer".
+      bearer(),
+      // dstack:feature mcp
+      // MCP clients sign in with OAuth and call /mcp with an access token (surfaces/mcp-auth.ts).
+      jwt(),
+      oauthProvider(mcpOAuthOptions(baseURL)),
+      // dstack:end mcp
+      // dstack:feature passkeys
+      // Passkeys for the site at baseURL. A web app on another origin is listed in PASSKEY_ORIGINS.
+      passkey({
+        rpName: APP_NAME,
+        rpID: new URL(baseURL).hostname,
+        origin: [baseURL, ...(process.env.PASSKEY_ORIGINS?.split(",").filter(Boolean) ?? [])],
+      }),
+      // dstack:end passkeys
+    ],
   });
 }
 

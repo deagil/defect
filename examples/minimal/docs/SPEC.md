@@ -199,7 +199,7 @@ Surfaces parse the protocol, call the runner, and encode the result.
 - `http` exposes `POST /actions/:name` and `GET /openapi.json`, and `/docs` with the `docs` feature. Errors use the matching HTTP status.
 - Every surface refuses a body over 1 MB (`MAX_BODY_BYTES`) with `too_large` (413).
 - `/docs` loads the Scalar script from a CDN, pinned to one version and checked against its sha384 hash. Upgrading means changing both in `surfaces/docs-page.ts`.
-- `mcp` (the `mcp` feature, on by default) is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument.
+- `mcp` (the `mcp` feature, on by default) is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument. Every call is signed in: see §8.
 - `chat` accepts a message and may only invoke actions.
 - `webhooks` accepts only the sources listed in `webhook-sources.ts`. Each verifies its own signature and runs one fixed action, with the delivery id as the idempotency key.
 
@@ -211,7 +211,8 @@ No surface contains a business rule.
 
 | Feature     | Default | What it adds                                                                                           |
 | ----------- | ------- | ------------------------------------------------------------------------------------------------------ |
-| `mcp`       | on      | `surfaces/mcp.ts`, its packages, and its route                                                         |
+| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it      |
+| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                         |
 | `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                          |
 | `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, `ctx.startWorkflow`, and DBOS on classic |
 | `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill        |
@@ -239,6 +240,22 @@ Removing the feature deletes its files and packages and leaves `// dstack:featur
 - The server does not start without `BETTER_AUTH_SECRET`, unless `DSTACK_ENV=development`, which uses a temporary one.
 - `DSTACK_TEST_AUTH=1` lets the `x-dstack-actor` header choose the user. It is refused outside development.
 - Signing up grants nothing. A person can run a session action only after a row is added to `dstack.permission_grants`.
+- The auth tables live in the `auth` schema of `0001_init.sql`, including those for passkeys and OAuth, so adding or removing either feature needs no migration.
+
+### MCP sign-in
+
+`/mcp` refuses a call with no actor: 401 with `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp"`. A standard MCP client follows it:
+
+1. It reads the protected-resource metadata (RFC 9728), then the authorization server's metadata at `/.well-known/oauth-authorization-server` (RFC 8414).
+2. It registers itself (dynamic client registration). A desktop client registers as `native` with a loopback redirect.
+3. The person signs in at `/oauth/sign-in` and approves the client at `/oauth/consent`. With PKCE, the client exchanges the code for a JWT access token whose audience is `<origin>/mcp`.
+4. It calls `/mcp` with `Authorization: Bearer <access token>`. The server checks the signature, issuer and audience and runs the action as the token's subject, with that person's grants. The token adds no permission of its own.
+
+`/mcp` also takes a session cookie or session bearer token, which scripts and tests use. `surfaces/mcp-auth.ts` holds the metadata routes, the two pages and `resolveMcpActor`. The pages are plain HTML, to be replaced by the web app's own.
+
+### Passkeys
+
+With the `passkeys` feature a signed-in person adds a passkey, and can then sign in with it alone. The relying party is the host of `BETTER_AUTH_URL`. Another origin that offers passkeys, such as a web app on its own domain, goes in `PASSKEY_ORIGINS`. `tests/support/webauthn.ts` is a software authenticator, so the tests need no browser.
 
 ## 9. Web
 

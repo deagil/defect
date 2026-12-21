@@ -131,9 +131,15 @@ const CLUSTER_ENV = `# With servers on more than one machine: each one's address
 `;
 
 /** The workflows feature takes the cluster settings in and out with the engine. */
+const PASSKEY_ENV = `
+# Passkeys belong to the site at BETTER_AUTH_URL. List any other origin that offers them,
+# such as a web app on its own domain, comma separated.
+PASSKEY_ORIGINS=
+`;
+
 export function envExample(backend: NewOptions["backend"]): string {
-  if (backend === "classic") return ENV_EXAMPLE;
-  return `${ENV_EXAMPLE}# dstack:feature workflows\n${CLUSTER_ENV}# dstack:end workflows\n`;
+  const workflows = backend === "effect" ? `# dstack:feature workflows\n${CLUSTER_ENV}# dstack:end workflows\n` : "";
+  return `${ENV_EXAMPLE}${workflows}# dstack:feature passkeys\n${PASSKEY_ENV}# dstack:end passkeys\n`;
 }
 
 function rootPackage(options: NewOptions): string {
