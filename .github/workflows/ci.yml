@@ -28,7 +28,7 @@ jobs:
       - run: pnpm check:sync
       - run: pnpm lint
       - run: pnpm --filter dstack typecheck
-      - run: pnpm test:cli
+      - run: pnpm test:repo
       - run: pnpm quality:fast
         working-directory: examples/minimal
       - run: pnpm quality:fast

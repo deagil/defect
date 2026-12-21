@@ -130,6 +130,12 @@ An integration is declared with `defineIntegration(name, { method: method({ dead
 
 A call that times out may still have succeeded. Retries are safe only because they send the same key.
 
+Checks keep vendor calls on this primitive:
+
+- Outside `integrations/`, `fetch` is a lint error and vendor SDKs (`stripe`, `openai`, `axios`, …) are import errors.
+- Inside `integrations/`, `check-primitives` fails on `fetch` or any value imported from a package other than `zod` or `effect` unless it is used inside `run` of a `method(...)`. Build SDK clients there too.
+- HTTP routes live in `surfaces/`: `new Hono()` anywhere else but `server.ts`, and Effect's `HttpRouter.add`, `route` or `prefixAll` anywhere else, fail `check-primitives`.
+
 ## 6. Durable workflows
 
 Workflows are the `workflows` feature, off by default: `dstack new --with workflows` or `dstack add workflows`. Without it the app has no `workflows/` folder, no engine at boot, no replay check, and `ctx.startWorkflow` is not in the types.

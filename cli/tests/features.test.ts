@@ -1,4 +1,4 @@
-// Run with: pnpm test:cli
+// Run with: pnpm test:repo
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";

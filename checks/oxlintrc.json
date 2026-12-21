@@ -15,7 +15,7 @@
       "error",
       {
         "name": "fetch",
-        "message": "Call vendors from integrations/ through callPort, so every request has a deadline and a key."
+        "message": "Call vendors from a defineIntegration method in integrations/, so every request has a deadline and a key."
       }
     ],
     "no-underscore-dangle": [
