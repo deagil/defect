@@ -48,6 +48,7 @@ const sharedByBackends = [
   "src/core/generate.ts",
   "src/core/json.ts",
   "src/core/result.ts",
+  "src/core/sensitive.ts",
   "src/db/migrate.ts",
   "src/db/migrations",
   "src/db/platform-schema.ts",

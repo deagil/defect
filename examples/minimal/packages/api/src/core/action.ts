@@ -23,7 +23,7 @@ type Describe<I extends z.ZodType, O extends z.ZodType> = {
   input: I;
   output: O;
   events?: string[];
-  /** Top-level input and output fields replaced with "[redacted]" in the audit log. */
+  /** Top-level input and output fields replaced with "[redacted]" in the audit log and the stored replay response. */
   redact?: string[];
   /** Reads are not audited unless this is true. Writes are always audited. */
   auditRead?: boolean;

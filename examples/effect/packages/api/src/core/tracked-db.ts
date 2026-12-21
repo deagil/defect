@@ -2,6 +2,7 @@ import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { getTableColumns, type InferInsertModel, type InferSelectModel, type SQL } from "drizzle-orm";
 import type { EffectPgDatabase } from "drizzle-orm/effect-postgres";
 import { getTableConfig, type PgTable, type PgUpdateSetSource } from "drizzle-orm/pg-core";
+import { redactRow } from "./sensitive.js";
 import { Effect } from "effect";
 
 export type RecordChange = {
@@ -70,7 +71,13 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
         const { name, idOf } = describeTable(table);
         const rows = asRows(yield* tx.insert(table).values(values).returning());
         for (const row of rows) {
-          changes.push({ tableName: name, recordId: idOf(row), op: "insert", before: null, after: row });
+          changes.push({
+            tableName: name,
+            recordId: idOf(row),
+            op: "insert",
+            before: null,
+            after: redactRow(table, row),
+          });
         }
         return rows;
       }),
@@ -85,7 +92,13 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
           const previous = new Map(before.map((row) => [idOf(row), row]));
           for (const row of rows) {
             const id = idOf(row);
-            changes.push({ tableName: name, recordId: id, op: "update", before: previous.get(id) ?? null, after: row });
+            changes.push({
+              tableName: name,
+              recordId: id,
+              op: "update",
+              before: redactRow(table, previous.get(id) ?? null),
+              after: redactRow(table, row),
+            });
           }
           return rows;
         }),
@@ -101,7 +114,13 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
             .returning(),
         );
         for (const row of rows) {
-          changes.push({ tableName: name, recordId: idOf(row), op: "delete", before: row, after: null });
+          changes.push({
+            tableName: name,
+            recordId: idOf(row),
+            op: "delete",
+            before: redactRow(table, row),
+            after: null,
+          });
         }
         return rows;
       }),
