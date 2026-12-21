@@ -96,4 +96,5 @@ const results = await Promise.all(fast.map(run));
 if (mode === "full") {
   for (const check of slow) results.push(await run(check));
 }
-if (results.includes(false)) process.exit(1);
+// Not process.exit(), which can cut off output that is still being written to a pipe.
+if (results.includes(false)) process.exitCode = 1;

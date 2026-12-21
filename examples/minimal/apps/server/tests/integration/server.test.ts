@@ -192,16 +192,6 @@ describe("the running server", () => {
     expect(alive).toMatchObject({ status: 200 });
   });
 
-  it("keeps serving when nothing reads its logs any more", async () => {
-    server.closeOutput();
-    for (let call = 0; call < 5; call += 1) {
-      expect(await post(`${server.url}/actions/health.get`, { ping: "x" })).toMatchObject({ status: 200 });
-    }
-    // The failed writes are not reported as errors of the app.
-    const { rows } = await pool.query("SELECT message FROM dstack.error_log");
-    expect(rows).toEqual([]);
-  });
-
   // Last, because it stops the server.
   it("exits cleanly on SIGTERM", async () => {
     server.signal("SIGTERM");
@@ -213,6 +203,7 @@ describe("starting and stopping", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let withoutSecret = "";
   let stoppedAtOnce: Awaited<RunningServer["exited"]>;
+  const withoutReader: number[] = [];
 
   beforeAll(async () => {
     database = await temporaryDatabase();
@@ -223,6 +214,14 @@ describe("starting and stopping", () => {
     const server = await bootServer({ DATABASE_URL: database.url });
     server.signal("SIGTERM");
     stoppedAtOnce = await server.exited;
+
+    const unread = await bootServer({ DATABASE_URL: database.url });
+    unread.closeOutput();
+    for (let call = 0; call < 5; call += 1) {
+      withoutReader.push((await post(`${unread.url}/actions/health.get`, { ping: "x" })).status);
+    }
+    unread.signal("SIGTERM");
+    await unread.exited;
   }, 60_000);
   afterAll(() => database.drop());
 
@@ -232,5 +231,14 @@ describe("starting and stopping", () => {
 
   it("stops cleanly when told to as soon as it is listening", () => {
     expect(stoppedAtOnce).toBe(0);
+  });
+
+  it("keeps serving when nothing reads its logs any more, and does not report that as an error", async () => {
+    expect(withoutReader).toEqual([200, 200, 200, 200, 200]);
+    const client = new pg.Client({ connectionString: database.url });
+    await client.connect();
+    const { rows } = await client.query("SELECT message FROM dstack.error_log");
+    await client.end();
+    expect(rows).toEqual([]);
   });
 });
