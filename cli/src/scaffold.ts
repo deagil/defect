@@ -36,6 +36,7 @@ const bunScripts: Record<string, string> = {
   start: "bun src/index.ts",
   "spec:generate": "bun src/core/generate.ts",
   "db:migrate": "bun src/db/migrate.ts",
+  grant: "bun src/grant.ts",
   typecheck: "bun check",
   test: "bun test tests/unit",
   "test:integration": "bun test tests/integration",

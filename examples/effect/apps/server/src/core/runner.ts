@@ -12,6 +12,8 @@ import {
   eventLog,
   idempotencyKeys,
   permissionGrants,
+  rolePermission,
+  userRole,
   // dstack:feature workflows
   workflowRuns,
   // dstack:end workflows
@@ -97,11 +99,17 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
   if (!action.permission || !request.actorId) return false;
   if (request.grants) return request.grants.includes(action.permission);
   const db = yield* AppDb;
-  const rows = yield* db
+  // From a role the person holds, or from a direct grant.
+  const viaRole = db
+    .select({ permission: rolePermission.permission })
+    .from(userRole)
+    .innerJoin(rolePermission, eq(rolePermission.roleId, userRole.roleId))
+    .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, action.permission)));
+  const direct = db
     .select({ permission: permissionGrants.permission })
     .from(permissionGrants)
-    .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, action.permission)))
-    .limit(1);
+    .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, action.permission)));
+  const rows = yield* viaRole.unionAll(direct).limit(1);
   return rows.length > 0;
 });
 

@@ -417,11 +417,63 @@ export const idempotencyKeys = dstackSchema.table(
   ],
 );
 
+/** Every permission the actions declare. The server refreshes this list when it starts. */
+export const permission = dstackSchema.table("permission", {
+  name: text("name").primaryKey(),
+});
+
+/** Roles hold permissions, and people hold roles. A managed role's permissions follow the code. */
+export const role = dstackSchema.table("role", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  description: text("description").notNull().default(""),
+  managed: boolean("managed").notNull().default(false),
+  createdAt: instant("created_at").notNull().defaultNow(),
+});
+
+export const rolePermission = dstackSchema.table(
+  "role_permission",
+  {
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => role.id, { onDelete: "cascade" }),
+    permission: text("permission")
+      .notNull()
+      .references(() => permission.name),
+  },
+  (table) => [
+    primaryKey({ columns: [table.roleId, table.permission] }),
+    index("role_permission_permission_idx").on(table.permission),
+  ],
+);
+
+export const userRole = dstackSchema.table(
+  "user_role",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => role.id, { onDelete: "cascade" }),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.roleId] }), index("user_role_role_id_idx").on(table.roleId)],
+);
+
+/** A permission given to one person directly, for exceptions. Roles are the usual way. */
 export const permissionGrants = dstackSchema.table(
   "permission_grants",
   {
-    actorId: text("actor_id").notNull(),
-    permission: text("permission").notNull(),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    permission: text("permission")
+      .notNull()
+      .references(() => permission.name),
   },
-  (table) => [primaryKey({ columns: [table.actorId, table.permission] })],
+  (table) => [
+    primaryKey({ columns: [table.actorId, table.permission] }),
+    index("permission_grants_permission_idx").on(table.permission),
+  ],
 );

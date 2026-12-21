@@ -3,10 +3,9 @@ import { BunHttpServer } from "@effect/platform-bun";
 import { NodeHttpServer } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
-// dstack:feature workflows
 import { actions } from "./actions/index.js";
-// dstack:end workflows
 import { createAuth } from "./auth.js";
+import { declaredPermissions, syncAccess } from "./core/access.js";
 import { installErrorLog } from "./core/errors.js";
 import { log } from "./core/log.js";
 import { cleanupLayer } from "./core/logs.js";
@@ -19,6 +18,7 @@ import { createPool, databaseLayer } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
 import { retention } from "./retention.js";
+import { roles } from "./roles.js";
 import { bodyLimit } from "./surfaces/body-limit.js";
 import { chatRoutes } from "./surfaces/chat.js";
 import { httpRoutes } from "./surfaces/http.js";
@@ -49,6 +49,10 @@ export const AppLive = Layer.unwrap(
           installErrorLog(undefined);
           return open.end();
         }),
+    );
+    // Before serving, so a permission removed from the code but still held stops the deploy.
+    yield* Effect.promise(() =>
+      syncAccess(pool, { permissions: declaredPermissions(Object.values(actions)), roles, adminEmail: env.adminEmail }),
     );
     const actor = { auth: createAuth(pool, env.authSecret, env.authUrl), testAuth: env.testAuth };
 

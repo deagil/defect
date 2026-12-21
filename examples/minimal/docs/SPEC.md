@@ -46,7 +46,7 @@ The runner is the only entry to an action handler.
 
 On every call it:
 
-1. Enforces sign-in, then the permission, from `dstack.permission_grants`. Workflows and webhooks carry their own fixed grants instead.
+1. Enforces sign-in, then the permission: the actor must hold it through a role or a direct grant (§8). Workflows and webhooks carry their own fixed grants instead.
 2. Validates input at the boundary.
 3. For writes, requires an idempotency key. The key belongs to one actor and one action. "Input" means the input after validation, so fields the action does not declare are ignored. The same key with the same input returns the stored result. The same key with different input is a `conflict`. Anonymous callers (public writes without a session) share one key space, so a repeated key from an anonymous caller is never answered with the stored response: the handler still runs only once, and the repeat gets a `conflict` saying the request was already processed. Simultaneous calls with one key run the handler once.
 4. Runs reads in a read-only transaction and writes in a read-write one.
@@ -90,7 +90,11 @@ dstack's tables live in the `dstack` Postgres schema and better-auth's (`user`, 
 | `dstack.error_groups`      | A view of `error_log` with one row per fingerprint: count, first and last seen, the latest message                                                                                                          |
 | `dstack.workflow_runs`     | Each workflow run an action started, and the user it acts for                                                                                                                                               |
 | `dstack.idempotency_keys`  | Key space, action, key, input hash, and the redacted response. Kept 30 days by default                                                                                                                      |
-| `dstack.permission_grants` | Which actor holds which permission                                                                                                                                                                          |
+| `dstack.permission`        | Every permission the actions declare, refreshed when the server starts                                                                                                                                      |
+| `dstack.role`              | Roles: `name`, `description`, and `managed` for a role whose permissions follow the code                                                                                                                    |
+| `dstack.role_permission`   | Which role holds which permission                                                                                                                                                                           |
+| `dstack.user_role`         | Which person holds which role                                                                                                                                                                               |
+| `dstack.permission_grants` | A permission given to one person directly, for exceptions                                                                                                                                                   |
 | `dstack.migrations`        | Applied migrations                                                                                                                                                                                          |
 
 Every platform table that records a time calls it `created_at`.
@@ -239,7 +243,18 @@ Removing the feature deletes its files and packages and leaves `// dstack:featur
 
 - The server does not start without `BETTER_AUTH_SECRET`, unless `DSTACK_ENV=development`, which uses a temporary one.
 - `DSTACK_TEST_AUTH=1` lets the `x-dstack-actor` header choose the user. It is refused outside development.
-- Signing up grants nothing. A person can run a session action only after a row is added to `dstack.permission_grants`.
+- Signing up grants nothing. A person can run a session action only once they hold its permission, through a role or a direct grant.
+
+### Roles
+
+Actions declare permissions. Roles hold permissions, and people hold roles. Everything is in the database, so admins change roles without a deploy.
+
+- When the server starts, `syncAccess` (`core/access.ts`) refreshes `dstack.permission` from the actions, in one transaction that other instances wait for. A permission no action declares any more is dropped, unless a role or a direct grant still holds it: then the server does not start, and the error names each holder. Remove it from them, or declare it again.
+- `src/roles.ts` lists the roles the app starts with: `admin`, `member` and `auditor`. Missing ones are created at start. `admin` is managed: it holds every declared permission, follows the code, and cannot be edited. The others start with the listed permissions and are then the admins' to change.
+- Roles change only through the `roles.list`, `roles.save`, `roles.assign` and `roles.unassign` actions, so every change is in `action_log` and `change_log`. Nobody can grant a permission they do not hold: `roles.save` with one, or `roles.assign` or `roles.unassign` of a role holding one, is `forbidden`. The last holder of `admin` cannot lose it.
+- The first admin: sign up, then run the `grant` script (`pnpm grant you@example.com [role]`), or set `ADMIN_EMAIL`, start the server and unset it. Both give the role only to someone who has already signed up.
+- Direct grants in `dstack.permission_grants` are for exceptions, written by hand. Roles are the usual way.
+- Action handlers cannot write the `dstack` or `auth` schemas, except the four tables above, for the roles actions.
 - The auth tables live in the `auth` schema of `0001_init.sql`, including those for passkeys and OAuth, so adding or removing either feature needs no migration.
 
 ### MCP sign-in

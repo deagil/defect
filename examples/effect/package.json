@@ -6,6 +6,7 @@
     "dev": "pnpm --filter ./apps/server dev",
     "start": "pnpm --filter ./apps/server start",
     "db:migrate": "pnpm --filter ./apps/server db:migrate",
+    "grant": "pnpm --filter ./apps/server grant",
     "spec:generate": "pnpm --filter ./apps/server spec:generate",
     "format": "oxfmt .",
     "quality:fast": "tsx checks/scripts/quality.ts fast",
