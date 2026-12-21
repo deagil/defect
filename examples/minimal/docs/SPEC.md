@@ -75,7 +75,7 @@ Every call names how it arrived (`via`) and, through `action_log.actor_id`, the 
 | `workflow` | the run id               | the user whose action started the run |
 | `schedule` | the run id               | nobody                                |
 
-`actor_id` is for accountability only. Permissions still come from the caller: a workflow step runs with the workflow's own permissions, whoever started it. `client` is what the caller says it is (`x-dstack-client`, set by the generated client as `web /<path>`, or the user agent) and `ip` comes from `x-forwarded-for`. Neither is ever used for permissions. `trace_id` is filled when tracing is on (#7). Every row also records `ok`, `error_code` and `duration_ms`.
+`actor_id` is for accountability only. Permissions still come from the caller: a workflow step runs with the workflow's own permissions, whoever started it. `client` is what the caller says it is (`x-dstack-client`, set by the generated client as `web /<path>`, or the user agent) and `ip` comes from `x-forwarded-for`. Neither is ever used for permissions. `trace_id` is filled when the `otel` feature is exporting traces. Every row also records `ok`, `error_code` and `duration_ms`.
 
 ### Platform tables
 
@@ -213,6 +213,12 @@ import { createMcpApp } from "./surfaces/mcp.js";
 ```
 
 Removing the feature deletes its files and packages and leaves `// dstack:feature mcp (off)` where each region was. Adding it puts the regions back from dstack at those markers. So an app without a feature has none of its files, packages or boot steps. Keep the markers, and keep your own code outside the regions: a region is replaced whole. `dstack remove` refuses while code outside the feature still imports its files.
+
+### Observability
+
+- Every server writes JSON lines, one object each: `time`, `level`, `message` and fields. Info goes to stdout, warnings and errors to stderr. `core/log.ts` writes them; Effect's own logs and DBOS's go through it too.
+- Each action call logs one `"action"` line with `action`, `via`, `requestId`, `ok`, `errorCode` and `durationMs`, never its input or output, so redacted fields cannot leak into logs.
+- Tracing is the `otel` feature. With it, and only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the server loads OpenTelemetry and exports over OTLP: a span per action run (`action <name>`), its SQL statements beneath it (text only, never values), and a span per integration call. Workflow engines add their own spans: DBOS exports its workflow and step spans itself, and Effect's are exported with the rest. `action_log.trace_id` links a row to its trace. Without the feature the app has no OpenTelemetry package at all.
 
 ## 8. Auth
 

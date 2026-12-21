@@ -26,6 +26,8 @@ import {
   type WriteContext,
 } from "./action.js";
 import { canonicalJson, toJson } from "./json.js";
+import { log as writeLog } from "./log.js";
+import { currentTraceId } from "./trace.js";
 import { err, ok, type Result } from "./result.js";
 import { type Executor, type RecordChange, trackWrites } from "./tracked-db.js";
 
@@ -49,7 +51,14 @@ export function accountableUser(request: RunRequest): string | null {
   return request.via === "http" || request.via === "mcp" ? request.actorId : null;
 }
 
-function logRow(action: ActionDef, input: unknown, result: Result<unknown>, request: RunRequest, startedAt: number) {
+function logRow(
+  action: ActionDef,
+  input: unknown,
+  result: Result<unknown>,
+  request: RunRequest,
+  startedAt: number,
+  traceId: string | null,
+) {
   return {
     id: randomUUID(),
     createdAt: new Date(),
@@ -60,7 +69,7 @@ function logRow(action: ActionDef, input: unknown, result: Result<unknown>, requ
     viaRef: request.viaRef ?? null,
     client: request.client ?? null,
     ip: request.ip ?? null,
-    traceId: request.traceId ?? null,
+    traceId: request.traceId ?? traceId,
     input: redact(action, input),
     result: result.ok ? { ok: true, value: redact(action, result.value) } : result,
     ok: result.ok,
@@ -141,7 +150,7 @@ const runWrite = Effect.fn("runWrite")(function* (
     // dstack:end workflows
   });
 
-  const log = logRow(action, prepared.input, ok(value), request, startedAt);
+  const log = logRow(action, prepared.input, ok(value), request, startedAt, yield* currentTraceId);
   yield* tx.insert(actionLog).values(log);
   if (changes.length > 0) {
     yield* tx.insert(changeLog).values(
@@ -221,15 +230,43 @@ const badRequest = new Set(["invalid_input", "idempotency_required"]);
 
 /**
  * The only way to run an action. Returns a result for every outcome, including unexpected
- * failures, which are logged here and reported to the caller as "internal".
+ * failures, which are logged here and reported to the caller as "internal". Every call writes one
+ * JSON log line, without its input or output, and runs in an "action <name>" span.
  */
-export const runAction = Effect.fn("runAction")(function* (
+export const runAction = (actions: ActionRegistry, name: string, rawInput: unknown, request: RunRequest) =>
+  Effect.gen(function* () {
+    const startedAt = performance.now();
+    const result = yield* run(actions, name, rawInput, request, startedAt);
+    yield* Effect.annotateCurrentSpan({
+      "dstack.ok": result.ok,
+      ...(result.ok ? {} : { "dstack.error_code": result.error.code }),
+    });
+    const traceId = yield* currentTraceId;
+    yield* Effect.sync(() =>
+      writeLog(result.ok ? "info" : "warn", "action", {
+        action: name,
+        via: request.via,
+        requestId: request.requestId,
+        ok: result.ok,
+        errorCode: result.ok ? undefined : result.error.code,
+        durationMs: Math.round(performance.now() - startedAt),
+        traceId: traceId ?? undefined,
+      }),
+    );
+    return result;
+  }).pipe(
+    Effect.withSpan(`action ${name}`, {
+      attributes: { "dstack.action": name, "dstack.via": request.via, "dstack.request_id": request.requestId },
+    }),
+  );
+
+const run = Effect.fnUntraced(function* (
   actions: ActionRegistry,
   name: string,
   rawInput: unknown,
   request: RunRequest,
+  startedAt: number,
 ) {
-  const startedAt = performance.now();
   const action = findAction(actions, name);
   if (!action) return err("not_found", `Unknown action ${name}`);
   if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
@@ -238,9 +275,13 @@ export const runAction = Effect.fn("runAction")(function* (
     Effect.map(ok),
     Effect.catchTag("ActionFailure", (error) => Effect.succeed(err(error.code, error.message))),
     Effect.catchCause((cause) =>
-      Effect.logError(`action ${name} failed (request ${request.requestId})\n${Cause.pretty(cause)}`).pipe(
-        Effect.as(err("internal", "Something went wrong")),
-      ),
+      Effect.sync(() =>
+        writeLog("error", "action failed unexpectedly", {
+          action: name,
+          requestId: request.requestId,
+          cause: Cause.pretty(cause),
+        }),
+      ).pipe(Effect.as(err("internal", "Something went wrong"))),
     ),
   );
 
@@ -255,10 +296,16 @@ export const runAction = Effect.fn("runAction")(function* (
     );
     yield* db
       .insert(actionLog)
-      .values(logRow(action, input, result, request, startedAt))
+      .values(logRow(action, input, result, request, startedAt, yield* currentTraceId))
       .pipe(
         Effect.catchCause((cause) =>
-          Effect.logError(`could not log ${name} (request ${request.requestId})\n${Cause.pretty(cause)}`),
+          Effect.sync(() =>
+            writeLog("error", "could not write the action log", {
+              action: name,
+              requestId: request.requestId,
+              cause: Cause.pretty(cause),
+            }),
+          ),
         ),
       );
   }

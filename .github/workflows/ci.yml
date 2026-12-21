@@ -84,8 +84,13 @@ jobs:
               runtime: node,
               extra: "--with workflows --round-trip mcp,docs,workflows",
             }
-          - { backend: classic, web: next, runtime: bun, extra: "--without docs" }
-          - { backend: effect, web: none, runtime: node, extra: "--with workflows --round-trip mcp,docs,workflows" }
+          - { backend: classic, web: next, runtime: bun, extra: "--without docs --with otel" }
+          - {
+              backend: effect,
+              web: none,
+              runtime: node,
+              extra: "--with workflows,otel --round-trip mcp,docs,workflows,otel",
+            }
           - { backend: effect, web: tanstack, runtime: bun, extra: "--without mcp" }
     services:
       postgres:

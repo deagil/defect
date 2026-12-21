@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { actions } from "./actions/index.js";
 // dstack:end workflows
 import { createAuth } from "./auth.js";
+import { log } from "./core/log.js";
 import { startCleanup } from "./core/logs.js";
 import { err } from "./core/result.js";
 // dstack:feature workflows
@@ -54,6 +55,10 @@ async function listen(app: Hono, hostname: string, port: number): Promise<Listen
 
 export async function startServer(): Promise<Listener> {
   const env = readEnv();
+  // dstack:feature otel
+  // Loaded only when there is somewhere to send traces, so OpenTelemetry costs nothing otherwise.
+  const tracing = process.env.OTEL_EXPORTER_OTLP_ENDPOINT ? (await import("./core/otel.js")).startTracing() : undefined;
+  // dstack:end otel
   await migrate(env.databaseUrl);
   const pool = createPool(env.databaseUrl);
   const db = createDb(pool);
@@ -66,7 +71,7 @@ export async function startServer(): Promise<Listener> {
   const app = new Hono();
   app.use(bodyLimit());
   app.onError((error, c) => {
-    console.error(`${c.req.method} ${c.req.path} failed`, error);
+    log("error", "request failed", { method: c.req.method, path: c.req.path, error });
     return sendResult(c, err("internal", "Something went wrong"));
   });
   app.notFound((c) => sendResult(c, err("not_found", "No such route")));
@@ -80,7 +85,7 @@ export async function startServer(): Promise<Listener> {
   app.route("/", createWebhookApp({ db }));
 
   const listener = await listen(app, env.host, env.port);
-  console.log(`listening on ${env.port}`);
+  log("info", `listening on ${env.port}`, { port: env.port });
 
   return {
     // Order matters: finish requests, then workflow steps, then close the database they use.
@@ -91,6 +96,9 @@ export async function startServer(): Promise<Listener> {
       // dstack:end workflows
       cleanup.stop();
       await pool.end();
+      // dstack:feature otel
+      await tracing?.stop();
+      // dstack:end otel
     },
   };
 }

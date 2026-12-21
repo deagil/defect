@@ -3,6 +3,7 @@ import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import type { PoolClient } from "pg";
 import type { Database } from "../db/client.js";
 import { actionLog, changeLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
+import { log } from "./log.js";
 import type { ReadDb } from "./tracked-db.js";
 
 export type HistoryEntry = {
@@ -120,7 +121,7 @@ export function startCleanup(
   timing = { firstAfterMs: 60_000, everyMs: DAY },
 ): { stop: () => void } {
   const run = () => {
-    applyRetention(db, retention).catch((error: unknown) => console.error("cleanup failed", error));
+    applyRetention(db, retention).catch((error: unknown) => log("error", "cleanup failed", { error }));
   };
   let repeat: NodeJS.Timeout | undefined;
   const first = setTimeout(() => {

@@ -1,3 +1,4 @@
+import { log } from "../core/log.js";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 
@@ -9,7 +10,7 @@ export function createPool(databaseUrl: string): pg.Pool {
   const pool = new pg.Pool({ connectionString: databaseUrl });
   // Without a listener, a dropped idle connection would crash the process.
   pool.on("error", (error) => {
-    console.error("idle database connection failed", error);
+    log("error", "idle database connection failed", { error });
   });
   return pool;
 }

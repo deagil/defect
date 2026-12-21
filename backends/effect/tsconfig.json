@@ -23,6 +23,7 @@
           "effect/rpc",
           "effect/sql",
           "effect/workflow",
+          "@effect/opentelemetry",
           "@effect/platform-bun",
           "@effect/platform-node",
           "@effect/sql-pg"
