@@ -35,6 +35,9 @@ export function createWebhookApp(options: {
       requestId: delivery.id,
       idempotencyKey: delivery.id,
       grants: source.permissions,
+      // dstack:multi-tenant
+      orgId: source.orgId(delivery),
+      // dstack:end multi-tenant
       via: "webhook",
       viaRef: `${name}:${delivery.id}`,
     });

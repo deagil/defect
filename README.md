@@ -24,7 +24,9 @@ pnpm dstack new --name my-app --backend classic --web tanstack --runtime bun
 | `--with`    | features to add, comma-separated |            |
 | `--without` | features to leave out            |            |
 
-The backend and runtime are fixed once the app exists. The rest are features, which `dstack add` and `dstack remove` change later, from inside the app:
+Add `--multi-tenant` for an app that serves many organisations from one database: every table gets an `org_id`, `ctx.db` filters by it, and organisations have their own members, invitations and roles. Without it, the app has none of this.
+
+The backend, the runtime and `--multi-tenant` are fixed once the app exists. The rest are features, which `dstack add` and `dstack remove` change later, from inside the app:
 
 ```sh
 pnpm dstack features --dir my-app        # mcp and docs are on by default; web follows --web
@@ -144,7 +146,7 @@ pnpm --filter dstack typecheck
 pnpm --filter dstack build
 ```
 
-Some files are copied from one source: the parts both backends share come from `backends/classic`, most of `examples/minimal` comes from there and `checks/`, and `examples/effect` shares its invoice files and tests with `examples/minimal`. Change the source, then run `pnpm sync`. `pnpm check:sync` fails if a copy differs.
+Some files are copied from one source: the parts both backends share come from `backends/classic`, most of `examples/minimal` comes from there and `checks/`, and `examples/effect` shares its invoice files and tests with `examples/minimal`. Examples are single-tenant: `pnpm sync` keeps the single-tenant lines of the backends, which are written multi-tenant (`cli/src/tenancy.ts` explains the markers). Change the source, then run `pnpm sync`, and `pnpm generate` after changing an action in a backend. `pnpm check:sync` fails if a copy differs.
 
 Examples are workspace packages. After `pnpm install` at the root:
 

@@ -3,6 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actions } from "../../src/actions/index.js";
 import { declaredPermissions, giveRole, syncAccess } from "../../src/core/access.js";
 import { roles } from "../../src/roles.js";
+// dstack:multi-tenant
+import { addOrg } from "../support/access.js";
+// dstack:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
 
@@ -15,6 +18,9 @@ describe("roles", () => {
   let pool: pg.Pool;
   let admin: Person;
   let calls = 0;
+  // dstack:multi-tenant
+  let orgId = "";
+  // dstack:end multi-tenant
 
   /** Runs an action as the person, with a fresh idempotency key. */
   const act = (person: Person, name: string, input: unknown) => {
@@ -25,13 +31,36 @@ describe("roles", () => {
     });
   };
 
+  // dstack:single-tenant
+  // const newcomer = () => signUp(server.url);
+  // dstack:end single-tenant
+  // dstack:multi-tenant
+  /** Someone who has signed up and joined the organisation, and holds no role in it. */
+  const newcomer = async () => {
+    const person = await signUp(server.url);
+    await addOrg(pool, orgId, [person.userId]);
+    return person;
+  };
+  // dstack:end multi-tenant
+
   beforeAll(async () => {
     database = await temporaryDatabase();
     server = await bootServer({ DATABASE_URL: database.url });
     pool = new pg.Pool({ connectionString: database.url });
     admin = await signUp(server.url);
-    // As ADMIN_EMAIL does when the server starts.
-    await syncAccess(pool, { permissions, roles, adminEmail: admin.email.toUpperCase() });
+    // dstack:single-tenant
+    // // As ADMIN_EMAIL does when the server starts.
+    // await syncAccess(pool, { permissions, roles, adminEmail: admin.email.toUpperCase() });
+    // dstack:end single-tenant
+    // dstack:multi-tenant
+    await post(
+      `${server.url}/api/auth/organization/create`,
+      { name: "Acme", slug: "acme" },
+      { authorization: admin.authorization, origin: server.url },
+    );
+    const { rows } = await pool.query<{ id: string }>("SELECT id FROM auth.organisation");
+    orgId = rows[0]?.id ?? "";
+    // dstack:end multi-tenant
   }, 60_000);
   afterAll(async () => {
     await pool.end();
@@ -59,7 +88,7 @@ describe("roles", () => {
   });
 
   it("lets an admin make a role and give it, with each change logged", async () => {
-    const support = await signUp(server.url);
+    const support = await newcomer();
     expect((await act(support, "errors.list", {})).status).toBe(403);
 
     const saved = await act(admin, "roles.save", { name: "support", permissions: ["errors.read"] });
@@ -88,7 +117,7 @@ describe("roles", () => {
   });
 
   it("refuses to let anyone give out a permission they do not hold", async () => {
-    const manager = await signUp(server.url);
+    const manager = await newcomer();
     await act(admin, "roles.save", { name: "manager", permissions: ["roles.write", "roles.assign"] });
     await act(admin, "roles.assign", { userId: manager.userId, role: "manager" });
 
@@ -114,10 +143,20 @@ describe("roles", () => {
   });
 
   it("gives a role from the grant script's helper", async () => {
-    const person = await signUp(server.url);
-    expect(await giveRole(pool, person.email, "auditor")).toBe(person.userId);
+    const person = await newcomer();
+    // dstack:multi-tenant
+    expect(await giveRole(pool, person.email, "auditor", "acme")).toBe(person.userId);
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // expect(await giveRole(pool, person.email, "auditor")).toBe(person.userId);
+    // dstack:end single-tenant
     expect((await act(person, "errors.list", {})).status).toBe(200);
-    await expect(giveRole(pool, "nobody@example.com", "auditor")).rejects.toThrow(/nobody@example.com/);
+    // dstack:multi-tenant
+    await expect(giveRole(pool, "nobody@example.com", "auditor", "acme")).rejects.toThrow(/nobody@example.com/);
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // await expect(giveRole(pool, "nobody@example.com", "auditor")).rejects.toThrow(/nobody@example.com/);
+    // dstack:end single-tenant
   });
 
   it("stops the deploy when the code drops a permission a role still holds", async () => {

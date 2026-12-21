@@ -7,6 +7,9 @@ import { createDb, createPool } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import { hmacVerifier } from "../../src/surfaces/webhook-source.js";
 import { createWebhookApp } from "../../src/surfaces/webhooks.js";
+// dstack:multi-tenant
+import { addOrg } from "../support/access.js";
+// dstack:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 
 const SECRET = "webhook-secret";
@@ -39,12 +42,29 @@ describe("webhooks", () => {
     database = await temporaryDatabase();
     await migrate(database.url);
     pool = createPool(database.url);
+    // dstack:multi-tenant
+    await addOrg(pool, "org");
+    // dstack:end multi-tenant
     app = createWebhookApp({
       db: createDb(pool),
       actions,
       sources: {
-        billing: { action: "payments.record", permissions: ["payments.record"], verify: hmacVerifier(() => SECRET) },
-        unconfigured: { action: "payments.record", permissions: [], verify: hmacVerifier(() => undefined) },
+        billing: {
+          action: "payments.record",
+          permissions: ["payments.record"],
+          verify: hmacVerifier(() => SECRET),
+          // dstack:multi-tenant
+          orgId: () => "org",
+          // dstack:end multi-tenant
+        },
+        unconfigured: {
+          action: "payments.record",
+          permissions: [],
+          verify: hmacVerifier(() => undefined),
+          // dstack:multi-tenant
+          orgId: () => "org",
+          // dstack:end multi-tenant
+        },
       },
     });
   });

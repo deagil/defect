@@ -24,8 +24,9 @@ export function chatRoutes(options: ActorOptions) {
       const message = yield* Effect.option(Schema.decodeUnknownEffect(Message)(parsed.success));
       if (Option.isNone(message)) return sendResult(err("invalid_input", "Send { action, input }"));
       const headers = new Headers(request.headers);
+      const actorId = yield* Effect.promise(() => resolveActor(headers, options));
       const result = yield* runAction(actions, message.value.action, message.value.input ?? {}, {
-        actorId: yield* Effect.promise(() => resolveActor(headers, options)),
+        actorId,
         requestId: crypto.randomUUID(),
         idempotencyKey: headers.get("idempotency-key"),
         via: "http",

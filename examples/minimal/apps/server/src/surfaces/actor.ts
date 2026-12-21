@@ -1,6 +1,9 @@
 import type { Auth } from "../auth.js";
 
-export type ActorOptions = { auth: Auth; testAuth: boolean };
+export type ActorOptions = {
+  auth: Auth;
+  testAuth: boolean;
+};
 
 /**
  * Debugging details about the caller for the action log. `x-dstack-client` is set by the

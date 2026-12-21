@@ -19,6 +19,8 @@ export type ReadDb = Pick<Executor, "select">;
 
 type Rows<T extends PgTable> = Effect.Effect<InferSelectModel<T>[], EffectDrizzleQueryError>;
 
+type InsertValues<T extends PgTable> = InferInsertModel<T>;
+
 /**
  * The write handle given to action handlers. Every method writes its own change-log
  * entries, so a handler cannot change a row without leaving a record of it.
@@ -27,7 +29,7 @@ export type TrackedDb = ReadDb & {
   insert: <T extends PgTable>(
     table: T,
   ) => {
-    values: (values: InferInsertModel<T> | InferInsertModel<T>[]) => Rows<T>;
+    values: (values: InsertValues<T> | InsertValues<T>[]) => Rows<T>;
   };
   update: <T extends PgTable>(
     table: T,
@@ -55,9 +57,15 @@ const ACTION_WRITABLE = new Set([
   "dstack.permission_grants",
 ]);
 
+/** What the change log calls a table: with its schema, unless that is the app's own. */
+export function recordTableName(table: PgTable): string {
+  const { schema, name } = getTableConfig(table);
+  return schema ? `${schema}.${name}` : name;
+}
+
 function describeTable(table: PgTable) {
   const config = getTableConfig(table);
-  const qualified = config.schema ? `${config.schema}.${config.name}` : config.name;
+  const qualified = recordTableName(table);
   if (config.schema && PROTECTED_SCHEMAS.has(config.schema) && !ACTION_WRITABLE.has(qualified)) {
     throw new Error(`${qualified} cannot be written from an action`);
   }

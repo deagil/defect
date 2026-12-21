@@ -17,6 +17,7 @@ import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core
 import { defineIntegration, method } from "../../src/core/ports.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
+import { recordTableName } from "../../src/core/tracked-db.js";
 // dstack:feature workflows
 import { bindWorkflowEnqueuer } from "../../src/core/workflow.js";
 // dstack:end workflows
@@ -34,14 +35,30 @@ import {
   workflowRuns,
   // dstack:end workflows
 } from "../../src/db/platform-schema.js";
+// dstack:multi-tenant
+import { addOrg } from "../support/access.js";
+// dstack:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 
-const items = pgTable("items", { id: text("id").primaryKey(), amount: integer("amount").notNull() });
+const items = pgTable("items", {
+  id: text("id").primaryKey(),
+  amount: integer("amount").notNull(),
+  // dstack:multi-tenant
+  orgId: text("org_id").notNull().default("org"),
+  // dstack:end multi-tenant
+});
 const Input = z.object({ id: z.string(), amount: z.number().optional(), secret: z.string().optional() });
 const Output = z.object({ amount: z.number() });
-const vault = sensitive(pgTable("vault", { id: text("id").primaryKey(), secret: text("secret").notNull() }), [
-  "secret",
-]);
+const vault = sensitive(
+  pgTable("vault", {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    // dstack:multi-tenant
+    orgId: text("org_id").notNull().default("org"),
+    // dstack:end multi-tenant
+  }),
+  ["secret"],
+);
 
 let handlerRuns = 0;
 
@@ -189,6 +206,17 @@ const vendor = defineIntegration("vendor", {
   }),
 });
 
+const request = (key: string | null, actorId: string | null, more: Partial<RunRequest>): RunRequest => ({
+  actorId,
+  // dstack:multi-tenant
+  orgId: "org",
+  // dstack:end multi-tenant
+  requestId: "r",
+  idempotencyKey: key,
+  via: "http",
+  ...more,
+});
+
 describe("runAction", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let pool: ReturnType<typeof createPool>;
@@ -208,6 +236,12 @@ describe("runAction", () => {
       `INSERT INTO auth."user" (id, name, email, email_verified, created_at, updated_at)
        SELECT id, id, id || '@example.com', true, now(), now() FROM unnest(ARRAY['alice', 'bob', 'mallory']) AS id`,
     );
+    // dstack:multi-tenant
+    await addOrg(pool, "org", ["alice", "bob", "mallory"]);
+    for (const table of ["items", "vault"]) {
+      await pool.query(`ALTER TABLE ${table} ADD COLUMN org_id text NOT NULL DEFAULT 'org'`);
+    }
+    // dstack:end multi-tenant
     await syncAccess(pool, {
       permissions: declaredPermissions(Object.values(actions)),
       roles: [{ name: "writer", description: "Writes items", permissions: ["items.write"] }],
@@ -223,10 +257,18 @@ describe("runAction", () => {
       { id: "two", amount: 2 },
     ]);
     // Alice and Bob may write items through a role, as people do in an app.
+    // dstack:multi-tenant
     await pool.query(
-      `INSERT INTO dstack.user_role (user_id, role_id)
-       SELECT id, (SELECT id FROM dstack.role WHERE name = 'writer') FROM unnest(ARRAY['alice', 'bob']) AS id`,
+      `INSERT INTO dstack.user_role (org_id, user_id, role_id)
+       SELECT 'org', id, (SELECT id FROM dstack.role WHERE name = 'writer') FROM unnest(ARRAY['alice', 'bob']) AS id`,
     );
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // await pool.query(
+    //   `INSERT INTO dstack.user_role (user_id, role_id)
+    //    SELECT id, (SELECT id FROM dstack.role WHERE name = 'writer') FROM unnest(ARRAY['alice', 'bob']) AS id`,
+    // );
+    // dstack:end single-tenant
   });
   afterAll(async () => {
     installErrorLog(undefined);
@@ -240,7 +282,7 @@ describe("runAction", () => {
     key: string | null = "k",
     actorId: string | null = "alice",
     more: Partial<RunRequest> = {},
-  ) => runAction(db, actions, name, input, { actorId, requestId: "r", idempotencyKey: key, via: "http", ...more });
+  ) => runAction(db, actions, name, input, request(key, actorId, more));
   const amountOf = async (id: string) => (await db.select().from(items).where(eq(items.id, id)))[0]?.amount;
 
   it("writes the change log, event and audit row with the change", async () => {
@@ -366,13 +408,21 @@ describe("runAction", () => {
   });
 
   it("also honours a permission given directly, for exceptions", async () => {
-    await pool.query("INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('mallory', 'items.write')");
+    // dstack:multi-tenant
+    await pool.query(
+      "INSERT INTO dstack.permission_grants (org_id, actor_id, permission) VALUES ('org', 'mallory', 'items.write')",
+    );
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // await pool.query("INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('mallory', 'items.write')");
+    // dstack:end single-tenant
     expect(await run("items.add", { id: "one" }, "k", "mallory")).toMatchObject({ ok: true });
   });
 
   it("uses server-issued grants instead of the table when they are given", async () => {
-    const request: RunRequest = { actorId: "alice", requestId: "r", idempotencyKey: "k", grants: [], via: "http" };
-    expect(await runAction(db, actions, "items.add", { id: "one" }, request)).toMatchObject({
+    expect(
+      await runAction(db, actions, "items.add", { id: "one" }, request("k", "alice", { grants: [] })),
+    ).toMatchObject({
       error: { code: "forbidden" },
     });
   });
@@ -429,7 +479,14 @@ describe("runAction", () => {
     bindWorkflowEnqueuer(async () => {});
     expect(await run("items.startsWorkflow", { id: "one" })).toMatchObject({ ok: true });
     bindWorkflowEnqueuer(undefined);
-    expect(await db.select().from(workflowRuns)).toMatchObject([{ runId: "w:1", workflow: "w", actorId: "alice" }]);
+    // dstack:multi-tenant
+    expect(await db.select().from(workflowRuns)).toMatchObject([
+      { runId: "w:org:1", workflow: "w", actorId: "alice", orgId: "org" },
+    ]);
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // expect(await db.select().from(workflowRuns)).toMatchObject([{ runId: "w:1", workflow: "w", actorId: "alice" }]);
+    // dstack:end single-tenant
   });
   // dstack:end workflows
 
@@ -483,6 +540,10 @@ describe("runAction", () => {
     expect(history.value).toMatchObject({ actors: ["bob", "bob", "alice"] });
     expect(history.value).toHaveProperty("ops", expect.arrayContaining(["insert", "delete"]));
     expect(history.value).toHaveProperty("ops.2", "update");
+  });
+
+  it("names a table in the history as the change log does", () => {
+    expect([recordTableName(items), recordTableName(eventLog)]).toEqual(["items", "dstack.event_log"]);
   });
 
   it("scrubs one person's data from the logs", async () => {

@@ -252,10 +252,49 @@ Actions declare permissions. Roles hold permissions, and people hold roles. Ever
 - When the server starts, `syncAccess` (`core/access.ts`) refreshes `dstack.permission` from the actions, in one transaction that other instances wait for. A permission no action declares any more is dropped, unless a role or a direct grant still holds it: then the server does not start, and the error names each holder. Remove it from them, or declare it again.
 - `src/roles.ts` lists the roles the app starts with: `admin`, `member` and `auditor`. Missing ones are created at start. `admin` is managed: it holds every declared permission, follows the code, and cannot be edited. The others start with the listed permissions and are then the admins' to change.
 - Roles change only through the `roles.list`, `roles.save`, `roles.assign` and `roles.unassign` actions, so every change is in `action_log` and `change_log`. Nobody can grant a permission they do not hold: `roles.save` with one, or `roles.assign` or `roles.unassign` of a role holding one, is `forbidden`. The last holder of `admin` cannot lose it.
-- The first admin: sign up, then run the `grant` script (`pnpm grant you@example.com [role]`), or set `ADMIN_EMAIL`, start the server and unset it. Both give the role only to someone who has already signed up.
 - Direct grants in `dstack.permission_grants` are for exceptions, written by hand. Roles are the usual way.
 - Action handlers cannot write the `dstack` or `auth` schemas, except the four tables above, for the roles actions.
 - The auth tables live in the `auth` schema of `0001_init.sql`, including those for passkeys and OAuth, so adding or removing either feature needs no migration.
+
+<!-- dstack:single-tenant -->
+
+To make the first admin, sign up, then run the `grant` script (`pnpm grant you@example.com [role]`), or set `ADMIN_EMAIL`, start the server and unset it. Both give the role only to someone who has already signed up.
+
+<!-- dstack:end single-tenant -->
+
+<!-- dstack:multi-tenant -->
+
+### Organisations
+
+This app is multi-tenant, chosen when it was made with `dstack new --multi-tenant` and fixed since. Many organisations share one database, and none ever sees another's rows. In code the name is always `org` and `org_id`. What users read (organisation, workspace, team) is up to the web app.
+
+**Every row has an owner.** Each app table has a required `org_id`, and each unique constraint includes it. `quality:fast` fails otherwise (`checks/scripts/check-tenancy.ts`). A new table starts like this:
+
+```ts
+orgId: text("org_id").notNull().references(() => organisation.id, { onDelete: "cascade" }),
+```
+
+**`ctx.db` is limited to the caller's organisation** (`core/tenancy.ts`), so a handler never mentions `org_id`:
+
+- Every query, join, update and delete gets the `org_id` filter. Every insert gets the id. Naming another organisation, or moving a row to one, throws.
+- `user` shows only the organisation's members, and `organisation` only itself. A table without `org_id`, such as `auth.session`, cannot be read at all.
+- `rightJoin`, `fullJoin`, `crossJoin` and lateral joins throw, because their rows cannot be limited. Use `innerJoin` or `leftJoin`.
+- A raw `` sql`...` `` fragment is not looked into. Do not put a subquery in one: build it with `ctx.db`.
+- A foreign key only checks that the row exists. When an id comes from the input, read that row through `ctx.db` before pointing at it.
+
+**Which organisation a call acts in** is decided by the surface and checked against `auth.member` every time: the `x-dstack-org` header (an id), then the session's active organisation (`POST /api/auth/organization/set-active`), then the only one the person belongs to. With none, a session action is `forbidden`. An MCP client signed in with OAuth has no session, so someone in several organisations sets the header in the client. Handlers read it as `ctx.orgId`. A public action has no organisation and cannot use an organisation's tables.
+
+**Calls the server makes itself:**
+
+- A webhook source says which organisation a verified delivery is for, with `orgId`.
+- A workflow started by an action stays in that action's organisation, and two organisations with the same `key` get a run each.
+- A scheduled workflow acts for no organisation until it names one. Go through `ctx.orgIds()` and pass `{ orgId }` to `ctx.runAction` (classic), or `yield* orgIds` and `orgId` in `actionStep` (effect).
+
+**Members and roles.** better-auth's organization plugin holds organisations, members, invitations and the active organisation. Anyone signed in can create an organisation, and becomes its `admin`. After that, membership changes only through actions, which check permissions and log: `org.invite`, `org.removeMember` and `org.setRole`. better-auth's own routes for these are closed, and its `member.role` is unused. The person invited accepts with `POST /api/auth/organization/accept-invitation`, signed in with the invited address, and gets the role in the invitation. The app sends no email: `org.invite` returns the invitation id for the inviter to pass on. Leaving takes away every role and grant.
+
+Roles, direct grants, idempotency keys and all four logs are kept per organisation. An error outside any organisation has no `org_id`, and only operators with database access see it. For an organisation that has lost its admins, run `pnpm grant you@example.com <slug> [role]`.
+
+<!-- dstack:end multi-tenant -->
 
 ### MCP sign-in
 

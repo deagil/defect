@@ -43,8 +43,16 @@ describe("webhooks", () => {
       db: createDb(pool),
       actions,
       sources: {
-        billing: { action: "payments.record", permissions: ["payments.record"], verify: hmacVerifier(() => SECRET) },
-        unconfigured: { action: "payments.record", permissions: [], verify: hmacVerifier(() => undefined) },
+        billing: {
+          action: "payments.record",
+          permissions: ["payments.record"],
+          verify: hmacVerifier(() => SECRET),
+        },
+        unconfigured: {
+          action: "payments.record",
+          permissions: [],
+          verify: hmacVerifier(() => undefined),
+        },
       },
     });
   });

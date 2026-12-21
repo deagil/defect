@@ -201,7 +201,14 @@ const runWrite = Effect.fn("runWrite")(function* (
     // Steps of each run are logged as acting for the user this action was accountable to.
     yield* tx
       .insert(workflowRuns)
-      .values(runs.map((run) => ({ ...run, actorId: log.actorId, actionLogId: log.id, createdAt: log.createdAt })))
+      .values(
+        runs.map((run) => ({
+          ...run,
+          actorId: log.actorId,
+          actionLogId: log.id,
+          createdAt: log.createdAt,
+        })),
+      )
       .onConflictDoNothing();
   }
   // dstack:end workflows

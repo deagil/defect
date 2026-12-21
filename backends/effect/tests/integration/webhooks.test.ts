@@ -4,10 +4,16 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
+// dstack:multi-tenant
+import { createPool } from "../../src/db/client.js";
+// dstack:end multi-tenant
 import { databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import { hmacVerifier } from "../../src/surfaces/webhook-source.js";
 import { webhookRoutes } from "../../src/surfaces/webhooks.js";
+// dstack:multi-tenant
+import { addOrg } from "../support/access.js";
+// dstack:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 
 const SECRET = "webhook-secret";
@@ -34,8 +40,22 @@ const actions = actionRegistry([
 
 const serve = (url: string) => {
   const sources = {
-    billing: { action: "payments.record", permissions: ["payments.record"], verify: hmacVerifier(() => SECRET) },
-    unconfigured: { action: "payments.record", permissions: [], verify: hmacVerifier(() => undefined) },
+    billing: {
+      action: "payments.record",
+      permissions: ["payments.record"],
+      verify: hmacVerifier(() => SECRET),
+      // dstack:multi-tenant
+      orgId: () => "org",
+      // dstack:end multi-tenant
+    },
+    unconfigured: {
+      action: "payments.record",
+      permissions: [],
+      verify: hmacVerifier(() => undefined),
+      // dstack:multi-tenant
+      orgId: () => "org",
+      // dstack:end multi-tenant
+    },
   };
   const layer = webhookRoutes({ actions, sources }).pipe(
     Layer.provideMerge(Layer.merge(databaseLayer(url), WorkflowEngine.layerMemory)),
@@ -50,6 +70,11 @@ describe("webhooks", () => {
   beforeAll(async () => {
     database = await temporaryDatabase();
     await migrate(database.url);
+    // dstack:multi-tenant
+    const pool = createPool(database.url);
+    await addOrg(pool, "org");
+    await pool.end();
+    // dstack:end multi-tenant
     app = serve(database.url);
   });
   afterAll(async () => {

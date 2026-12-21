@@ -66,7 +66,9 @@ export async function startServer(): Promise<Listener> {
   await syncAccess(pool, {
     permissions: declaredPermissions(Object.values(actions)),
     roles,
-    adminEmail: env.adminEmail,
+    // dstack:single-tenant
+    // adminEmail: env.adminEmail,
+    // dstack:end single-tenant
   });
   const db = createDb(pool);
   installErrorLog(pool);
@@ -84,7 +86,13 @@ export async function startServer(): Promise<Listener> {
   });
   app.notFound((c) => sendResult(c, err("not_found", "No such route")));
 
-  const actor = { auth, testAuth: env.testAuth };
+  const actor = {
+    auth,
+    testAuth: env.testAuth,
+    // dstack:multi-tenant
+    pool,
+    // dstack:end multi-tenant
+  };
   app.route("/", createHttpApp({ db, ...actor }));
   // dstack:feature mcp
   app.route("/", createMcpApp({ db, ...actor }));

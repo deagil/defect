@@ -9,6 +9,9 @@ import openapi from "../generated/openapi.json" with { type: "json" };
 // dstack:feature docs
 import { docsHtml } from "./docs-page.js";
 // dstack:end docs
+// dstack:multi-tenant
+import { callerOrg } from "./actor.js";
+// dstack:end multi-tenant
 import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 import { fromLimitedWebHandler } from "./body-limit.js";
 import { sendResult } from "./respond.js";
@@ -40,8 +43,12 @@ export function httpRoutes(options: ActorOptions) {
 
         const headers = new Headers(request.headers);
         const needsActor = findAction(actions, name)?.auth === "session";
+        const actorId = needsActor ? yield* Effect.promise(() => resolveActor(headers, options)) : null;
         const result = yield* runAction(actions, name, input.success, {
-          actorId: needsActor ? yield* Effect.promise(() => resolveActor(headers, options)) : null,
+          actorId,
+          // dstack:multi-tenant
+          orgId: yield* Effect.promise(() => callerOrg(headers, actorId, options)),
+          // dstack:end multi-tenant
           requestId: headers.get("x-request-id") ?? crypto.randomUUID(),
           idempotencyKey: headers.get("idempotency-key"),
           via: "http",

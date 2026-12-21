@@ -10,6 +10,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -423,13 +424,17 @@ export const permission = dstackSchema.table("permission", {
 });
 
 /** Roles hold permissions, and people hold roles. A managed role's permissions follow the code. */
-export const role = dstackSchema.table("role", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull().unique(),
-  description: text("description").notNull().default(""),
-  managed: boolean("managed").notNull().default(false),
-  createdAt: instant("created_at").notNull().defaultNow(),
-});
+export const role = dstackSchema.table(
+  "role",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    managed: boolean("managed").notNull().default(false),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [unique("role_name_key").on(table.name)],
+);
 
 export const rolePermission = dstackSchema.table(
   "role_permission",

@@ -14,8 +14,9 @@ export function createChatApp(options: ActorOptions & { db: Database }): Hono {
   app.post("/chat", async (c) => {
     const message = Message.safeParse(await c.req.json().catch(() => null));
     if (!message.success) return sendResult(c, err("invalid_input", "Send { action, input }"));
+    const actorId = await resolveActor(c.req.raw.headers, options);
     const result = await runAction(options.db, actions, message.data.action, message.data.input ?? {}, {
-      actorId: await resolveActor(c.req.raw.headers, options),
+      actorId,
       requestId: crypto.randomUUID(),
       idempotencyKey: c.req.header("idempotency-key") ?? null,
       via: "http",

@@ -40,8 +40,9 @@ export function httpRoutes(options: ActorOptions) {
 
         const headers = new Headers(request.headers);
         const needsActor = findAction(actions, name)?.auth === "session";
+        const actorId = needsActor ? yield* Effect.promise(() => resolveActor(headers, options)) : null;
         const result = yield* runAction(actions, name, input.success, {
-          actorId: needsActor ? yield* Effect.promise(() => resolveActor(headers, options)) : null,
+          actorId,
           requestId: headers.get("x-request-id") ?? crypto.randomUUID(),
           idempotencyKey: headers.get("idempotency-key"),
           via: "http",

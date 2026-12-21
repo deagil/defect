@@ -25,6 +25,8 @@ describe("roles", () => {
     });
   };
 
+  const newcomer = () => signUp(server.url);
+
   beforeAll(async () => {
     database = await temporaryDatabase();
     server = await bootServer({ DATABASE_URL: database.url });
@@ -59,7 +61,7 @@ describe("roles", () => {
   });
 
   it("lets an admin make a role and give it, with each change logged", async () => {
-    const support = await signUp(server.url);
+    const support = await newcomer();
     expect((await act(support, "errors.list", {})).status).toBe(403);
 
     const saved = await act(admin, "roles.save", { name: "support", permissions: ["errors.read"] });
@@ -88,7 +90,7 @@ describe("roles", () => {
   });
 
   it("refuses to let anyone give out a permission they do not hold", async () => {
-    const manager = await signUp(server.url);
+    const manager = await newcomer();
     await act(admin, "roles.save", { name: "manager", permissions: ["roles.write", "roles.assign"] });
     await act(admin, "roles.assign", { userId: manager.userId, role: "manager" });
 
@@ -114,7 +116,7 @@ describe("roles", () => {
   });
 
   it("gives a role from the grant script's helper", async () => {
-    const person = await signUp(server.url);
+    const person = await newcomer();
     expect(await giveRole(pool, person.email, "auditor")).toBe(person.userId);
     expect((await act(person, "errors.list", {})).status).toBe(200);
     await expect(giveRole(pool, "nobody@example.com", "auditor")).rejects.toThrow(/nobody@example.com/);

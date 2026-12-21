@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { grantPermission } from "../support/access.js";
 import { temporaryDatabase } from "../support/database.js";
 import { bootServer, type RunningServer, signUp } from "../support/server.js";
 
@@ -131,7 +132,7 @@ describe("MCP sign-in with OAuth", () => {
     expect(accessToken.split(".")).toHaveLength(3);
 
     expect(await callTool(accessToken, "errors.list")).toContain("forbidden");
-    await pool.query("INSERT INTO dstack.permission_grants VALUES ($1, 'errors.read')", [person.userId]);
+    await grantPermission(pool, person.userId, "errors.read");
     expect(await callTool(accessToken, "errors.list")).toContain("occurrences");
   });
 

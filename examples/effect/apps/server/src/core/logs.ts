@@ -1,10 +1,10 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
+import type { PgTable } from "drizzle-orm/pg-core";
 import { Cause, Clock, Effect, Layer, Schedule } from "effect";
 import { AppDb } from "../db/client.js";
 import { actionLog, changeLog, errorLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
 import { reportError } from "./errors.js";
-import type { Executor, ReadDb } from "./tracked-db.js";
+import { type Executor, type ReadDb, recordTableName } from "./tracked-db.js";
 
 /**
  * A record's changes, newest first. Yield it from a read action, whose permission decides who may
@@ -25,7 +25,7 @@ export function recordHistory(db: ReadDb, table: PgTable, recordId: string, opti
     })
     .from(changeLog)
     .leftJoin(actionLog, eq(actionLog.id, changeLog.actionLogId))
-    .where(and(eq(changeLog.recordTable, getTableConfig(table).name), eq(changeLog.recordId, recordId)))
+    .where(and(eq(changeLog.recordTable, recordTableName(table)), eq(changeLog.recordId, recordId)))
     .orderBy(desc(changeLog.createdAt), desc(changeLog.id))
     .limit(options.limit ?? 100);
 }
@@ -126,7 +126,7 @@ export const scrubPersonalData = Effect.fn("scrubPersonalData")(function* (perso
         yield* tx
           .update(changeLog)
           .set({ before: null, after: null })
-          .where(and(eq(changeLog.recordTable, getTableConfig(record.table).name), eq(changeLog.recordId, record.id)));
+          .where(and(eq(changeLog.recordTable, recordTableName(record.table)), eq(changeLog.recordId, record.id)));
       }
     }),
   );

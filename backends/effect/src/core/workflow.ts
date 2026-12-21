@@ -3,6 +3,9 @@ import { ClusterCron, type Sharding } from "effect/cluster";
 import { Activity, Workflow, WorkflowEngine } from "effect/workflow";
 import { eq } from "drizzle-orm";
 import { AppDb } from "../db/client.js";
+// dstack:multi-tenant
+import { organisation } from "../db/platform-schema.js";
+// dstack:end multi-tenant
 import { workflowRuns } from "../db/platform-schema.js";
 import type { ActionRegistry, WorkflowRef } from "./action.js";
 import { reportError } from "./errors.js";
@@ -77,9 +80,20 @@ export function defineWorkflow<I extends PlainStruct>(spec: Common<I> & Keyed<I>
   const { schedule } = spec;
   return {
     name: spec.name,
-    start: Effect.fnUntraced(function* (input) {
+    // dstack:single-tenant
+    // start: Effect.fnUntraced(function* (input) {
+    // dstack:end single-tenant
+    // dstack:multi-tenant
+    start: Effect.fnUntraced(function* (input, orgId) {
+      // dstack:end multi-tenant
       const engine = yield* WorkflowEngine.WorkflowEngine;
-      const executionId = yield* workflow.executionId(input);
+      // dstack:multi-tenant
+      // With the organisation, so that two with the same key each get their own run.
+      const executionId = `${orgId ?? ""}:${yield* workflow.executionId(input)}`;
+      // dstack:end multi-tenant
+      // dstack:single-tenant
+      // const executionId = yield* workflow.executionId(input);
+      // dstack:end single-tenant
       yield* engine
         .execute(workflow, { executionId, payload: input, discard: true, detached: true })
         .pipe(Effect.orDie);
@@ -148,7 +162,14 @@ export function step<S extends Schema.Constraint, E, R>(options: {
   });
 }
 
-type ActionStepOptions = { name: string; input: unknown };
+type ActionStepOptions = {
+  name: string;
+  input: unknown;
+  // dstack:multi-tenant
+  /** For a scheduled run, which acts for no organisation until it names one. */
+  orgId?: string;
+  // dstack:end multi-tenant
+};
 
 function makeActionStep<S extends Schema.Constraint>(
   options: ActionStepOptions,
@@ -161,7 +182,12 @@ function makeActionStep<S extends Schema.Constraint>(
     // A run an action started acts for that action's user. Other runs were started by a schedule.
     const db = yield* AppDb;
     const [started] = yield* db
-      .select({ actorId: workflowRuns.actorId })
+      .select({
+        actorId: workflowRuns.actorId,
+        // dstack:multi-tenant
+        orgId: workflowRuns.orgId,
+        // dstack:end multi-tenant
+      })
       .from(workflowRuns)
       .where(eq(workflowRuns.runId, executionId))
       .pipe(Effect.mapError((error) => new StepFailed({ message: error.message })));
@@ -173,6 +199,10 @@ function makeActionStep<S extends Schema.Constraint>(
       via: started ? "workflow" : "schedule",
       viaRef: executionId,
       onBehalfOf: started?.actorId ?? null,
+      // dstack:multi-tenant
+      // A run started in an organisation stays in it.
+      orgId: started ? started.orgId : (options.orgId ?? null),
+      // dstack:end multi-tenant
     });
     if (result.ok) return result.value;
     const message = `${options.name} failed: ${result.error.code}: ${result.error.message}`;
@@ -180,7 +210,12 @@ function makeActionStep<S extends Schema.Constraint>(
     return yield* result.error.code === "internal" ? new StepFailed({ message }) : new ActionRefused({ message });
   });
   return Activity.make({
-    name: `action:${options.name}`,
+    // dstack:multi-tenant
+    name: options.orgId ? `action:${options.name}:${options.orgId}` : `action:${options.name}`,
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // name: `action:${options.name}`,
+    // dstack:end single-tenant
     success,
     execute: attempt.pipe(
       Effect.flatMap((value) => Schema.decodeUnknownEffect(success)(value)),
@@ -210,3 +245,19 @@ export function actionStep(options: ActionStepOptions & { success?: Schema.Const
     return yield* makeActionStep(options, options.success ?? Schema.Unknown, grants);
   });
 }
+// dstack:multi-tenant
+
+/**
+ * Every organisation's id, read once per run, for scheduled workflows: `for (const orgId of yield* orgIds)`.
+ * @public Apps call this from their workflows.
+ */
+export const orgIds = step({
+  name: "org-ids",
+  success: Schema.Array(Schema.String),
+  execute: Effect.gen(function* () {
+    const db = yield* AppDb;
+    const rows = yield* db.select({ id: organisation.id }).from(organisation).orderBy(organisation.id);
+    return rows.map((row) => row.id);
+  }),
+});
+// dstack:end multi-tenant

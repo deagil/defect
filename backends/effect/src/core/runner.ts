@@ -32,6 +32,9 @@ import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
 import { currentTraceId } from "./trace.js";
 import { err, ok, type Result } from "./result.js";
+// dstack:multi-tenant
+import { scopeToOrg } from "./tenancy.js";
+// dstack:end multi-tenant
 import { type Executor, type RecordChange, trackWrites } from "./tracked-db.js";
 
 function redactedValues(action: ActionDef, input: unknown): Set<string> {
@@ -79,6 +82,9 @@ function logRow(
     action: action.name,
     kind: action.kind,
     actorId: accountableUser(request),
+    // dstack:multi-tenant
+    orgId: request.orgId,
+    // dstack:end multi-tenant
     via: request.via,
     viaRef: request.viaRef ?? null,
     client: request.client ?? null,
@@ -98,17 +104,42 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
   if (action.auth === "public") return true;
   if (!action.permission || !request.actorId) return false;
   if (request.grants) return request.grants.includes(action.permission);
+  // dstack:multi-tenant
+  if (!request.orgId) return false;
+  // dstack:end multi-tenant
   const db = yield* AppDb;
   // From a role the person holds, or from a direct grant.
   const viaRole = db
     .select({ permission: rolePermission.permission })
     .from(userRole)
     .innerJoin(rolePermission, eq(rolePermission.roleId, userRole.roleId))
-    .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, action.permission)));
+    // dstack:single-tenant
+    // .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, action.permission)));
+    // dstack:end single-tenant
+    // dstack:multi-tenant
+    .where(
+      and(
+        eq(userRole.orgId, request.orgId),
+        eq(userRole.userId, request.actorId),
+        eq(rolePermission.permission, action.permission),
+      ),
+    );
+  // dstack:end multi-tenant
   const direct = db
     .select({ permission: permissionGrants.permission })
     .from(permissionGrants)
-    .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, action.permission)));
+    // dstack:single-tenant
+    // .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, action.permission)));
+    // dstack:end single-tenant
+    // dstack:multi-tenant
+    .where(
+      and(
+        eq(permissionGrants.orgId, request.orgId),
+        eq(permissionGrants.actorId, request.actorId),
+        eq(permissionGrants.permission, action.permission),
+      ),
+    );
+  // dstack:end multi-tenant
   const rows = yield* viaRole.unionAll(direct).limit(1);
   return rows.length > 0;
 });
@@ -126,13 +157,29 @@ const runWrite = Effect.fn("runWrite")(function* (
   const inputHash = hashInput(prepared.input);
 
   // Simultaneous calls with the same key queue here, so the handler runs once.
-  const lock = canonicalJson([actor, action.name, key]);
+  // dstack:multi-tenant
+  const org = request.orgId ?? "";
+  const lock = canonicalJson([org, actor, action.name, key]);
+  // dstack:end multi-tenant
+  // dstack:single-tenant
+  // const lock = canonicalJson([actor, action.name, key]);
+  // dstack:end single-tenant
   yield* tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`);
   const [stored] = yield* tx
     .select()
     .from(idempotencyKeys)
     .where(
-      and(eq(idempotencyKeys.actorId, actor), eq(idempotencyKeys.action, action.name), eq(idempotencyKeys.key, key)),
+      // dstack:multi-tenant
+      and(
+        eq(idempotencyKeys.orgId, org),
+        eq(idempotencyKeys.actorId, actor),
+        eq(idempotencyKeys.action, action.name),
+        eq(idempotencyKeys.key, key),
+      ),
+      // dstack:end multi-tenant
+      // dstack:single-tenant
+      // and(eq(idempotencyKeys.actorId, actor), eq(idempotencyKeys.action, action.name), eq(idempotencyKeys.key, key)),
+      // dstack:end single-tenant
     );
   if (stored) {
     if (stored.inputHash !== inputHash) {
@@ -150,7 +197,13 @@ const runWrite = Effect.fn("runWrite")(function* (
   const runs: { runId: string; workflow: string }[] = [];
   // dstack:end workflows
   const value = yield* prepared.run({
-    db: trackWrites(tx, changes, secrets),
+    // dstack:multi-tenant
+    db: trackWrites(scopeToOrg(tx, request.orgId), changes, secrets),
+    orgId: request.orgId,
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // db: trackWrites(tx, changes, secrets),
+    // dstack:end single-tenant
     actorId: request.actorId,
     requestId: request.requestId,
     idempotencyKey: key,
@@ -162,7 +215,12 @@ const runWrite = Effect.fn("runWrite")(function* (
     // The engine saves the request with this transaction's connection, and servers only pick up
     // saved requests. Nothing can start before the commit, or at all after a rollback.
     startWorkflow: (workflow, input) =>
-      workflow.start(input).pipe(
+      // dstack:single-tenant
+      // workflow.start(input).pipe(
+      // dstack:end single-tenant
+      // dstack:multi-tenant
+      workflow.start(input, request.orgId).pipe(
+        // dstack:end multi-tenant
         Effect.provideService(WorkflowEngine.WorkflowEngine, engine),
         Effect.map((runId) => {
           runs.push({ runId, workflow: workflow.name });
@@ -180,6 +238,9 @@ const runWrite = Effect.fn("runWrite")(function* (
         id: randomUUID(),
         createdAt: log.createdAt,
         actionLogId: log.id,
+        // dstack:multi-tenant
+        orgId: log.orgId,
+        // dstack:end multi-tenant
         before: toJson(change.before),
         after: toJson(change.after),
       })),
@@ -191,6 +252,9 @@ const runWrite = Effect.fn("runWrite")(function* (
         id: randomUUID(),
         createdAt: log.createdAt,
         actionLogId: log.id,
+        // dstack:multi-tenant
+        orgId: log.orgId,
+        // dstack:end multi-tenant
         name: event.name,
         payload: toJson(event.payload),
       })),
@@ -201,11 +265,24 @@ const runWrite = Effect.fn("runWrite")(function* (
     // Steps of each run are logged as acting for the user this action was accountable to.
     yield* tx
       .insert(workflowRuns)
-      .values(runs.map((run) => ({ ...run, actorId: log.actorId, actionLogId: log.id, createdAt: log.createdAt })))
+      .values(
+        runs.map((run) => ({
+          ...run,
+          actorId: log.actorId,
+          // dstack:multi-tenant
+          orgId: log.orgId,
+          // dstack:end multi-tenant
+          actionLogId: log.id,
+          createdAt: log.createdAt,
+        })),
+      )
       .onConflictDoNothing();
   }
   // dstack:end workflows
   yield* tx.insert(idempotencyKeys).values({
+    // dstack:multi-tenant
+    orgId: org,
+    // dstack:end multi-tenant
     actorId: actor,
     action: action.name,
     key,
@@ -231,7 +308,18 @@ const perform = Effect.fn("perform")(function* (
   if (action.kind === "read") {
     const prepared = yield* action.prepare(rawInput);
     return yield* db.transaction(
-      (tx) => prepared.run({ db: tx, actorId: request.actorId, requestId: request.requestId }),
+      // dstack:multi-tenant
+      (tx) =>
+        prepared.run({
+          db: scopeToOrg(tx, request.orgId),
+          actorId: request.actorId,
+          orgId: request.orgId,
+          requestId: request.requestId,
+        }),
+      // dstack:end multi-tenant
+      // dstack:single-tenant
+      // (tx) => prepared.run({ db: tx, actorId: request.actorId, requestId: request.requestId }),
+      // dstack:end single-tenant
       { accessMode: "read only" },
     );
   }
@@ -292,6 +380,11 @@ const run = Effect.fnUntraced(function* (
   const action = findAction(actions, name);
   if (!action) return err("not_found", `Unknown action ${name}`);
   if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
+  // dstack:multi-tenant
+  if (action.auth === "session" && !request.orgId) {
+    return err("forbidden", "Choose an organisation you belong to: set it active, or name it in x-dstack-org");
+  }
+  // dstack:end multi-tenant
 
   // Redacted input fields and sensitive column values, kept out of any error report.
   const secrets = redactedValues(action, rawInput);
@@ -307,6 +400,9 @@ const run = Effect.fnUntraced(function* (
           sourceRef: name,
           requestId: request.requestId,
           traceId,
+          // dstack:multi-tenant
+          orgId: request.orgId,
+          // dstack:end multi-tenant
           error: Cause.squash(cause),
           secrets,
         }),

@@ -9,6 +9,9 @@ import { installErrorLog } from "../../src/core/errors.js";
 import { defineWorkflow } from "../../src/core/workflow.js";
 import { workflows } from "../../src/workflows/index.js";
 import { z } from "zod";
+// dstack:multi-tenant
+import { addOrg } from "../support/access.js";
+// dstack:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 
 const savedShapes = savedHistories().map(({ history }) => ({
@@ -31,6 +34,20 @@ const flaky = defineWorkflow({
   },
 });
 
+// dstack:multi-tenant
+let withoutOrg: unknown;
+const everyOrg = defineWorkflow({
+  name: "test-every-org",
+  input: z.object({}),
+  permissions: ["roles.read"],
+  schedule: { cron: "0 0 1 1 *", input: () => ({}) },
+  handler: async (ctx) => {
+    for (const orgId of await ctx.orgIds()) await ctx.runAction("roles.list", {}, { orgId });
+    withoutOrg = await ctx.runAction("roles.list", {}).catch((error: unknown) => String(error));
+  },
+});
+// dstack:end multi-tenant
+
 describe("scheduled workflows", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let pool: ReturnType<typeof createPool>;
@@ -45,7 +62,12 @@ describe("scheduled workflows", () => {
       databaseUrl: database.url,
       db: createDb(pool),
       actions,
-      workflows: [...workflows, flaky],
+      // dstack:multi-tenant
+      workflows: [...workflows, flaky, everyOrg],
+      // dstack:end multi-tenant
+      // dstack:single-tenant
+      // workflows: [...workflows, flaky],
+      // dstack:end single-tenant
     });
   }, 60_000);
   afterAll(async () => {
@@ -68,6 +90,18 @@ describe("scheduled workflows", () => {
       },
     ]);
   });
+
+  // dstack:multi-tenant
+  it("acts for each organisation in turn, and for none without being told", async () => {
+    await addOrg(pool, "a");
+    await addOrg(pool, "b");
+    const handle = await DBOS.triggerSchedule("test-every-org");
+    await handle.getResult();
+    expect(withoutOrg).toMatch(/roles.list failed: forbidden/);
+    const steps = (await DBOS.listWorkflowSteps(handle.workflowID)) ?? [];
+    expect(steps[0]?.output).toEqual(["a", "b"]);
+  });
+  // dstack:end multi-tenant
 
   const scheduled = workflows.filter((workflow) => workflow.schedule).map((workflow) => [workflow.name]);
 

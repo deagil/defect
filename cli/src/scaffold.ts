@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { appFiles } from "./app-files.js";
 import { writeLock } from "./checks-lock.js";
 import { addFeature, features, removeFeature, repoRoot, writeManifest } from "./features.js";
 import type { NewOptions } from "./index.js";
+import { applyTenancy } from "./tenancy.js";
 
 const SKIP = new Set(["node_modules", "dist", ".next", ".output", ".tanstack"]);
 const TEMPLATE_NAME = "dstack-app";
@@ -45,6 +46,10 @@ const bunScripts: Record<string, string> = {
 function writeServer(target: string, options: NewOptions): void {
   const server = join(target, "apps/server");
   copy(join("backends", options.backend), server);
+  // The backend keeps generated files for both kinds of app: src/generated/ is the single-tenant one.
+  const generated = join(server, "multi-tenant/generated");
+  if (options.multiTenant) cpSync(generated, join(server, "src/generated"), { recursive: true });
+  rmSync(join(server, "multi-tenant"), { recursive: true });
   editManifest(join(server, "package.json"), (manifest) => {
     manifest.name = `@${options.name}/server`;
     if (options.runtime === "bun") {
@@ -79,6 +84,15 @@ export function scaffold(options: NewOptions): void {
     writeFileSync(join(target, path), contents);
   }
 
+  applyTenancy(target, options.multiTenant ?? false, [
+    "apps/server/src",
+    "apps/server/tests",
+    "checks",
+    "docs",
+    ".agents",
+    "AGENTS.md",
+  ]);
+
   // The backend was copied whole, so the app starts with every server feature. Features are then
   // removed and added the way `dstack remove` and `dstack add` do it, so there is one mechanism.
   const serverFeatures = features.filter((feature) => feature.name !== "web").map((feature) => feature.name);
@@ -87,6 +101,7 @@ export function scaffold(options: NewOptions): void {
     backend: options.backend,
     runtime: options.runtime,
     features: Object.fromEntries(serverFeatures.map((name) => [name, {}])),
+    ...(options.multiTenant ? { multiTenant: true } : {}),
   });
   for (const name of serverFeatures) if (!options.features.includes(name)) removeFeature(target, name);
   if (options.web !== "none") addFeature(target, "web", { template: options.web });

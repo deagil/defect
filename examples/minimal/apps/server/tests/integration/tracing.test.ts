@@ -14,7 +14,10 @@ import { migrate } from "../../src/db/migrate.js";
 import { actionLog } from "../../src/db/platform-schema.js";
 import { temporaryDatabase } from "../support/database.js";
 
-const items = pgTable("items", { id: text("id").primaryKey(), amount: integer("amount").notNull() });
+const items = pgTable("items", {
+  id: text("id").primaryKey(),
+  amount: integer("amount").notNull(),
+});
 
 const actions = actionRegistry([
   defineAction({
@@ -65,7 +68,12 @@ describe("tracing", () => {
 
   it("gives an action run one span, with its queries beneath it, and logs its trace id", async () => {
     exporter.reset();
-    const request = { actorId: null, requestId: "r1", idempotencyKey: "k1", via: "http" as const };
+    const request = {
+      actorId: null,
+      requestId: "r1",
+      idempotencyKey: "k1",
+      via: "http" as const,
+    };
     expect(await runAction(db, actions, "items.bump", { id: "a" }, request)).toEqual(ok({ amount: 2 }));
 
     const spans = exporter.getFinishedSpans();

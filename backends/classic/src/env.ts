@@ -39,6 +39,8 @@ export function readEnv(env: NodeJS.ProcessEnv = process.env) {
     authSecret: readAuthSecret(env.BETTER_AUTH_SECRET, development),
     authUrl: env.BETTER_AUTH_URL ?? `http://localhost:${port}`,
     testAuth,
-    adminEmail: env.ADMIN_EMAIL || undefined,
+    // dstack:single-tenant
+    // adminEmail: env.ADMIN_EMAIL || undefined,
+    // dstack:end single-tenant
   };
 }

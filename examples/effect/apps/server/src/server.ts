@@ -52,9 +52,16 @@ export const AppLive = Layer.unwrap(
     );
     // Before serving, so a permission removed from the code but still held stops the deploy.
     yield* Effect.promise(() =>
-      syncAccess(pool, { permissions: declaredPermissions(Object.values(actions)), roles, adminEmail: env.adminEmail }),
+      syncAccess(pool, {
+        permissions: declaredPermissions(Object.values(actions)),
+        roles,
+        adminEmail: env.adminEmail,
+      }),
     );
-    const actor = { auth: createAuth(pool, env.authSecret, env.authUrl), testAuth: env.testAuth };
+    const actor = {
+      auth: createAuth(pool, env.authSecret, env.authUrl),
+      testAuth: env.testAuth,
+    };
 
     const routes = Layer.mergeAll(
       httpRoutes(actor),

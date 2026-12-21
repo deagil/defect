@@ -252,10 +252,11 @@ Actions declare permissions. Roles hold permissions, and people hold roles. Ever
 - When the server starts, `syncAccess` (`core/access.ts`) refreshes `dstack.permission` from the actions, in one transaction that other instances wait for. A permission no action declares any more is dropped, unless a role or a direct grant still holds it: then the server does not start, and the error names each holder. Remove it from them, or declare it again.
 - `src/roles.ts` lists the roles the app starts with: `admin`, `member` and `auditor`. Missing ones are created at start. `admin` is managed: it holds every declared permission, follows the code, and cannot be edited. The others start with the listed permissions and are then the admins' to change.
 - Roles change only through the `roles.list`, `roles.save`, `roles.assign` and `roles.unassign` actions, so every change is in `action_log` and `change_log`. Nobody can grant a permission they do not hold: `roles.save` with one, or `roles.assign` or `roles.unassign` of a role holding one, is `forbidden`. The last holder of `admin` cannot lose it.
-- The first admin: sign up, then run the `grant` script (`pnpm grant you@example.com [role]`), or set `ADMIN_EMAIL`, start the server and unset it. Both give the role only to someone who has already signed up.
 - Direct grants in `dstack.permission_grants` are for exceptions, written by hand. Roles are the usual way.
 - Action handlers cannot write the `dstack` or `auth` schemas, except the four tables above, for the roles actions.
 - The auth tables live in the `auth` schema of `0001_init.sql`, including those for passkeys and OAuth, so adding or removing either feature needs no migration.
+
+To make the first admin, sign up, then run the `grant` script (`pnpm grant you@example.com [role]`), or set `ADMIN_EMAIL`, start the server and unset it. Both give the role only to someone who has already signed up.
 
 ### MCP sign-in
 
