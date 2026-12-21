@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appFiles } from "./app-files.js";
+import { writeLock } from "./checks-lock.js";
 import type { NewOptions } from "./index.js";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -92,6 +93,8 @@ export function scaffold(options: NewOptions): void {
     mkdirSync(dirname(join(target, path)), { recursive: true });
     writeFileSync(join(target, path), contents);
   }
+  writeLock(target);
+
   const env = readFileSync(join(target, ".env.example"), "utf8");
   const secret = randomBytes(32).toString("base64url");
   writeFileSync(join(target, ".env"), env.replace("BETTER_AUTH_SECRET=", `BETTER_AUTH_SECRET=${secret}`), {

@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { appFiles } from "../cli/src/app-files.js";
+import { LOCK_FILE, lockText } from "../cli/src/checks-lock.js";
 import type { Backend } from "../cli/src/index.js";
 
 const root = join(import.meta.dirname, "..");
@@ -92,7 +93,10 @@ function syncExample(example: string, backend: Backend, name: string, skill: str
     mirror(`backends/${backend}/${path}`, `${example}/apps/server/${path}`, owned);
   }
   const skills = ["dstack-core", "fast-ci-checks", skill].map((folder) => `.agents/skills/${folder}`);
-  for (const path of ["checks", "AGENTS.md", "docs/SPEC.md", ...skills]) mirror(path, `${example}/${path}`);
+  mirror("checks", `${example}/checks`, [`${example}/${LOCK_FILE}`]);
+  for (const path of ["AGENTS.md", "docs/SPEC.md", ...skills]) mirror(path, `${example}/${path}`);
+  // The source checks/ has the same files as the example's, so its fingerprints are the example's lock.
+  put(join(root, example, LOCK_FILE), Buffer.from(lockText(root)));
 
   const rendered = appFiles({ name, dir: example, backend, web: "none", runtime: "node" });
   for (const [path, contents] of Object.entries(rendered)) {
