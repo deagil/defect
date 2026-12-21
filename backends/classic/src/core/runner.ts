@@ -143,9 +143,15 @@ async function runWrite(
     );
   }
   for (const workflow of workflows) await enqueueWorkflow(client, workflow);
-  await tx
-    .insert(idempotencyKeys)
-    .values({ actorId: actor, action: action.name, key, inputHash, response: result.value, createdAt: audit.at });
+  await tx.insert(idempotencyKeys).values({
+    actorId: actor,
+    action: action.name,
+    key,
+    inputHash,
+    // Stored redacted, so a replay of this key returns "[redacted]" for those fields.
+    response: redact(action, result.value),
+    createdAt: audit.at,
+  });
   return result;
 }
 

@@ -54,6 +54,11 @@ On every call it:
 
 Handlers write through `ctx.db`, which logs every inserted, updated, and deleted row itself. A table needs a primary key to be written this way, and updates and deletes need a `where`.
 
+### Redaction
+
+- An action's `redact` list replaces those top-level input and output fields with `"[redacted]"` in `audit_log` and in the response stored for its idempotency key. A replay of that key returns the redacted response, so a value such as a token is only ever returned once.
+- A table wrapped in `sensitive(table, ["column"])` (from `core/sensitive.ts`) has those columns replaced with `"[redacted]"` in `record_changes.before` and `after`. The handler still gets the real rows.
+
 Unexpected failures are logged with the request id and reported as `internal`, without details.
 
 ### Platform tables
@@ -63,7 +68,7 @@ Unexpected failures are logged with the request id and reported as `internal`, w
 | `audit_log`         | One row per write attempt: actor, action, redacted input and result, idempotency key, request id |
 | `record_changes`    | One row per changed record, with `before` and `after`, linked to its audit row                   |
 | `domain_events`     | Events an action emitted. Nothing consumes them yet                                              |
-| `idempotency_keys`  | Actor, action, key, input hash, and response. Pruned after 30 days                               |
+| `idempotency_keys`  | Actor, action, key, input hash, and the redacted response. Pruned after 30 days                  |
 | `permission_grants` | Which actor holds which permission                                                               |
 
 ## 4. Import graph

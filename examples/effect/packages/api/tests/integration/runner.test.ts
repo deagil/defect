@@ -7,10 +7,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type ActionDef, actionRegistry, defineAction, failure, type WriteSpec } from "../../src/core/action.js";
 import { ok } from "../../src/core/result.js";
 import { runAction } from "../../src/core/runner.js";
+import { sensitive } from "../../src/core/sensitive.js";
 import { actionStep, AppActions } from "../../src/core/workflow.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
-import { auditLog, domainEvents, permissionGrants, recordChanges } from "../../src/db/platform-schema.js";
+import {
+  auditLog,
+  domainEvents,
+  idempotencyKeys,
+  permissionGrants,
+  recordChanges,
+} from "../../src/db/platform-schema.js";
 import { temporaryDatabase } from "../support/database.js";
 
 const items = pgTable("items", { id: text("id").primaryKey(), amount: integer("amount").notNull() });
@@ -20,6 +27,9 @@ const Input = Schema.Struct({
   secret: Schema.optionalKey(Schema.String),
 });
 const Output = Schema.Struct({ amount: Schema.Finite });
+const vault = sensitive(pgTable("vault", { id: text("id").primaryKey(), secret: text("secret").notNull() }), [
+  "secret",
+]);
 const Positive = Schema.Struct({ amount: Schema.Finite.check(Schema.isGreaterThan(0)) });
 
 let handlerRuns = 0;
@@ -39,6 +49,25 @@ const write = (name: string, handler: WriteSpec<typeof Input, typeof Output>["ha
   });
 
 const list: ActionDef[] = [
+  defineAction({
+    name: "vault.put",
+    kind: "write",
+    auth: "session",
+    permission: "items.write",
+    description: "Stores a secret and returns a token once.",
+    input: Schema.Struct({ id: Schema.String, secret: Schema.String }),
+    output: Schema.Struct({ id: Schema.String, token: Schema.String }),
+    redact: ["secret", "token"],
+    handler: Effect.fnUntraced(function* (ctx, input) {
+      yield* ctx.db.delete(vault).where(eq(vault.id, input.id));
+      yield* ctx.db.insert(vault).values({ id: input.id, secret: input.secret });
+      yield* ctx.db
+        .update(vault)
+        .set({ secret: `${input.secret}!` })
+        .where(eq(vault.id, input.id));
+      return { id: input.id, token: `token-for-${input.secret}` };
+    }),
+  }),
   write(
     "items.add",
     Effect.fnUntraced(function* (ctx, input) {
@@ -119,11 +148,15 @@ describe("runAction", () => {
     pool = createPool(database.url);
     db = connect(pool);
     runtime = start(database.url);
-    await pool.query("CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); CREATE SEQUENCE items_seq");
+    await pool.query(
+      "CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); CREATE SEQUENCE items_seq; CREATE TABLE vault (id text PRIMARY KEY, secret text NOT NULL)",
+    );
   });
   beforeEach(async () => {
     handlerRuns = 0;
-    await pool.query("TRUNCATE items, audit_log, record_changes, domain_events, idempotency_keys, permission_grants");
+    await pool.query(
+      "TRUNCATE items, vault, audit_log, record_changes, domain_events, idempotency_keys, permission_grants",
+    );
     await db.insert(items).values([
       { id: "one", amount: 1 },
       { id: "two", amount: 2 },
@@ -158,6 +191,25 @@ describe("runAction", () => {
     ]);
   });
 
+  it("keeps sensitive columns and redacted output out of the change log and stored response", async () => {
+    await db.insert(vault).values({ id: "v", secret: "old-plain" });
+    const first = await run("vault.put", { id: "v", secret: "hunter2" });
+    expect(first).toEqual(ok({ id: "v", token: "token-for-hunter2" }));
+
+    const changes = await db.select().from(recordChanges);
+    expect(changes.map((change) => change.op).toSorted()).toEqual(["delete", "insert", "update"]);
+    const rows = changes.flatMap((change) => [change.before, change.after]).filter((row) => row !== null);
+    expect(rows).toHaveLength(4);
+    expect(rows).toEqual(Array.from({ length: 4 }, () => expect.objectContaining({ secret: "[redacted]" })));
+    const [stored] = await db.select().from(idempotencyKeys);
+    expect(stored?.response).toEqual({ id: "v", token: "[redacted]" });
+    expect(JSON.stringify([changes, stored])).not.toMatch(/hunter2|old-plain/);
+
+    // A replay returns the stored, redacted response.
+    expect(await run("vault.put", { id: "v", secret: "hunter2" })).toEqual(ok({ id: "v", token: "[redacted]" }));
+    // The handler still got real rows back.
+    expect((await db.select().from(vault))[0]?.secret).toBe("hunter2!");
+  });
   it("logs inserts and deletes", async () => {
     await run("items.replace", { id: "one" });
     const changes = await db.select({ op: recordChanges.op }).from(recordChanges);

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { type ActionDef, actionRegistry, defineAction, type WriteSpec } from "../../src/core/action.js";
 import { err, ok } from "../../src/core/result.js";
 import { runAction } from "../../src/core/runner.js";
+import { sensitive } from "../../src/core/sensitive.js";
 import { bindWorkflowEnqueuer } from "../../src/core/workflow.js";
 import { createDb, createPool, type Database } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
@@ -20,6 +21,9 @@ import { temporaryDatabase } from "../support/database.js";
 const items = pgTable("items", { id: text("id").primaryKey(), amount: integer("amount").notNull() });
 const Input = z.object({ id: z.string(), amount: z.number().optional(), secret: z.string().optional() });
 const Output = z.object({ amount: z.number() });
+const vault = sensitive(pgTable("vault", { id: text("id").primaryKey(), secret: text("secret").notNull() }), [
+  "secret",
+]);
 
 let handlerRuns = 0;
 
@@ -70,6 +74,25 @@ const list: ActionDef[] = [
     return ok({ amount: 1 });
   }),
   defineAction({
+    name: "vault.put",
+    kind: "write",
+    auth: "session",
+    permission: "items.write",
+    description: "Stores a secret and returns a token once.",
+    input: z.object({ id: z.string(), secret: z.string() }),
+    output: z.object({ id: z.string(), token: z.string() }),
+    redact: ["secret", "token"],
+    handler: async (ctx, input) => {
+      await ctx.db.delete(vault).where(eq(vault.id, input.id));
+      await ctx.db.insert(vault).values({ id: input.id, secret: input.secret });
+      await ctx.db
+        .update(vault)
+        .set({ secret: `${input.secret}!` })
+        .where(eq(vault.id, input.id));
+      return ok({ id: input.id, token: `token-for-${input.secret}` });
+    },
+  }),
+  defineAction({
     name: "items.badOutput",
     kind: "read",
     auth: "public",
@@ -103,11 +126,15 @@ describe("runAction", () => {
     await migrate(database.url);
     pool = createPool(database.url);
     db = createDb(pool);
-    await pool.query("CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); CREATE SEQUENCE items_seq");
+    await pool.query(
+      "CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); CREATE SEQUENCE items_seq; CREATE TABLE vault (id text PRIMARY KEY, secret text NOT NULL)",
+    );
   });
   beforeEach(async () => {
     handlerRuns = 0;
-    await pool.query("TRUNCATE items, audit_log, record_changes, domain_events, idempotency_keys, permission_grants");
+    await pool.query(
+      "TRUNCATE items, vault, audit_log, record_changes, domain_events, idempotency_keys, permission_grants",
+    );
     await db.insert(items).values([
       { id: "one", amount: 1 },
       { id: "two", amount: 2 },
@@ -139,6 +166,26 @@ describe("runAction", () => {
     expect(await db.select().from(auditLog)).toMatchObject([
       { actorId: "alice", input: { id: "one", secret: "[redacted]" }, result: { ok: true } },
     ]);
+  });
+
+  it("keeps sensitive columns and redacted output out of the change log and stored response", async () => {
+    await db.insert(vault).values({ id: "v", secret: "old-plain" });
+    const first = await run("vault.put", { id: "v", secret: "hunter2" });
+    expect(first).toEqual(ok({ id: "v", token: "token-for-hunter2" }));
+
+    const changes = await db.select().from(recordChanges);
+    expect(changes.map((change) => change.op).toSorted()).toEqual(["delete", "insert", "update"]);
+    const rows = changes.flatMap((change) => [change.before, change.after]).filter((row) => row !== null);
+    expect(rows).toHaveLength(4);
+    expect(rows).toEqual(Array.from({ length: 4 }, () => expect.objectContaining({ secret: "[redacted]" })));
+    const [stored] = await db.select().from(idempotencyKeys);
+    expect(stored?.response).toEqual({ id: "v", token: "[redacted]" });
+    expect(JSON.stringify([changes, stored])).not.toMatch(/hunter2|old-plain/);
+
+    // A replay returns the stored, redacted response.
+    expect(await run("vault.put", { id: "v", secret: "hunter2" })).toEqual(ok({ id: "v", token: "[redacted]" }));
+    // The handler still got real rows back.
+    expect((await db.select().from(vault))[0]?.secret).toBe("hunter2!");
   });
 
   it("logs inserts and deletes", async () => {

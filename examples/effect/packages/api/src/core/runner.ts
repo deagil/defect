@@ -128,9 +128,15 @@ const runWrite = Effect.fn("runWrite")(function* (
       })),
     );
   }
-  yield* tx
-    .insert(idempotencyKeys)
-    .values({ actorId: actor, action: action.name, key, inputHash, response: value, createdAt: audit.at });
+  yield* tx.insert(idempotencyKeys).values({
+    actorId: actor,
+    action: action.name,
+    key,
+    inputHash,
+    // Stored redacted, so a replay of this key returns "[redacted]" for those fields.
+    response: redact(action, value),
+    createdAt: audit.at,
+  });
   return value;
 });
 
