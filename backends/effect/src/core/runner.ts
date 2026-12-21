@@ -79,8 +79,12 @@ const runWrite = Effect.fn("runWrite")(function* (
       and(eq(idempotencyKeys.actorId, actor), eq(idempotencyKeys.action, action.name), eq(idempotencyKeys.key, key)),
     );
   if (stored) {
-    if (stored.inputHash === inputHash) return stored.response;
-    return yield* failure("conflict", "This idempotency key was already used with different input");
+    if (stored.inputHash !== inputHash) {
+      return yield* failure("conflict", "This idempotency key was already used with different input");
+    }
+    // Anonymous callers share one key space, so a stored response could belong to someone else.
+    if (request.actorId === null) return yield* failure("conflict", "This request was already processed");
+    return stored.response;
   }
 
   const changes: RecordChange[] = [];
