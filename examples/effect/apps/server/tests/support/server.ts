@@ -29,9 +29,22 @@ export type RunningServer = {
   exited: Promise<number | NodeJS.Signals>;
 };
 
-/** Boots the real entry point in its own process, the way a deploy does. */
+/**
+ * Boots the real entry point in its own process, the way a deploy does. The port is free when
+ * picked but can be taken before the server binds it (by any outgoing connection), so a boot that
+ * fails with EADDRINUSE is tried again on a new port.
+ */
 export async function bootServer(env: Record<string, string>): Promise<RunningServer> {
-  const port = await freePort();
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await bootOnce(env, await freePort());
+    } catch (error) {
+      if (attempt >= 3 || !String(error).includes("EADDRINUSE")) throw error;
+    }
+  }
+}
+
+async function bootOnce(env: Record<string, string>, port: number): Promise<RunningServer> {
   const url = `http://localhost:${port}`;
   const flags = "bun" in process.versions ? [] : ["--import", "tsx"];
   const child: ChildProcess = spawn(process.execPath, [...flags, "src/index.ts"], {
