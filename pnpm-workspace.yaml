@@ -2,6 +2,6 @@ packages:
   - cli
   - backends/*
   - examples/minimal
-  - examples/minimal/packages/api
+  - examples/minimal/apps/server
   - examples/effect
-  - examples/effect/packages/api
+  - examples/effect/apps/server

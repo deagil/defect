@@ -2,7 +2,7 @@
 
 dstack is a living specification and starter for applications that coding agents can change safely. Agents take the shortest path. The repository makes that path the correct one.
 
-This document says why. `SPEC.md` says what a conforming app must guarantee. `AGENTS.md` is the operating manual. Checks in `checks/` fail when the structure drifts.
+This document says why. `docs/SPEC.md` says what a conforming app must guarantee. `AGENTS.md` is the operating manual. Checks in `checks/` fail when the structure drifts.
 
 ## Agent-first development
 
@@ -10,12 +10,12 @@ A person working through an agent should be able to trust the result without rea
 
 dstack apps share one shape:
 
-- `packages/api/src/actions/` is the single source of truth for business reads and writes.
-- `packages/api/src/core/` runs those actions, writes the audit log and record-change log in the same transaction, and projects the action list into `generated/`.
-- `packages/api/src/surfaces/` adapts HTTP, MCP, chat, and webhooks. Surfaces contain no business logic.
-- `packages/api/src/integrations/` is the only place an external SDK may be imported. Every outbound call has a deadline and an idempotency key.
-- `packages/api/src/workflows/` holds durable multi-step flows and scheduled cron.
-- `packages/web/` is standard React. It consumes the generated typed HTTP client and stays decoupled from the backend choice.
+- `apps/server/src/actions/` is the single source of truth for business reads and writes.
+- `apps/server/src/core/` runs those actions, writes the audit log and record-change log in the same transaction, and projects the action list into `generated/`.
+- `apps/server/src/surfaces/` adapts HTTP, MCP, chat, and webhooks. Surfaces contain no business logic.
+- `apps/server/src/integrations/` is the only place an external SDK may be imported. Every outbound call has a deadline and an idempotency key.
+- `apps/server/src/workflows/` holds durable multi-step flows and scheduled cron.
+- `apps/web/` is standard React. It consumes the generated typed HTTP client and stays decoupled from the backend choice.
 
 The CLI is `dstack new`. Three switches choose the stack:
 

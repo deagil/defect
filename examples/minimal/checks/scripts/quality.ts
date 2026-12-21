@@ -7,10 +7,10 @@ import { join } from "node:path";
 type Check = { name: string; command: string[]; cwd?: string };
 
 const root = process.cwd();
-const api = join(root, "packages/api");
+const api = join(root, "apps/server");
 const isBun = "bun" in process.versions;
 const usesEffect = readFileSync(join(api, "package.json"), "utf8").includes('"effect"');
-const hasWeb = existsSync(join(root, "packages/web"));
+const hasWeb = existsSync(join(root, "apps/web"));
 
 const script = (name: string): string[] => [
   process.execPath,
@@ -28,9 +28,9 @@ const fast: Check[] = [
   { name: "determinism", command: script("check-determinism") },
   { name: "migrations", command: script("check-migrations") },
   { name: "contracts", command: script("check-contracts") },
-  { name: "imports", command: tool("depcruise", "--config", "checks/dependency-cruiser.mjs", "packages") },
+  { name: "imports", command: tool("depcruise", "--config", "checks/dependency-cruiser.mjs", "apps") },
   { name: "unused code", command: tool("knip", "--config", "checks/knip.json") },
-  { name: "lint", command: tool("oxlint", "--type-aware", "-c", "checks/oxlintrc.json", "packages") },
+  { name: "lint", command: tool("oxlint", "--type-aware", "-c", "checks/oxlintrc.json", "apps") },
   { name: "types", command: tool("tsc", "--noEmit"), cwd: api },
   { name: "unit tests", command: tests("unit"), cwd: api },
   ...(usesEffect
@@ -42,7 +42,7 @@ const fast: Check[] = [
         },
       ]
     : []),
-  ...(hasWeb ? [{ name: "web types", command: tool("tsc", "--noEmit"), cwd: join(root, "packages/web") }] : []),
+  ...(hasWeb ? [{ name: "web types", command: tool("tsc", "--noEmit"), cwd: join(root, "apps/web") }] : []),
 ];
 
 // One at a time: these boot servers and databases.
@@ -53,7 +53,7 @@ const slow: Check[] = [
         {
           name: "web build",
           command: isBun ? ["bun", "run", "build"] : ["pnpm", "build"],
-          cwd: join(root, "packages/web"),
+          cwd: join(root, "apps/web"),
         },
       ]
     : []),

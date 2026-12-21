@@ -9,9 +9,9 @@ Use this skill when adding a business read or write, changing audit behavior, or
 
 ## Steps
 
-1. Read `SPEC.md` sections 2, 3, and 4.
-2. Add or edit `packages/api/src/actions/<resource>.<verb>.ts`, using `defineAction`.
-3. Add the action to `packages/api/src/actions/index.ts`.
+1. Read `docs/SPEC.md` sections 2, 3, and 4.
+2. Add or edit `apps/server/src/actions/<resource>.<verb>.ts`, using `defineAction`.
+3. Add the action to `apps/server/src/actions/index.ts`.
 4. Run `spec:generate`. Do not edit `generated/` by hand.
 5. Test it through the runner or the running server, including who may not call it.
 6. Run `quality:fast`, then `quality:full`.

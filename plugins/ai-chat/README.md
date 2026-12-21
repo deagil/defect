@@ -18,7 +18,7 @@ Keep this recipe when the app needs a chat surface backed by a model. Cut it whe
 ## Keep
 
 1. Add a model port and adapter under `integrations/`.
-2. Add a chat route in `packages/web` that calls the API chat surface.
+2. Add a chat route in `apps/web` that calls the API chat surface.
 3. Project allowed actions as tools from `generated/mcp-tools.json`.
 
 ## Cut

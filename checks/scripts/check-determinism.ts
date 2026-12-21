@@ -2,8 +2,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
-const workflowDir = join(root, "packages/api/src/workflows");
-const actionDir = join(root, "packages/api/src/actions");
+const workflowDir = join(root, "apps/server/src/workflows");
+const actionDir = join(root, "apps/server/src/actions");
 
 const banned = [
   {

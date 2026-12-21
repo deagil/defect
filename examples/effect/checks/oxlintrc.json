@@ -27,7 +27,7 @@
   },
   "overrides": [
     {
-      "files": ["**/integrations/**", "**/generated/client.ts", "**/tests/**", "**/packages/web/**"],
+      "files": ["**/integrations/**", "**/generated/client.ts", "**/tests/**", "**/apps/web/**"],
       "rules": {
         "no-restricted-globals": "off"
       }

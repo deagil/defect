@@ -134,12 +134,12 @@ function rootPackage(options: NewOptions): string {
   const isBun = options.runtime === "bun";
   const runner = isBun ? "bun" : "tsx";
   const api = (script: string) =>
-    isBun ? `bun run --cwd packages/api ${script}` : `pnpm --filter ./packages/api ${script}`;
-  const web = isBun ? "bun run --cwd packages/web dev" : "pnpm --filter ./packages/web dev";
+    isBun ? `bun run --cwd apps/server ${script}` : `pnpm --filter ./apps/server ${script}`;
+  const web = isBun ? "bun run --cwd apps/web dev" : "pnpm --filter ./apps/web dev";
   const manifest = {
     name: options.name,
     private: true,
-    ...(isBun ? { workspaces: ["packages/*"] } : {}),
+    ...(isBun ? { workspaces: ["apps/*"] } : {}),
     type: "module",
     scripts: {
       dev: api("dev"),
@@ -229,6 +229,6 @@ export function appFiles(options: NewOptions): Record<string, string> {
     "README.md": readme(options),
     "lefthook.yml": lefthook(isBun),
     "package.json": rootPackage(options),
-    ...(isBun ? {} : { "pnpm-workspace.yaml": "packages:\n  - packages/*\n" }),
+    ...(isBun ? {} : { "pnpm-workspace.yaml": "packages:\n  - apps/*\n" }),
   };
 }

@@ -4,7 +4,7 @@ Keep this recipe when the app sends mail. Cut it when it does not.
 
 ## What it adds
 
-Resend lives behind `packages/api/src/integrations/email.ts`. Workflow steps call a typed port. The adapter is the only module that imports the Resend SDK.
+Resend lives behind `apps/server/src/integrations/email.ts`. Workflow steps call a typed port. The adapter is the only module that imports the Resend SDK.
 
 ## Rules
 
