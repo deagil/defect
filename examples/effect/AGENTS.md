@@ -11,7 +11,7 @@ This file is the operating manual for coding agents in a dstack repository or a 
 ## Where code goes
 
 - New business capability: `apps/server/src/actions/<name>.ts` with `defineAction`, then add it to `actions/index.ts`, then run `spec:generate`.
-- New outbound vendor: `apps/server/src/integrations/<vendor>.ts`, through `callPort`. Call it from a workflow step, never from an action.
+- New outbound vendor: `apps/server/src/integrations/<vendor>.ts`, with `defineIntegration`. Each method has a deadline and a key built from its input. Call it from a workflow step, never from an action.
 - Durable or multi-step work: `apps/server/src/workflows/`, then add it to `workflows/index.ts` and save a history.
 - New webhook: an entry in `apps/server/src/surfaces/webhook-sources.ts`.
 - New protocol: `apps/server/src/surfaces/`. Call the action runner. Put no business rule there.
