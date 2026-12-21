@@ -1,14 +1,14 @@
 import { once } from "node:events";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { actions } from "./actions/index.js";
 import { createAuth } from "./auth.js";
-import { err, MAX_BODY_BYTES } from "./core/result.js";
+import { err } from "./core/result.js";
 import { startWorkflowRuntime } from "./core/workflow-runtime.js";
 import { createDb, createPool } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
+import { bodyLimit } from "./surfaces/body-limit.js";
 import { createChatApp } from "./surfaces/chat.js";
 import { createHttpApp, sendResult } from "./surfaces/http.js";
 import { createMcpApp } from "./surfaces/mcp.js";
@@ -51,12 +51,7 @@ export async function startServer(): Promise<Listener> {
   const runtime = await startWorkflowRuntime({ databaseUrl: env.databaseUrl, db, actions, workflows });
 
   const app = new Hono();
-  app.use(
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) => sendResult(c, err("too_large", `The body must be at most ${MAX_BODY_BYTES} bytes`)),
-    }),
-  );
+  app.use(bodyLimit());
   app.onError((error, c) => {
     console.error(`${c.req.method} ${c.req.path} failed`, error);
     return sendResult(c, err("internal", "Something went wrong"));

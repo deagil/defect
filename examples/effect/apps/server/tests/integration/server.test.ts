@@ -79,6 +79,8 @@ describe("the running server", () => {
           let sent = 0;
           let answered = false;
           const send = (): void => {
+            // Like a real client, stop sending once the server has answered.
+            if (answered) return;
             while (sent < 4 * 1024 * 1024 && !request.destroyed) {
               sent += chunk.length;
               if (!request.write(chunk)) {
@@ -86,10 +88,11 @@ describe("the running server", () => {
                 return;
               }
             }
-            request.end();
+            if (!request.writableEnded) request.end();
           };
           request.on("response", (response) => {
             answered = true;
+            if (!request.writableEnded) request.end();
             const parts: Buffer[] = [];
             const finish = (): void => {
               const text = Buffer.concat(parts).toString();
@@ -110,9 +113,7 @@ describe("the running server", () => {
           });
           send();
         });
-      // A reset can beat the 413 onto the socket; try once more before failing.
-      const first = await sendChunked();
-      const outcome = first.status === "closed" ? await sendChunked() : first;
+      const outcome = await sendChunked();
       expect(outcome).toMatchObject({ status: 413, body: { ok: false, error: { code: "too_large" } } });
       // A 413 can close a pooled fetch socket that still held an unread body; the next call may need a new one.
       const alive = await post(`${server.url}/actions/health.get`, { ping: "still up" }).catch(() =>
