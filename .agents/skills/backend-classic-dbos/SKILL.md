@@ -25,6 +25,12 @@ Use this skill when `--backend classic` is selected.
 5. To change a workflow that has been deployed, put the change behind `ctx.patch("stable-name")`, keep the old path, and add a new history. Keep the old one.
 6. Leave `APPLICATION_VERSION` alone.
 
+<!-- dstack:multi-tenant -->
+
+`ctx.orgIds()` is recorded as `org-ids`, with the list of ids as its output. A scheduled workflow acts for no organisation until it passes one: `ctx.runAction(name, input, { orgId })`.
+
+<!-- dstack:end multi-tenant -->
+
 `quality:fast` replays every history. If it fails, a run in progress would break on deploy.
 
 See `examples/minimal` in the dstack repository for an approval that starts a payout, tested against crashes, lost responses, and shutdown.
