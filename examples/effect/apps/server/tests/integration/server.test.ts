@@ -79,8 +79,7 @@ describe("the running server", () => {
           let sent = 0;
           let answered = false;
           const send = (): void => {
-            // Like a real client, stop sending once the server has answered. The Node adapter only
-            // drains the rest of a refused upload for 500 ms before closing the connection.
+            // Like a real client, stop sending once the server has answered.
             if (answered) return;
             while (sent < 4 * 1024 * 1024 && !request.destroyed) {
               sent += chunk.length;
@@ -114,9 +113,7 @@ describe("the running server", () => {
           });
           send();
         });
-      // A reset can still beat the 413 onto the socket on a slow runner; try once more before failing.
-      const first = await sendChunked();
-      const outcome = first.status === "closed" ? await sendChunked() : first;
+      const outcome = await sendChunked();
       expect(outcome).toMatchObject({ status: 413, body: { ok: false, error: { code: "too_large" } } });
       // A 413 can close a pooled fetch socket that still held an unread body; the next call may need a new one.
       const alive = await post(`${server.url}/actions/health.get`, { ping: "still up" }).catch(() =>
