@@ -6,12 +6,12 @@
       "project": ["checks/**/*.{ts,mjs}"],
       "ignoreDependencies": ["dependency-cruiser", "lefthook"]
     },
-    "packages/api": {
+    "apps/server": {
       "entry": ["tests/**/*.test.ts", "tests/support/*-worker.ts"],
       "project": ["src/**/*.ts", "tests/**/*.ts"],
       "ignoreDependencies": ["@effect/language-service"]
     },
-    "packages/web": {
+    "apps/web": {
       "entry": ["src/routes/**/*.tsx"],
       "project": ["**/*.{ts,tsx}"],
       "ignoreDependencies": ["@ui-sdk/core", "tailwindcss"]

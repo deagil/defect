@@ -87,12 +87,12 @@ const invoiceFiles = [
 ];
 
 function syncExample(example: string, backend: Backend, name: string, skill: string): void {
-  const owned = invoiceFiles.map((path) => `${example}/packages/api/${path}`);
+  const owned = invoiceFiles.map((path) => `${example}/apps/server/${path}`);
   for (const path of ["src", "tests", "tsconfig.json", "vitest.config.ts"]) {
-    mirror(`backends/${backend}/${path}`, `${example}/packages/api/${path}`, owned);
+    mirror(`backends/${backend}/${path}`, `${example}/apps/server/${path}`, owned);
   }
   const skills = ["dstack-core", "fast-ci-checks", skill].map((folder) => `.agents/skills/${folder}`);
-  for (const path of ["checks", "AGENTS.md", "SPEC.md", "VISION.md", ...skills]) mirror(path, `${example}/${path}`);
+  for (const path of ["checks", "AGENTS.md", "docs/SPEC.md", ...skills]) mirror(path, `${example}/${path}`);
 
   const rendered = appFiles({ name, dir: example, backend, web: "none", runtime: "node" });
   for (const [path, contents] of Object.entries(rendered)) {
@@ -113,7 +113,7 @@ for (const path of [
   "tests/support/payments-provider.ts",
   "tests/support/until.ts",
 ]) {
-  mirror(`examples/minimal/packages/api/${path}`, `examples/effect/packages/api/${path}`);
+  mirror(`examples/minimal/apps/server/${path}`, `examples/effect/apps/server/${path}`);
 }
 
 if (check && differences.length > 0) {

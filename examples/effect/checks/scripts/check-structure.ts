@@ -4,12 +4,12 @@ import { join } from "node:path";
 const root = process.cwd();
 
 const required = [
-  "packages/api/src/core",
-  "packages/api/src/actions",
-  "packages/api/src/workflows",
-  "packages/api/src/surfaces",
-  "packages/api/src/integrations",
-  "packages/api/src/generated",
+  "apps/server/src/core",
+  "apps/server/src/actions",
+  "apps/server/src/workflows",
+  "apps/server/src/surfaces",
+  "apps/server/src/integrations",
+  "apps/server/src/generated",
 ];
 
 // Git and GitHub only read these from here, so a copy anywhere else does nothing.
@@ -36,16 +36,16 @@ for (const file of wiring) {
 }
 
 for (const file of generated) {
-  const path = join(root, "packages/api/src/generated", file);
+  const path = join(root, "apps/server/src/generated", file);
   if (!existsSync(path)) fail(`missing generated artifact ${file}`);
 }
 
 for (const file of surfaces) {
-  const path = join(root, "packages/api/src/surfaces", file);
+  const path = join(root, "apps/server/src/surfaces", file);
   if (!existsSync(path)) fail(`missing surface ${file}`);
 }
 
-const actionsDir = join(root, "packages/api/src/actions");
+const actionsDir = join(root, "apps/server/src/actions");
 const actions = readdirSync(actionsDir).filter((name) => name.endsWith(".ts") && name !== "index.ts");
 if (actions.length === 0) fail("actions/ has no action modules");
 

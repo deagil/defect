@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const dir = join(process.cwd(), "packages/api/src/db/migrations");
+const dir = join(process.cwd(), "apps/server/src/db/migrations");
 if (!existsSync(dir)) {
-  console.error("check-migrations: missing packages/api/src/db/migrations");
+  console.error("check-migrations: missing apps/server/src/db/migrations");
   process.exit(1);
 }
 

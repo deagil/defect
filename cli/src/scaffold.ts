@@ -41,28 +41,28 @@ const bunScripts: Record<string, string> = {
   "test:integration": "bun test tests/integration",
 };
 
-function writeApi(target: string, options: NewOptions): void {
-  const api = join(target, "packages/api");
-  copy(join("backends", options.backend), api);
-  editManifest(join(api, "package.json"), (manifest) => {
-    manifest.name = `@${options.name}/api`;
+function writeServer(target: string, options: NewOptions): void {
+  const server = join(target, "apps/server");
+  copy(join("backends", options.backend), server);
+  editManifest(join(server, "package.json"), (manifest) => {
+    manifest.name = `@${options.name}/server`;
     if (options.runtime === "bun") {
       manifest.scripts = { ...manifest.scripts, ...bunScripts };
       delete manifest.devDependencies?.tsx;
     }
   });
-  replaceName(join(api, "src/app-info.ts"), options.name);
-  for (const file of readdirSync(join(api, "src/generated")))
-    replaceName(join(api, "src/generated", file), options.name);
+  replaceName(join(server, "src/app-info.ts"), options.name);
+  for (const file of readdirSync(join(server, "src/generated")))
+    replaceName(join(server, "src/generated", file), options.name);
 }
 
 function writeWeb(target: string, options: NewOptions): void {
   if (options.web === "none") return;
-  const web = join(target, "packages/web");
+  const web = join(target, "apps/web");
   copy(join("cli/templates", `web-${options.web}`), web);
   editManifest(join(web, "package.json"), (manifest) => {
     manifest.name = `@${options.name}/web`;
-    manifest.dependencies = { [`@${options.name}/api`]: "workspace:*", ...manifest.dependencies };
+    manifest.dependencies = { [`@${options.name}/server`]: "workspace:*", ...manifest.dependencies };
   });
   const sources = readdirSync(web, { recursive: true, encoding: "utf8" }).filter((file) =>
     /\.(ts|tsx|css|json)$/.test(file),
@@ -74,10 +74,12 @@ export function scaffold(options: NewOptions): void {
   const target = resolve(options.dir);
   if (existsSync(target)) throw new Error(`${target} already exists`);
 
-  writeApi(target, options);
+  writeServer(target, options);
   writeWeb(target, options);
   copy("checks", join(target, "checks"));
-  for (const file of ["AGENTS.md", "SPEC.md", "VISION.md"]) copy(file, join(target, file));
+  // VISION.md explains why dstack exists, so it stays in the dstack repository.
+  copy("AGENTS.md", join(target, "AGENTS.md"));
+  copy("docs/SPEC.md", join(target, "docs/SPEC.md"));
   const skills = [
     "dstack-core",
     "fast-ci-checks",

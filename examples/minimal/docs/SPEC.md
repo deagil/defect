@@ -1,22 +1,22 @@
 # dstack specification v1
 
-Principles govern evolution. Laws govern conformance. `VISION.md` explains why. This file names the laws a dstack app must keep.
+Principles govern evolution. Laws govern conformance. In the dstack repository, `VISION.md` explains why. This file names the laws a dstack app must keep.
 
 An app conforms when the checks in `checks/` pass on that revision and the observable behavior below holds.
 
 ## 1. Layout
 
-A generated app is a `packages/` monorepo.
+A generated app is a monorepo: deployable apps live in `apps/`. `packages/` is reserved for shared internal libraries an app adds later.
 
-| Path                             | Owns                                                                        |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| `packages/api/src/core/`         | Action runner, transactional audit and record-change logs, spec projector   |
-| `packages/api/src/actions/`      | Business reads and writes. Single declarative source of truth               |
-| `packages/api/src/workflows/`    | Durable multi-step flows and scheduled cron                                 |
-| `packages/api/src/surfaces/`     | Thin protocol adapters: `http`, `mcp`, `chat`, `webhooks`                   |
-| `packages/api/src/integrations/` | External SDKs behind typed ports                                            |
-| `packages/api/src/generated/`    | `openapi.json`, `mcp-tools.json`, `events.json`, `reference.md`, `llms.txt` |
-| `packages/web/`                  | React UI, present only when `--web` is not `none`                           |
+| Path                            | Owns                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------- |
+| `apps/server/src/core/`         | Action runner, transactional audit and record-change logs, spec projector   |
+| `apps/server/src/actions/`      | Business reads and writes. Single declarative source of truth               |
+| `apps/server/src/workflows/`    | Durable multi-step flows and scheduled cron                                 |
+| `apps/server/src/surfaces/`     | Thin protocol adapters: `http`, `mcp`, `chat`, `webhooks`                   |
+| `apps/server/src/integrations/` | External SDKs behind typed ports                                            |
+| `apps/server/src/generated/`    | `openapi.json`, `mcp-tools.json`, `events.json`, `reference.md`, `llms.txt` |
+| `apps/web/`                     | React UI, present only when `--web` is not `none`                           |
 
 `generated/` is never hand-edited. CI fails on drift.
 
@@ -88,7 +88,7 @@ Forbidden:
 - `surfaces` importing `integrations` or `workflows`
 - `core` importing the app
 - vendor SDKs, HTTP clients, or `fetch` anywhere but `integrations/`
-- `packages/web` importing anything from the API except the generated client
+- `apps/web` importing anything from the API except the generated client
 - import cycles
 
 `checks/dependency-cruiser.mjs` and `checks/oxlintrc.json` enforce this.
@@ -155,7 +155,7 @@ No surface contains a business rule.
 
 ## 9. Web
 
-`packages/web` is standard React.
+`apps/web` is standard React.
 
 - `--web tanstack`: TanStack Start for private workspace apps.
 - `--web next`: Next.js for public or SEO apps.

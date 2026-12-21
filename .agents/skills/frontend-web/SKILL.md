@@ -5,7 +5,7 @@ description: Build the dstack web package with TanStack Start or Next.js, shadcn
 
 # Frontend web
 
-Use this skill when changing `packages/web`.
+Use this skill when changing `apps/web`.
 
 ## Choices
 
@@ -22,4 +22,4 @@ Use this skill when changing `packages/web`.
 
 ## Data
 
-Import `api` from `@/lib/api`. Its types come from `packages/api/src/generated/client.ts`, so run `spec:generate` after an action change. Write actions need an idempotency key: make one when the form opens, and reuse it when the person retries.
+Import `api` from `@/lib/api`. Its types come from `apps/server/src/generated/client.ts`, so run `spec:generate` after an action change. Write actions need an idempotency key: make one when the form opens, and reuse it when the person retries.

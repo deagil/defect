@@ -11,8 +11,8 @@ Keep this recipe when the app needs a human-readable API reference and guides. C
 
 ## Keep
 
-1. Add a docs route in `packages/web`.
-2. Point `fumadocs-openapi` at `packages/api/src/generated/openapi.json`.
+1. Add a docs route in `apps/web`.
+2. Point `fumadocs-openapi` at `apps/server/src/generated/openapi.json`.
 3. Write guides as MDX next to the generated reference.
 4. Regenerate the OpenAPI file from actions. Do not edit it by hand.
 

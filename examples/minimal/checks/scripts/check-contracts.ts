@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = process.cwd();
-const committed = join(root, "packages/api/src/generated");
+const committed = join(root, "apps/server/src/generated");
 const files = ["openapi.json", "mcp-tools.json", "events.json", "reference.md", "llms.txt", "client.ts"];
 
 const scratch = mkdtempSync(join(tmpdir(), "dstack-contracts-"));
 const flags = "bun" in process.versions ? [] : ["--import", "tsx"];
-const generated = spawnSync(process.execPath, [...flags, join(root, "packages/api/src/core/generate.ts")], {
-  cwd: join(root, "packages/api"),
+const generated = spawnSync(process.execPath, [...flags, join(root, "apps/server/src/core/generate.ts")], {
+  cwd: join(root, "apps/server"),
   env: { ...process.env, DSTACK_GENERATED_DIR: scratch },
   encoding: "utf8",
 });

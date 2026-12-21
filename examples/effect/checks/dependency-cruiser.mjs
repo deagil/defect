@@ -1,4 +1,4 @@
-const src = "^packages/api/src";
+const src = "^apps/server/src";
 // TanStack Router generates this file and imports the router from it for types.
 const generatedRoutes = "routeTree\\.gen\\.ts$";
 
@@ -54,7 +54,7 @@ export default {
       name: "web-uses-the-client",
       comment: "The web app may import only the generated client.",
       severity: "error",
-      from: { path: "^packages/web" },
+      from: { path: "^apps/web" },
       to: { path: src, pathNot: `${src}/generated/client\\.ts$` },
     },
     {

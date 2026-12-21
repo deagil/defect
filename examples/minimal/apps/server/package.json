@@ -1,5 +1,5 @@
 {
-  "name": "@dstack/api",
+  "name": "@dstack/minimal-server",
   "version": "0.1.0",
   "private": true,
   "type": "module",

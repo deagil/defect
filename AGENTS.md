@@ -1,24 +1,24 @@
 # Agent operating manual
 
-This file is the operating manual for coding agents in a dstack repository or a generated dstack app. Read `VISION.md` for intent and `SPEC.md` for laws. When this file and a check disagree, the check wins.
+This file is the operating manual for coding agents in a dstack repository or a generated dstack app. Read `docs/SPEC.md` for laws. When this file and a check disagree, the check wins.
 
 ## Before you edit
 
-1. Read `SPEC.md` sections for the folder you will touch.
+1. Read `docs/SPEC.md` sections for the folder you will touch.
 2. Run `quality:fast` and keep the output. That is the baseline.
 3. Change the action, then the projection, then the surface. Do not start at the surface.
 
 ## Where code goes
 
-- New business capability: `packages/api/src/actions/<name>.ts` with `defineAction`, then add it to `actions/index.ts`, then run `spec:generate`.
-- New outbound vendor: `packages/api/src/integrations/<vendor>.ts`, through `callPort`. Call it from a workflow step, never from an action.
-- Durable or multi-step work: `packages/api/src/workflows/`, then add it to `workflows/index.ts` and save a history.
-- New webhook: an entry in `packages/api/src/surfaces/webhook-sources.ts`.
-- New protocol: `packages/api/src/surfaces/`. Call the action runner. Put no business rule there.
-- New table: `packages/api/src/db/schema.ts` and the next numbered file in `db/migrations/`. A test compares the two.
-- UI: `packages/web/`. Use the generated client and TanStack Query.
+- New business capability: `apps/server/src/actions/<name>.ts` with `defineAction`, then add it to `actions/index.ts`, then run `spec:generate`.
+- New outbound vendor: `apps/server/src/integrations/<vendor>.ts`, through `callPort`. Call it from a workflow step, never from an action.
+- Durable or multi-step work: `apps/server/src/workflows/`, then add it to `workflows/index.ts` and save a history.
+- New webhook: an entry in `apps/server/src/surfaces/webhook-sources.ts`.
+- New protocol: `apps/server/src/surfaces/`. Call the action runner. Put no business rule there.
+- New table: `apps/server/src/db/schema.ts` and the next numbered file in `db/migrations/`. A test compares the two.
+- UI: `apps/web/`. Use the generated client and TanStack Query.
 
-Do not hand-edit `packages/api/src/generated/`. Do not edit a migration that has been applied.
+Do not hand-edit `apps/server/src/generated/`. Do not edit a migration that has been applied.
 
 ## Commands
 

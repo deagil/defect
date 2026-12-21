@@ -2,7 +2,7 @@
 
 dstack is a living specification and starter CLI for TypeScript apps that coding agents can change safely. Agents take the shortest path; the repository makes that path the correct one. Business reads and writes live in `actions/`. HTTP, MCP, OpenAPI, and the web client are projections of that list. Every app runs anywhere `DATABASE_URL` points at Postgres. Auth, audit, change logs, idempotency keys, and durable workflow state live in that database. No host, queue, or object store is required to boot the API.
 
-`VISION.md` says why. `SPEC.md` names the laws a conforming app must keep. `AGENTS.md` is the operating manual.
+`VISION.md` says why. `docs/SPEC.md` names the laws a conforming app must keep. `AGENTS.md` is the operating manual.
 
 ## Quick start
 
@@ -34,21 +34,21 @@ bun run dev          # pnpm run dev when --runtime node
 
 The API listens on [http://localhost:3000](http://localhost:3000). The reference is at `/docs`. When `--web` is not `none`, run `bun run dev:web` (or `pnpm dev:web`) in a second terminal; the web app is on port 3001 and proxies `/actions` and `/api/auth` to the API.
 
-A generated app also gets `VISION.md`, `SPEC.md`, `AGENTS.md`, `checks/`, and the skills for the chosen backend (and `frontend-web` when there is a web package).
+A generated app also gets `docs/SPEC.md`, `AGENTS.md`, `checks/`, and the skills for the chosen backend (and `frontend-web` when there is a web package).
 
 ## Generated app layout
 
-A generated app is a `packages/` monorepo. Each folder has one job so the shortest edit is also the legal one.
+A generated app is a monorepo with its deployables in `apps/`. Each folder has one job so the shortest edit is also the legal one.
 
-| Path                             | Why it exists                                                                                          |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `packages/api/src/actions/`      | Single source of truth for business reads and writes. Each module is one `defineAction`.               |
-| `packages/api/src/core/`         | Action runner, transactional audit and record-change logs, and the spec projector.                     |
-| `packages/api/src/workflows/`    | Durable multi-step flows and scheduled cron. Steps may run again after a crash, so each is idempotent. |
-| `packages/api/src/surfaces/`     | Thin protocol adapters: HTTP, MCP, chat, webhooks. Surfaces parse, call the runner, and encode.        |
-| `packages/api/src/integrations/` | The only place a vendor SDK or `fetch` may be imported. Every outbound call has a deadline and a key.  |
-| `packages/api/src/generated/`    | `openapi.json`, `mcp-tools.json`, `events.json`, `reference.md`, `llms.txt`, and the typed client.     |
-| `packages/web/`                  | React UI, present only when `--web` is not `none`. Uses the generated client and TanStack Query.       |
+| Path                            | Why it exists                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `apps/server/src/actions/`      | Single source of truth for business reads and writes. Each module is one `defineAction`.               |
+| `apps/server/src/core/`         | Action runner, transactional audit and record-change logs, and the spec projector.                     |
+| `apps/server/src/workflows/`    | Durable multi-step flows and scheduled cron. Steps may run again after a crash, so each is idempotent. |
+| `apps/server/src/surfaces/`     | Thin protocol adapters: HTTP, MCP, chat, webhooks. Surfaces parse, call the runner, and encode.        |
+| `apps/server/src/integrations/` | The only place a vendor SDK or `fetch` may be imported. Every outbound call has a deadline and a key.  |
+| `apps/server/src/generated/`    | `openapi.json`, `mcp-tools.json`, `events.json`, `reference.md`, `llms.txt`, and the typed client.     |
+| `apps/web/`                     | React UI, present only when `--web` is not `none`. Uses the generated client and TanStack Query.       |
 
 `generated/` is never hand-edited. After changing an action, run `spec:generate`. CI fails on drift.
 
@@ -106,7 +106,7 @@ Corrections belong in the highest layer that can hold them. Layers 1–6 fail on
 | Path                | Role                                                                   |
 | ------------------- | ---------------------------------------------------------------------- |
 | `VISION.md`         | Why the stack exists, including the seven determinism layers           |
-| `SPEC.md`           | Architectural laws a conforming app must keep                          |
+| `docs/SPEC.md`      | Architectural laws a conforming app must keep                          |
 | `AGENTS.md`         | Operating manual for coding agents                                     |
 | `.agents/skills/`   | Task skills: `dstack-core`, `fast-ci-checks`, backends, `frontend-web` |
 | `backends/classic/` | Hono, Zod, Drizzle, better-auth, DBOS                                  |

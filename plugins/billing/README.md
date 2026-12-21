@@ -4,7 +4,7 @@ Keep this recipe when the app charges money. Cut it when there is no payment flo
 
 ## What it adds
 
-Stripe lives behind `packages/api/src/integrations/stripe.ts`. Workflow steps call a typed port. The adapter is the only module that imports the Stripe SDK.
+Stripe lives behind `apps/server/src/integrations/stripe.ts`. Workflow steps call a typed port. The adapter is the only module that imports the Stripe SDK.
 
 ## Rules
 

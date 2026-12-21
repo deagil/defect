@@ -1,5 +1,5 @@
 {
-  "name": "@dstack/effect-api",
+  "name": "@dstack/effect-server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
