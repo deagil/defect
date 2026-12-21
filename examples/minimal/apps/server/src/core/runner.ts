@@ -9,7 +9,9 @@ import {
   eventLog,
   idempotencyKeys,
   permissionGrants,
+  // dstack:feature workflows
   workflowRuns,
+  // dstack:end workflows
 } from "../db/platform-schema.js";
 import {
   type ActionDef,
@@ -23,7 +25,9 @@ import {
 import { canonicalJson, toJson } from "./json.js";
 import { err, ok, type Result } from "./result.js";
 import { type RecordChange, trackWrites } from "./tracked-db.js";
+// dstack:feature workflows
 import { enqueueWorkflow } from "./workflow.js";
+// dstack:end workflows
 
 /** Carries a handler's error result out of the transaction so that its writes roll back. */
 class Rollback extends Error {
@@ -125,7 +129,9 @@ async function runWrite(
 
   const changes: RecordChange[] = [];
   const events: { name: string; payload: unknown }[] = [];
+  // dstack:feature workflows
   const workflows: { name: string; id: string; input: unknown }[] = [];
+  // dstack:end workflows
   const result = await prepared.run({
     db: trackWrites(tx, changes),
     actorId: request.actorId,
@@ -135,6 +141,7 @@ async function runWrite(
       if (!action.events.includes(event)) throw new Error(`${action.name} does not declare the event ${event}`);
       events.push({ name: event, payload });
     },
+    // dstack:feature workflows
     startWorkflow: (workflow, workflowInput) => {
       workflows.push({
         name: workflow.name,
@@ -142,6 +149,7 @@ async function runWrite(
         input: workflowInput,
       });
     },
+    // dstack:end workflows
   });
   if (!result.ok) throw new Rollback(result);
 
@@ -170,6 +178,7 @@ async function runWrite(
       })),
     );
   }
+  // dstack:feature workflows
   if (workflows.length > 0) {
     // Steps of each run are logged as acting for the user this action was accountable to.
     await tx
@@ -186,6 +195,7 @@ async function runWrite(
       .onConflictDoNothing();
   }
   for (const workflow of workflows) await enqueueWorkflow(client, workflow);
+  // dstack:end workflows
   await tx.insert(idempotencyKeys).values({
     actorId: actor,
     action: action.name,

@@ -1,9 +1,9 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
-import { Clock, Effect } from "effect";
+import { Cause, Clock, Effect, Layer, Schedule } from "effect";
 import { AppDb } from "../db/client.js";
-import { actionLog, changeLog, eventLog, workflowRuns } from "../db/platform-schema.js";
-import type { ReadDb } from "./tracked-db.js";
+import { actionLog, changeLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
+import type { Executor, ReadDb } from "./tracked-db.js";
 
 /**
  * A record's changes, newest first. Yield it from a read action, whose permission decides who may
@@ -35,17 +35,17 @@ export type Retention = {
   changeLogDays: number;
   eventLogDays: number;
   workflowRunsDays: number;
+  idempotencyKeysDays: number;
 };
 
 const BATCH = 5000;
 
-/** Deletes rows older than the cutoff, a batch at a time so no single statement holds locks for long. */
-const deleteOlderThan = Effect.fn("deleteOlderThan")(function* (table: PgTable, days: number) {
-  const db = yield* AppDb;
+/** Deletes rows older than the cutoff, a batch at a time so no single statement grows too large. */
+const deleteOlderThan = Effect.fn("deleteOlderThan")(function* (tx: Executor, table: PgTable, days: number) {
   const cutoff = new Date((yield* Clock.currentTimeMillis) - days * 86_400_000).toISOString();
   let removed = 0;
   for (;;) {
-    const { rowCount } = yield* db.execute(
+    const { rowCount } = yield* tx.execute(
       sql`DELETE FROM ${table} WHERE ctid IN (SELECT ctid FROM ${table} WHERE created_at < ${cutoff}::timestamptz LIMIT ${BATCH})`,
     );
     removed += rowCount;
@@ -54,17 +54,45 @@ const deleteOlderThan = Effect.fn("deleteOlderThan")(function* (table: PgTable, 
 });
 
 /**
- * Applies the retention settings to every log. The daily maintenance run calls this.
- * Returns how many rows were deleted.
+ * Deletes rows older than the retention settings from every log and the idempotency keys. One
+ * instance at a time: returns null without doing anything while another holds the lock.
  */
 export const applyRetention = Effect.fn("applyRetention")(function* (retention: Retention) {
-  let removed = 0;
-  removed += yield* deleteOlderThan(changeLog, retention.changeLogDays);
-  removed += yield* deleteOlderThan(eventLog, retention.eventLogDays);
-  removed += yield* deleteOlderThan(workflowRuns, retention.workflowRunsDays);
-  removed += yield* deleteOlderThan(actionLog, retention.actionLogDays);
-  return removed;
+  const db = yield* AppDb;
+  return yield* db.transaction((tx) =>
+    Effect.gen(function* () {
+      const { rows } = yield* tx.execute(
+        sql`SELECT pg_try_advisory_xact_lock(hashtextextended('dstack_cleanup', 0)) AS locked`,
+      );
+      if (rows[0]?.locked !== true) return null;
+      const tables: [PgTable, number][] = [
+        [changeLog, retention.changeLogDays],
+        [eventLog, retention.eventLogDays],
+        [workflowRuns, retention.workflowRunsDays],
+        [actionLog, retention.actionLogDays],
+        [idempotencyKeys, retention.idempotencyKeysDays],
+      ];
+      let removed = 0;
+      for (const [table, days] of tables) removed += yield* deleteOlderThan(tx, table, days);
+      return removed;
+    }),
+  );
 });
+
+/**
+ * Runs `applyRetention` a minute after the server starts and then once a day. Every server runs
+ * the timer; the lock keeps two from cleaning up at once.
+ */
+export function cleanupLayer(retention: Retention, timing = { firstAfter: "1 minute", every: "1 day" } as const) {
+  return Layer.effectDiscard(
+    applyRetention(retention).pipe(
+      Effect.catchCause((cause) => Effect.logError(`cleanup failed\n${Cause.pretty(cause)}`)),
+      Effect.repeat(Schedule.spaced(timing.every)),
+      Effect.delay(timing.firstAfter),
+      Effect.forkScoped,
+    ),
+  );
+}
 
 /**
  * Removes one person's personal data from the logs, for an erasure request. Their action log rows

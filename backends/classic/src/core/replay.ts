@@ -60,7 +60,6 @@ async function replayPrefix(workflow: WorkflowDef, history: WorkflowHistory, len
       position += 1;
       return true;
     },
-    platform: { pruneIdempotencyKeys: async () => 0, applyRetention: async () => 0 },
   };
 
   try {

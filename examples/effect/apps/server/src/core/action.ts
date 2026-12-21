@@ -4,7 +4,9 @@ import type { Via } from "../db/platform-schema.js";
 import { toJson } from "./json.js";
 import type { ErrorCode } from "./result.js";
 import type { ReadDb, TrackedDb } from "./tracked-db.js";
+// dstack:feature workflows
 import type { WorkflowEngine } from "effect/workflow";
+// dstack:end workflows
 
 /** An expected failure. Yield it from a handler to stop, roll back and tell the caller why. */
 export class ActionFailure extends Data.TaggedError("ActionFailure")<{ code: ErrorCode; message: string }> {}
@@ -29,12 +31,14 @@ export function conflict(message: string): ActionFailure {
   return failure("conflict", message);
 }
 
+// dstack:feature workflows
 /** What an action needs in order to start a workflow. `defineWorkflow` makes one. */
 export type WorkflowRef<Input> = {
   name: string;
   /** Starts a run, detached, and returns its id. A run with the same key is not started again. */
   start: (input: Input) => Effect.Effect<string, never, WorkflowEngine.WorkflowEngine>;
 };
+// dstack:end workflows
 
 /** The actor is a string in session actions, because the runner refuses them without one. */
 type BaseContext<Actor> = { actorId: Actor; requestId: string };
@@ -46,8 +50,10 @@ export type WriteContext<Actor extends string | null = string | null> = BaseCont
   idempotencyKey: string;
   /** Stores a domain event in the same transaction. The name must be listed in `events`. */
   emit: (event: string, payload: unknown) => void;
+  // dstack:feature workflows
   /** Starts a workflow if, and only if, this action commits. The same workflow key never starts twice. */
   startWorkflow: <Input>(workflow: WorkflowRef<Input>, input: Input) => Effect.Effect<void>;
+  // dstack:end workflows
 };
 
 type Codec = Schema.ConstraintCodec<unknown, unknown>;

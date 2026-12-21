@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { Cause, Effect, Option } from "effect";
+import { Cause, Effect } from "effect";
+// dstack:feature workflows
 import { Sharding } from "effect/cluster";
 import { WorkflowEngine } from "effect/workflow";
+// dstack:end workflows
 import { AppDb } from "../db/client.js";
 import {
   actionLog,
@@ -10,7 +12,9 @@ import {
   eventLog,
   idempotencyKeys,
   permissionGrants,
+  // dstack:feature workflows
   workflowRuns,
+  // dstack:end workflows
 } from "../db/platform-schema.js";
 import {
   type ActionDef,
@@ -111,8 +115,10 @@ const runWrite = Effect.fn("runWrite")(function* (
 
   const changes: RecordChange[] = [];
   const events: { name: string; payload: unknown }[] = [];
+  // dstack:feature workflows
   const engine = yield* WorkflowEngine.WorkflowEngine;
   const runs: { runId: string; workflow: string }[] = [];
+  // dstack:end workflows
   const value = yield* prepared.run({
     db: trackWrites(tx, changes),
     actorId: request.actorId,
@@ -122,6 +128,7 @@ const runWrite = Effect.fn("runWrite")(function* (
       if (!action.events.includes(event)) throw new Error(`${action.name} does not declare the event ${event}`);
       events.push({ name: event, payload });
     },
+    // dstack:feature workflows
     // The engine saves the request with this transaction's connection, and servers only pick up
     // saved requests. Nothing can start before the commit, or at all after a rollback.
     startWorkflow: (workflow, input) =>
@@ -131,6 +138,7 @@ const runWrite = Effect.fn("runWrite")(function* (
           runs.push({ runId, workflow: workflow.name });
         }),
       ),
+    // dstack:end workflows
   });
 
   const log = logRow(action, prepared.input, ok(value), request, startedAt);
@@ -158,6 +166,7 @@ const runWrite = Effect.fn("runWrite")(function* (
       })),
     );
   }
+  // dstack:feature workflows
   if (runs.length > 0) {
     // Steps of each run are logged as acting for the user this action was accountable to.
     yield* tx
@@ -165,6 +174,7 @@ const runWrite = Effect.fn("runWrite")(function* (
       .values(runs.map((run) => ({ ...run, actorId: log.actorId, actionLogId: log.id, createdAt: log.createdAt })))
       .onConflictDoNothing();
   }
+  // dstack:end workflows
   yield* tx.insert(idempotencyKeys).values({
     actorId: actor,
     action: action.name,
@@ -198,10 +208,12 @@ const perform = Effect.fn("perform")(function* (
   const key = request.idempotencyKey;
   if (!key) return yield* failure("idempotency_required", "Writes require an idempotency key");
   const value = yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key, startedAt));
+  // dstack:feature workflows
   // A workflow started in the transaction was announced before the commit, when it could not yet be
   // read. Ask again now. Runs owned by another server are found by its regular poll.
   const sharding = yield* Effect.serviceOption(Sharding.Sharding);
-  if (Option.isSome(sharding)) yield* sharding.value.pollStorage;
+  if (sharding._tag === "Some") yield* sharding.value.pollStorage;
+  // dstack:end workflows
   return value;
 });
 

@@ -3,13 +3,19 @@ import { BunHttpServer } from "@effect/platform-bun";
 import { NodeHttpServer } from "@effect/platform-node";
 import { Console, Effect, Layer } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+// dstack:feature workflows
 import { actions } from "./actions/index.js";
+// dstack:end workflows
 import { createAuth } from "./auth.js";
+import { cleanupLayer } from "./core/logs.js";
+// dstack:feature workflows
 import { AppActions } from "./core/workflow.js";
 import { clusterSecret, workflowEngineLayer } from "./core/workflow-engine.js";
+// dstack:end workflows
 import { createPool, databaseLayer } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
+import { retention } from "./retention.js";
 import { bodyLimit } from "./surfaces/body-limit.js";
 import { chatRoutes } from "./surfaces/chat.js";
 import { httpRoutes } from "./surfaces/http.js";
@@ -17,13 +23,17 @@ import { httpRoutes } from "./surfaces/http.js";
 import { mcpRoutes } from "./surfaces/mcp.js";
 // dstack:end mcp
 import { webhookRoutes } from "./surfaces/webhooks.js";
+// dstack:feature workflows
 import { SchedulesLive, WorkflowsLive } from "./workflows/index.js";
+// dstack:end workflows
 
 /** The whole app. Closing its scope stops the server first, then workflows, then the database. */
 export const AppLive = Layer.unwrap(
   Effect.gen(function* () {
     const env = yield* Effect.sync(() => readEnv());
+    // dstack:feature workflows
     const secret = yield* Effect.sync(() => clusterSecret(process.env, env.authSecret));
+    // dstack:end workflows
     yield* Effect.promise(() => migrate(env.databaseUrl));
     const pool = yield* Effect.acquireRelease(
       Effect.sync(() => createPool(env.databaseUrl)),
@@ -47,10 +57,13 @@ export const AppLive = Layer.unwrap(
 
     return Layer.effectDiscard(Console.log(`listening on ${env.port}`)).pipe(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
+      // dstack:feature workflows
       Layer.provideMerge(
         Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(Layer.succeed(AppActions, actions))),
       ),
       Layer.provideMerge(workflowEngineLayer({ secret })),
+      // dstack:end workflows
+      Layer.provideMerge(cleanupLayer(retention)),
       Layer.provide(databaseLayer(env.databaseUrl)),
     );
   }),

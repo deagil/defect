@@ -78,9 +78,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { backend: classic, web: tanstack, runtime: node, extra: "--round-trip mcp,docs" }
+          - {
+              backend: classic,
+              web: tanstack,
+              runtime: node,
+              extra: "--with workflows --round-trip mcp,docs,workflows",
+            }
           - { backend: classic, web: next, runtime: bun, extra: "--without docs" }
-          - { backend: effect, web: none, runtime: node, extra: "--round-trip mcp,docs" }
+          - { backend: effect, web: none, runtime: node, extra: "--with workflows --round-trip mcp,docs,workflows" }
           - { backend: effect, web: tanstack, runtime: bun, extra: "--without mcp" }
     services:
       postgres:

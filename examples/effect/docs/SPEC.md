@@ -87,7 +87,7 @@ dstack's tables live in the `dstack` Postgres schema and better-auth's (`user`, 
 | `dstack.change_log`        | One row per changed record: `record_table`, `record_id`, `op`, `before` and `after`, linked to its `action_log` row                                                                          |
 | `dstack.event_log`         | Events an action emitted, numbered in order by `seq`. Nothing consumes them yet                                                                                                              |
 | `dstack.workflow_runs`     | Each workflow run an action started, and the user it acts for                                                                                                                                |
-| `dstack.idempotency_keys`  | Key space, action, key, input hash, and the redacted response. Pruned after 30 days                                                                                                          |
+| `dstack.idempotency_keys`  | Key space, action, key, input hash, and the redacted response. Kept 30 days by default                                                                                                       |
 | `dstack.permission_grants` | Which actor holds which permission                                                                                                                                                           |
 | `dstack.migrations`        | Applied migrations                                                                                                                                                                           |
 
@@ -96,7 +96,7 @@ Every platform table that records a time calls it `created_at`.
 ### Reading and keeping the logs
 
 - `recordHistory(ctx.db, table, id)` (from `core/logs.ts`) returns a record's changes, newest first, with the action and user behind each. Call it from a read action, so that action's permission decides who may see the history. Sensitive columns are already redacted.
-- `src/retention.ts` sets how many days each log keeps. The daily `maintenance` run deletes older rows in batches. The tables are not partitioned; a high-volume app can partition them itself.
+- `src/retention.ts` sets how many days each log, and the idempotency keys, are kept. Every server runs a cleanup timer from `core/logs.ts`, a minute after it starts and then daily, which deletes older rows in batches. A transaction-scoped advisory lock lets one server clean up at a time; the others skip that run. The tables are not partitioned; a high-volume app can partition them itself.
 - `scrubPersonalData({ userId, records })` handles an erasure request: that user's `action_log` rows lose input, result, IP, client and the link to them, and `change_log` loses `before` and `after` for the records named.
 
 ## 4. Import graph
@@ -131,6 +131,8 @@ An integration is declared with `defineIntegration(name, { method: method({ dead
 A call that times out may still have succeeded. Retries are safe only because they send the same key.
 
 ## 6. Durable workflows
+
+Workflows are the `workflows` feature, off by default: `dstack new --with workflows` or `dstack add workflows`. Without it the app has no `workflows/` folder, no engine at boot, no replay check, and `ctx.startWorkflow` is not in the types.
 
 Workflows live in `workflows/`. Steps may run again after a crash, so each must be idempotent. Workflow code does not read the clock or a random source outside a step.
 
@@ -189,11 +191,12 @@ No surface contains a business rule.
 
 `dstack.json` at the app root records the backend and runtime, which are fixed, and the features the app has. `dstack features` lists them, and `dstack add FEATURE` and `dstack remove FEATURE` change them. `dstack new --with` and `--without` choose them at creation, through the same code.
 
-| Feature | Default | What it adds                                                                                    |
-| ------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `mcp`   | on      | `surfaces/mcp.ts`, its packages, and its route                                                  |
-| `docs`  | on      | `surfaces/docs-page.ts` and the `/docs` route                                                   |
-| `web`   | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill |
+| Feature     | Default | What it adds                                                                                           |
+| ----------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| `mcp`       | on      | `surfaces/mcp.ts`, its packages, and its route                                                         |
+| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                          |
+| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, `ctx.startWorkflow`, and DBOS on classic |
+| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill        |
 
 A feature owns whole files, plus regions of shared files marked like this:
 

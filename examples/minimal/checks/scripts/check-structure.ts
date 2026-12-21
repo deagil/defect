@@ -6,7 +6,6 @@ const root = process.cwd();
 const required = [
   "apps/server/src/core",
   "apps/server/src/actions",
-  "apps/server/src/workflows",
   "apps/server/src/surfaces",
   "apps/server/src/integrations",
   "apps/server/src/generated",

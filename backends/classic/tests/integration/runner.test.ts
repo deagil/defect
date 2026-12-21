@@ -14,7 +14,9 @@ import type { RunRequest } from "../../src/core/action.js";
 import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core/logs.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
+// dstack:feature workflows
 import { bindWorkflowEnqueuer } from "../../src/core/workflow.js";
+// dstack:end workflows
 import { createDb, createPool, type Database } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import {
@@ -24,7 +26,9 @@ import {
   idempotencyKeys,
   permissionGrants,
   type Via,
+  // dstack:feature workflows
   workflowRuns,
+  // dstack:end workflows
 } from "../../src/db/platform-schema.js";
 import { temporaryDatabase } from "../support/database.js";
 
@@ -83,10 +87,12 @@ const list: ActionDef[] = [
     await ctx.db.insert(eventLog).values({ id: crypto.randomUUID(), createdAt: new Date(), name: "forged" });
     return ok({ amount: 1 });
   }),
+  // dstack:feature workflows
   write("items.startsWorkflow", async (ctx) => {
     ctx.startWorkflow({ name: "w", key: () => "1" }, {});
     return ok({ amount: 1 });
   }),
+  // dstack:end workflows
   defineAction({
     name: "items.publicAdd",
     kind: "write",
@@ -349,6 +355,7 @@ describe("runAction", () => {
     expect(await amountOf("one")).toBe(1);
   });
 
+  // dstack:feature workflows
   it("rolls back when a workflow cannot be started", async () => {
     bindWorkflowEnqueuer(async () => {
       throw new Error("queue unavailable");
@@ -357,6 +364,7 @@ describe("runAction", () => {
     expect(await db.select().from(idempotencyKeys)).toHaveLength(0);
     bindWorkflowEnqueuer(undefined);
   });
+  // dstack:end workflows
 
   const surfaces: [Via, Partial<RunRequest>, string | null][] = [
     ["http", { client: "web /items", ip: "203.0.113.9" }, "alice"],
@@ -382,12 +390,14 @@ describe("runAction", () => {
     },
   );
 
+  // dstack:feature workflows
   it("records the user a workflow run acts for", async () => {
     bindWorkflowEnqueuer(async () => {});
     expect(await run("items.startsWorkflow", { id: "one" })).toMatchObject({ ok: true });
     bindWorkflowEnqueuer(undefined);
     expect(await db.select().from(workflowRuns)).toMatchObject([{ runId: "w:1", workflow: "w", actorId: "alice" }]);
   });
+  // dstack:end workflows
 
   it("refuses writes to dstack's own tables from an action", async () => {
     expect(await run("items.writesLog", { id: "one" })).toMatchObject({ error: { code: "internal" } });
@@ -435,9 +445,24 @@ describe("runAction", () => {
     await pool.query("UPDATE dstack.action_log SET created_at = now() - interval '10 days'");
     await pool.query("UPDATE dstack.change_log SET created_at = now() - interval '10 days'");
     await run("items.add", { id: "two" }, "b");
-    const days = { actionLogDays: 5, changeLogDays: 5, eventLogDays: 30, workflowRunsDays: 30 };
+    const days = {
+      actionLogDays: 5,
+      changeLogDays: 5,
+      eventLogDays: 30,
+      workflowRunsDays: 30,
+      idempotencyKeysDays: 30,
+    };
     expect(await applyRetention(db, days)).toBe(2);
     expect(await db.select({ action: actionLog.action }).from(actionLog)).toHaveLength(1);
     expect(await db.select().from(eventLog)).toHaveLength(2);
+  });
+
+  it("leaves cleanup to the instance that holds the lock", async () => {
+    const other = await pool.connect();
+    await other.query("SELECT pg_advisory_lock(hashtextextended('dstack_cleanup', 0))");
+    const days = { actionLogDays: 0, changeLogDays: 0, eventLogDays: 0, workflowRunsDays: 0, idempotencyKeysDays: 0 };
+    expect(await applyRetention(db, days)).toBeNull();
+    await other.query("SELECT pg_advisory_unlock_all()");
+    other.release();
   });
 });

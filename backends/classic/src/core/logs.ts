@@ -1,7 +1,8 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
+import type { PoolClient } from "pg";
 import type { Database } from "../db/client.js";
-import { actionLog, changeLog, eventLog, workflowRuns } from "../db/platform-schema.js";
+import { actionLog, changeLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
 import type { ReadDb } from "./tracked-db.js";
 
 export type HistoryEntry = {
@@ -49,18 +50,22 @@ export type Retention = {
   changeLogDays: number;
   eventLogDays: number;
   workflowRunsDays: number;
+  idempotencyKeysDays: number;
 };
 
 const BATCH = 5000;
+const DAY = 86_400_000;
 
-/** Deletes rows older than the cutoff, a batch at a time so no single statement holds locks for long. */
-async function deleteOlderThan(db: Database, table: PgTable, days: number): Promise<number> {
-  const cutoff = new Date(Date.now() - days * 86_400_000);
+type Query = Pick<PoolClient, "query">;
+
+/** Deletes rows older than the cutoff, a batch at a time so no single statement grows too large. */
+async function deleteOlderThan(client: Query, table: PgTable, days: number): Promise<number> {
+  const cutoff = new Date(Date.now() - days * DAY);
   const config = getTableConfig(table);
   const name = `"${config.schema ?? "public"}"."${config.name}"`;
   let removed = 0;
   for (;;) {
-    const result = await db.$client.query(
+    const result = await client.query(
       `DELETE FROM ${name} WHERE ctid IN (SELECT ctid FROM ${name} WHERE created_at < $1 LIMIT $2)`,
       [cutoff, BATCH],
     );
@@ -71,16 +76,65 @@ async function deleteOlderThan(db: Database, table: PgTable, days: number): Prom
 }
 
 /**
- * Applies the retention settings to every log. The daily maintenance run calls this.
+ * Deletes rows older than the retention settings from every log and the idempotency keys. One
+ * instance at a time: returns null without doing anything while another holds the lock.
  * @returns how many rows were deleted.
  */
-export async function applyRetention(db: Database, retention: Retention): Promise<number> {
-  let removed = 0;
-  removed += await deleteOlderThan(db, changeLog, retention.changeLogDays);
-  removed += await deleteOlderThan(db, eventLog, retention.eventLogDays);
-  removed += await deleteOlderThan(db, workflowRuns, retention.workflowRunsDays);
-  removed += await deleteOlderThan(db, actionLog, retention.actionLogDays);
-  return removed;
+export async function applyRetention(db: Database, retention: Retention): Promise<number | null> {
+  const client = await db.$client.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{ locked: boolean }>(
+      "SELECT pg_try_advisory_xact_lock(hashtextextended('dstack_cleanup', 0)) AS locked",
+    );
+    if (!rows[0]?.locked) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    const tables: [PgTable, number][] = [
+      [changeLog, retention.changeLogDays],
+      [eventLog, retention.eventLogDays],
+      [workflowRuns, retention.workflowRunsDays],
+      [actionLog, retention.actionLogDays],
+      [idempotencyKeys, retention.idempotencyKeysDays],
+    ];
+    let removed = 0;
+    for (const [table, days] of tables) removed += await deleteOlderThan(client, table, days);
+    await client.query("COMMIT");
+    return removed;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Runs `applyRetention` a minute after the server starts and then once a day. Every server runs
+ * the timer; the lock keeps two from cleaning up at once.
+ */
+export function startCleanup(
+  db: Database,
+  retention: Retention,
+  timing = { firstAfterMs: 60_000, everyMs: DAY },
+): { stop: () => void } {
+  const run = () => {
+    applyRetention(db, retention).catch((error: unknown) => console.error("cleanup failed", error));
+  };
+  let repeat: NodeJS.Timeout | undefined;
+  const first = setTimeout(() => {
+    run();
+    repeat = setInterval(run, timing.everyMs);
+    repeat.unref();
+  }, timing.firstAfterMs);
+  first.unref();
+  return {
+    stop: () => {
+      clearTimeout(first);
+      clearInterval(repeat);
+    },
+  };
 }
 
 /**

@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { envExample } from "./app-files.js";
 import type { Backend, Runtime } from "./index.js";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -21,6 +22,8 @@ export type AppManifest = {
 
 type Context = { app: string; manifest: AppManifest; options: FeatureOptions };
 type Copy = { from: string; to: string };
+/** Where a region comes from: a file in this repository, or text dstack writes itself. */
+type RegionSource = { to: string; from: string } | { to: string; text: string };
 
 export type Feature = {
   name: string;
@@ -29,10 +32,10 @@ export type Feature = {
   onByDefault: boolean;
   /** Files and folders the feature owns outright: repository path, app path. */
   files: (context: Context) => Copy[];
-  /** App files holding `// dstack:feature <name>` regions, and the repository files they come from. */
-  regions: (context: Context) => Copy[];
+  /** App files holding `// dstack:feature <name>` (or `#`) regions, and where the regions come from. */
+  regions: (context: Context) => RegionSource[];
   /** Packages of apps/server, by section. Versions come from the backend's own package.json. */
-  serverPackages?: { dependencies?: string[]; devDependencies?: string[] };
+  serverPackages?: (context: Context) => { dependencies?: string[]; devDependencies?: string[] };
   /** Scripts in the root package.json. */
   scripts?: (context: Context) => Record<string, string>;
   skills?: string[];
@@ -78,10 +81,10 @@ export const features: Feature[] = [
       server(manifest, "src/server.ts"),
       server(manifest, "tests/integration/server.test.ts"),
     ],
-    serverPackages: {
+    serverPackages: () => ({
       dependencies: ["@modelcontextprotocol/server"],
       devDependencies: ["@modelcontextprotocol/client"],
-    },
+    }),
   },
   {
     name: "docs",
@@ -92,6 +95,33 @@ export const features: Feature[] = [
       server(manifest, "src/surfaces/http.ts"),
       server(manifest, "tests/integration/server.test.ts"),
     ],
+  },
+  {
+    name: "workflows",
+    summary: "Durable workflows started by actions or on a schedule (DBOS on classic, Effect Workflow on effect)",
+    onByDefault: false,
+    files: ({ manifest }) =>
+      [
+        "src/core/workflow.ts",
+        "src/core/replay.ts",
+        "src/workflows",
+        "tests/unit/workflow-histories.test.ts",
+        ...(manifest.backend === "classic"
+          ? ["src/core/workflow-runtime.ts", "tests/integration/workflows.test.ts"]
+          : [
+              "src/core/workflow-engine.ts",
+              "tests/integration/cluster.test.ts",
+              "tests/integration/workflow-recovery.test.ts",
+              "tests/support/recovery-worker.ts",
+            ]),
+      ].map((path) => server(manifest, path)),
+    regions: ({ manifest }) => [
+      ...["src/server.ts", "src/core/action.ts", "src/core/runner.ts", "tests/integration/runner.test.ts"].map((path) =>
+        server(manifest, path),
+      ),
+      ...(manifest.backend === "effect" ? [{ to: ".env.example", text: envExample("effect") }] : []),
+    ],
+    serverPackages: ({ manifest }) => ({ dependencies: manifest.backend === "classic" ? ["@dbos-inc/dbos-sdk"] : [] }),
   },
   {
     name: "web",
@@ -132,9 +162,12 @@ export function findFeature(name: string): Feature {
 
 // Regions ---------------------------------------------------------------------------------------
 
-const startLine = (name: string) => `// dstack:feature ${name}`;
-const endLine = (name: string) => `// dstack:end ${name}`;
-const offLine = (name: string) => `// dstack:feature ${name} (off)`;
+// TypeScript files mark regions with //, and .env and YAML files with #.
+const PREFIXES = ["//", "#"];
+const isLine = (line: string, text: string) => PREFIXES.some((prefix) => line.trim() === `${prefix} ${text}`);
+const startLine = (name: string) => `dstack:feature ${name}`;
+const endLine = (name: string) => `dstack:end ${name}`;
+const offLine = (name: string) => `dstack:feature ${name} (off)`;
 
 type Block = { start: number; end: number };
 
@@ -142,11 +175,10 @@ function blocks(lines: string[], name: string, file: string): Block[] {
   const found: Block[] = [];
   let open: number | undefined;
   for (const [index, line] of lines.entries()) {
-    const trimmed = line.trim();
-    if (trimmed === startLine(name)) {
+    if (isLine(line, startLine(name))) {
       if (open !== undefined) throw new Error(`${file}: region ${name} opened twice`);
       open = index;
-    } else if (trimmed === endLine(name)) {
+    } else if (isLine(line, endLine(name))) {
       if (open === undefined) throw new Error(`${file}: region ${name} closed before it opened`);
       found.push({ start: open, end: index });
       open = undefined;
@@ -160,8 +192,8 @@ function blocks(lines: string[], name: string, file: string): Block[] {
 export function switchOff(text: string, name: string, file: string): string {
   const lines = text.split("\n");
   for (const block of blocks(lines, name, file).toReversed()) {
-    const indent = /^\s*/.exec(lines[block.start] ?? "")?.[0] ?? "";
-    lines.splice(block.start, block.end - block.start + 1, `${indent}${offLine(name)}`);
+    const opening = /^\s*(\/\/|#) /.exec(lines[block.start] ?? "")?.[0] ?? "// ";
+    lines.splice(block.start, block.end - block.start + 1, `${opening}${offLine(name)}`);
   }
   return lines.join("\n");
 }
@@ -171,7 +203,7 @@ export function switchOn(text: string, source: string, name: string, file: strin
   const lines = text.split("\n");
   const sourceLines = source.split("\n");
   const regions = blocks(sourceLines, name, file).map((block) => sourceLines.slice(block.start, block.end + 1));
-  const markers = lines.flatMap((line, index) => (line.trim() === offLine(name) ? [index] : []));
+  const markers = lines.flatMap((line, index) => (isLine(line, offLine(name)) ? [index] : []));
   if (markers.length !== regions.length) {
     throw new Error(
       `${file} has ${markers.length} "${offLine(name)}" markers where dstack has ${regions.length} regions. ` +
@@ -234,8 +266,9 @@ export function writeManifest(app: string, manifest: AppManifest): void {
   });
 }
 
-function editServerPackages(app: string, manifest: AppManifest, feature: Feature, add: boolean): void {
-  const packages = feature.serverPackages;
+function editServerPackages(app: string, context: Context, feature: Feature, add: boolean): void {
+  const { manifest } = context;
+  const packages = feature.serverPackages?.(context);
   if (!packages) return;
   const source: PackageJson = JSON.parse(
     readFileSync(join(repoRoot, "backends", manifest.backend, "package.json"), "utf8"),
@@ -283,11 +316,12 @@ export function addFeature(app: string, name: string, options: FeatureOptions = 
     mkdirSync(dirname(target), { recursive: true });
     cpSync(join(repoRoot, from), target, { recursive: true, filter: (path) => !SKIP.has(basename(path)) });
   }
-  for (const { from, to } of feature.regions(context)) {
-    const target = join(app, to);
-    writeFileSync(target, switchOn(readFileSync(target, "utf8"), readFileSync(join(repoRoot, from), "utf8"), name, to));
+  for (const region of feature.regions(context)) {
+    const target = join(app, region.to);
+    const source = "text" in region ? region.text : readFileSync(join(repoRoot, region.from), "utf8");
+    writeFileSync(target, switchOn(readFileSync(target, "utf8"), source, name, region.to));
   }
-  editServerPackages(app, manifest, feature, true);
+  editServerPackages(app, context, feature, true);
   editScripts(app, context, feature, true);
   for (const skill of feature.skills ?? []) {
     cpSync(join(repoRoot, ".agents/skills", skill), join(app, ".agents/skills", skill), { recursive: true });
@@ -318,7 +352,7 @@ export function removeFeature(app: string, name: string): Change {
     writeFileSync(target, switchOff(readFileSync(target, "utf8"), name, to));
   }
   for (const path of owned) rmSync(path, { recursive: true, force: true });
-  editServerPackages(app, manifest, feature, false);
+  editServerPackages(app, context, feature, false);
   editScripts(app, context, feature, false);
   for (const skill of feature.skills ?? [])
     rmSync(join(app, ".agents/skills", skill), { recursive: true, force: true });

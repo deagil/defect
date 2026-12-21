@@ -61,9 +61,13 @@ void describe("regions", () => {
 
 for (const backend of ["classic", "effect"] as const) {
   void describe(`features on ${backend}`, () => {
-    for (const feature of ["mcp", "docs", "web"]) {
+    for (const feature of ["mcp", "docs", "workflows", "web"]) {
       void it(`returns the app to the same files after removing and adding ${feature}, or adding and removing it`, () => {
-        const app = make(`${backend}-${feature}`, { backend, web: feature === "web" ? "tanstack" : "none" });
+        const app = make(`${backend}-${feature}`, {
+          backend,
+          web: feature === "web" ? "tanstack" : "none",
+          features: ["mcp", "docs", "workflows"],
+        });
         const before = snapshot(app);
         removeFeature(app, feature);
         assert.notDeepEqual(snapshot(app), before);
@@ -84,6 +88,15 @@ for (const backend of ["classic", "effect"] as const) {
       const removed = snapshot(app);
       assert.equal(removeFeature(app, "mcp").changed, false);
       assert.deepEqual(snapshot(app), removed);
+    });
+
+    void it("leaves workflows out unless asked for, with no engine and no startWorkflow", () => {
+      const app = make(`${backend}-plain`, { backend });
+      assert.equal(readManifest(app).features.workflows, undefined);
+      const action = readFileSync(join(app, "apps/server/src/core/action.ts"), "utf8");
+      assert.doesNotMatch(action, /startWorkflow/);
+      assert.doesNotMatch(readFileSync(join(app, "apps/server/src/server.ts"), "utf8"), /workflows\/index/);
+      assert.throws(() => statSync(join(app, "apps/server/src/workflows")));
     });
 
     void it("leaves a feature out at creation as if it had been removed", () => {

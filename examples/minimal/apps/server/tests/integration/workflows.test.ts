@@ -32,6 +32,11 @@ describe("scheduled workflows", () => {
 
   const scheduled = workflows.filter((workflow) => workflow.schedule).map((workflow) => [workflow.name]);
 
+  // An app may have no scheduled workflows, and vitest fails a file with no tests.
+  it.runIf(scheduled.length === 0)("starts the engine with no scheduled workflows", () => {
+    expect(scheduled).toEqual([]);
+  });
+
   it.each(scheduled)("%s runs, and its current steps are saved as a history", async (name) => {
     const handle = await DBOS.triggerSchedule(name);
     await handle.getResult();

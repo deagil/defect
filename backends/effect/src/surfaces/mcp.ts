@@ -1,12 +1,10 @@
 import { Server, type Tool, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { Effect, Layer } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
-import type { WorkflowEngine } from "effect/workflow";
 import { actions } from "../actions/index.js";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import { findAction } from "../core/action.js";
 import { runAction } from "../core/runner.js";
-import type { AppDb } from "../db/client.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
 import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 import { fromLimitedWebHandler } from "./body-limit.js";
@@ -25,7 +23,7 @@ export function mcpRoutes(options: ActorOptions) {
   return Layer.unwrap(
     Effect.gen(function* () {
       // The MCP package calls back with promises, so capture what those calls need.
-      const runPromise = Effect.runPromiseWith(yield* Effect.context<AppDb | WorkflowEngine.WorkflowEngine>());
+      const runPromise = Effect.runPromiseWith(yield* Effect.context<Effect.Services<ReturnType<typeof runAction>>>());
 
       const handle = async (request: Request): Promise<Response> => {
         const server = new Server({ name: APP_NAME, version: APPLICATION_VERSION }, { capabilities: { tools: {} } });

@@ -1,6 +1,5 @@
-import { workflowLayers } from "../core/workflow.js";
-import { maintenance } from "./maintenance.workflow.js";
+import { type WorkflowDef, workflowLayers } from "../core/workflow.js";
 
-/** Every workflow needs a saved run in histories/. */
-export const workflows = [maintenance];
+/** Every workflow, each with a saved run in histories/. */
+export const workflows: Pick<WorkflowDef<never>, "name" | "layer" | "schedule">[] = [];
 export const { WorkflowsLive, SchedulesLive } = workflowLayers(workflows);

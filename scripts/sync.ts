@@ -89,7 +89,7 @@ const invoiceFiles = [
 
 function syncExample(example: string, backend: Backend, name: string, skill: string): void {
   // Examples keep every server feature, so they test all of the backend's code.
-  const features = ["docs", "mcp"];
+  const features = ["docs", "mcp", "workflows"];
   const owned = invoiceFiles.map((path) => `${example}/apps/server/${path}`);
   for (const path of ["src", "tests", "tsconfig.json", "vitest.config.ts"]) {
     mirror(`backends/${backend}/${path}`, `${example}/apps/server/${path}`, owned);
