@@ -94,9 +94,12 @@ async function runWrite(
       and(eq(idempotencyKeys.actorId, actor), eq(idempotencyKeys.action, action.name), eq(idempotencyKeys.key, key)),
     );
   if (stored) {
-    return stored.inputHash === inputHash
-      ? ok(stored.response)
-      : err("conflict", "This idempotency key was already used with different input");
+    if (stored.inputHash !== inputHash) {
+      return err("conflict", "This idempotency key was already used with different input");
+    }
+    // Anonymous callers share one key space, so a stored response could belong to someone else.
+    if (request.actorId === null) return err("conflict", "This request was already processed");
+    return ok(stored.response);
   }
 
   const changes: RecordChange[] = [];

@@ -46,7 +46,7 @@ On every call it:
 
 1. Enforces sign-in, then the permission, from `permission_grants`. Workflows and webhooks carry their own fixed grants instead.
 2. Validates input at the boundary.
-3. For writes, requires an idempotency key. The key belongs to one actor and one action. "Input" means the input after validation, so fields the action does not declare are ignored. The same key with the same input returns the stored result. The same key with different input is a `conflict`. Simultaneous calls with one key run the handler once.
+3. For writes, requires an idempotency key. The key belongs to one actor and one action. "Input" means the input after validation, so fields the action does not declare are ignored. The same key with the same input returns the stored result. The same key with different input is a `conflict`. Anonymous callers (public writes without a session) share one key space, so a repeated key from an anonymous caller is never answered with the stored response: the handler still runs only once, and the repeat gets a `conflict` saying the request was already processed. Simultaneous calls with one key run the handler once.
 4. Runs reads in a read-only transaction and writes in a read-write one.
 5. Rolls the whole write back if the handler returns an error or throws.
 6. Commits one `audit_log` row, the `record_changes` rows, any `domain_events`, and the idempotency key with the write.

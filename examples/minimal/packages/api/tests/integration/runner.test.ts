@@ -74,6 +74,25 @@ const list: ActionDef[] = [
     return ok({ amount: 1 });
   }),
   defineAction({
+    name: "items.publicAdd",
+    kind: "write",
+    auth: "public",
+    description: "A write anyone can call.",
+    input: z.object({ id: z.string() }),
+    output: z.object({ amount: z.number(), receipt: z.string() }),
+    handler: async (ctx, input) => {
+      handlerRuns += 1;
+      const where = eq(items.id, input.id);
+      const [row] = await ctx.db.select().from(items).where(where).for("update");
+      if (!row) return err("not_found", "no such item");
+      await ctx.db
+        .update(items)
+        .set({ amount: row.amount + 1 })
+        .where(where);
+      return ok({ amount: row.amount + 1, receipt: `receipt-${handlerRuns}` });
+    },
+  }),
+  defineAction({
     name: "vault.put",
     kind: "write",
     auth: "session",
@@ -229,6 +248,18 @@ describe("runAction", () => {
   it("keeps each actor's keys apart", async () => {
     await run("items.add", { id: "one" }, "same", "alice");
     expect(await run("items.add", { id: "two" }, "same", "bob")).toEqual(ok({ amount: 3 }));
+  });
+
+  it("never replays a stored response to an anonymous caller", async () => {
+    expect(await run("items.publicAdd", { id: "one" }, "shared", null)).toEqual(
+      ok({ amount: 2, receipt: "receipt-1" }),
+    );
+    expect(await run("items.publicAdd", { id: "one" }, "shared", null)).toMatchObject({
+      ok: false,
+      error: { code: "conflict" },
+    });
+    expect(handlerRuns).toBe(1);
+    expect(await amountOf("one")).toBe(2);
   });
 
   it("rejects a key reused with different input", async () => {

@@ -50,6 +50,25 @@ const write = (name: string, handler: WriteSpec<typeof Input, typeof Output>["ha
 
 const list: ActionDef[] = [
   defineAction({
+    name: "items.publicAdd",
+    kind: "write",
+    auth: "public",
+    description: "A write anyone can call.",
+    input: Schema.Struct({ id: Schema.String }),
+    output: Schema.Struct({ amount: Schema.Finite, receipt: Schema.String }),
+    handler: Effect.fnUntraced(function* (ctx, input) {
+      handlerRuns += 1;
+      const where = eq(items.id, input.id);
+      const [row] = yield* ctx.db.select().from(items).where(where).for("update");
+      if (!row) return yield* failure("not_found", "no such item");
+      yield* ctx.db
+        .update(items)
+        .set({ amount: row.amount + 1 })
+        .where(where);
+      return { amount: row.amount + 1, receipt: `receipt-${handlerRuns}` };
+    }),
+  }),
+  defineAction({
     name: "vault.put",
     kind: "write",
     auth: "session",
@@ -251,6 +270,18 @@ describe("runAction", () => {
   it("keeps each actor's keys apart", async () => {
     await run("items.add", { id: "one" }, "same", "alice");
     expect(await run("items.add", { id: "two" }, "same", "bob")).toEqual(ok({ amount: 3 }));
+  });
+
+  it("never replays a stored response to an anonymous caller", async () => {
+    expect(await run("items.publicAdd", { id: "one" }, "shared", null)).toEqual(
+      ok({ amount: 2, receipt: "receipt-1" }),
+    );
+    expect(await run("items.publicAdd", { id: "one" }, "shared", null)).toMatchObject({
+      ok: false,
+      error: { code: "conflict" },
+    });
+    expect(handlerRuns).toBe(1);
+    expect(await amountOf("one")).toBe(2);
   });
 
   it("rejects a key reused with different input", async () => {
