@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { invoiceAccess } from "../access/invoices.js";
 import { defineAction } from "../core/action.js";
 import { CurrentActor, emit, startWorkflow } from "../core/context.js";
 import { NotFound } from "../core/failures.js";
@@ -8,8 +9,7 @@ import { invoicePayout } from "../workflows/invoice-payout.workflow.js";
 export const invoicesApprove = defineAction({
   name: "invoices.approve",
   kind: "write",
-  auth: "session",
-  permission: "invoices.approve",
+  access: invoiceAccess.can("approve", "invoiceId"),
   description: "Approve an open invoice and start its payout.",
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString }),
   output: Schema.Struct({ invoiceId: Schema.String, status: Schema.Literal("approved"), approvedBy: Schema.String }),

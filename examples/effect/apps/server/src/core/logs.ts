@@ -4,12 +4,15 @@ import { Cause, Clock, Effect, Layer, Schedule } from "effect";
 import { AppDb } from "../db/client.js";
 import { actionLog, changeLog, errorLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
 import { ReadDb } from "./context.js";
+import { columnOf } from "./links.js";
+import { rulesFor } from "./record-access.js";
 import { reportError } from "./errors.js";
 import { type Executor, recordTableName } from "./tracked-db.js";
 
 /**
  * A record's changes, newest first. Yield it from a read action, whose permission decides who may
  * see the history: `yield* recordHistory(invoices, input.invoiceId)`.
+ * For a table with access rules, a record the caller cannot see has no history.
  * Sensitive columns are already "[redacted]" in `before` and `after`.
  * @public Apps call this from their actions.
  */
@@ -19,6 +22,13 @@ export const recordHistory = Effect.fn("recordHistory")(function* (
   options: { limit?: number } = {},
 ) {
   const db = yield* ReadDb;
+  if (rulesFor(table)) {
+    const [seen] = yield* db
+      .select({ id: columnOf(table, "id") })
+      .from(table)
+      .where(eq(columnOf(table, "id"), recordId));
+    if (!seen) return [];
+  }
   return yield* db
     .select({
       createdAt: changeLog.createdAt,

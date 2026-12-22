@@ -3,6 +3,7 @@ import { BunHttpServer } from "@effect/platform-bun";
 import { NodeHttpServer } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import { accessRules } from "./access/index.js";
 import { actions } from "./actions/index.js";
 import { createAuth } from "./auth.js";
 import { declaredPermissions, syncAccess } from "./core/access.js";
@@ -55,7 +56,7 @@ export const AppLive = Layer.unwrap(
     // Before serving, so a permission removed from the code but still held stops the deploy.
     yield* Effect.promise(() =>
       syncAccess(pool, {
-        permissions: declaredPermissions(Object.values(actions)),
+        permissions: declaredPermissions(Object.values(actions), accessRules),
         roles,
         adminEmail: env.adminEmail,
       }),

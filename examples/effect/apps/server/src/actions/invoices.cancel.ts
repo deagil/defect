@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { invoiceAccess } from "../access/invoices.js";
 import { defineAction } from "../core/action.js";
 import { emit } from "../core/context.js";
 import { NotFound } from "../core/failures.js";
@@ -7,8 +8,7 @@ import { InvoiceInWrongStatus, Invoices } from "../services/invoices.js";
 export const invoicesCancel = defineAction({
   name: "invoices.cancel",
   kind: "write",
-  auth: "session",
-  permission: "invoices.cancel",
+  access: invoiceAccess.can("cancel", "invoiceId"),
   description: "Cancel an invoice that has not been paid. A payment already being taken is refunded.",
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString }),
   output: Schema.Struct({ invoiceId: Schema.String, status: Schema.Literal("cancelled") }),

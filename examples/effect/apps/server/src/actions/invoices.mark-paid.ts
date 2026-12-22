@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { invoiceAccess } from "../access/invoices.js";
 import { defineAction } from "../core/action.js";
 import { emit } from "../core/context.js";
 import { NotFound } from "../core/failures.js";
@@ -7,8 +8,7 @@ import { InvoiceInWrongStatus, Invoices } from "../services/invoices.js";
 export const invoicesMarkPaid = defineAction({
   name: "invoices.markPaid",
   kind: "write",
-  auth: "session",
-  permission: "invoices.mark-paid",
+  access: invoiceAccess.can("mark as paid", "invoiceId"),
   description: "Record that an approved invoice was paid.",
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString, chargeId: Schema.NonEmptyString }),
   output: Schema.Struct({ invoiceId: Schema.String, status: Schema.Literal("paid") }),

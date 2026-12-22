@@ -2,6 +2,7 @@ import { asc } from "drizzle-orm";
 import { Schema } from "effect";
 import { defineAction } from "../core/action.js";
 import { ReadDb } from "../core/context.js";
+import { permission as holding } from "../core/record-access.js";
 import { permission, role, rolePermission, userRole } from "../db/platform-schema.js";
 
 const Role = Schema.Struct({
@@ -15,8 +16,7 @@ const Role = Schema.Struct({
 export const rolesList = defineAction({
   name: "roles.list",
   kind: "read",
-  auth: "session",
-  permission: "roles.read",
+  access: holding("roles.read"),
   description:
     "Every role with its permissions and the ids of the people who hold it, and every permission the actions " +
     "declare. A managed role follows the code and holds every permission.",

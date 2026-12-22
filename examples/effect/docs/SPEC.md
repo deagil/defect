@@ -28,7 +28,7 @@ An action declares:
 
 - a stable name (`invoices.approve`)
 - `kind`: `read` or `write`
-- `auth`: `public`, or `session` with the `permission` the actor must hold
+- `access`: who may run it. `"public"`, `permission("invoices.export")`, or a rule of the record it is about (§3)
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the errors it may fail with, beyond the usual ones
 - the events it may emit
@@ -87,13 +87,38 @@ Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `l
 
 Law: two surfaces that invoke the same action with the same input and actor produce equivalent results.
 
+### Who can see and change a record
+
+A permission covers a whole app. Most questions are about one record: staff see their company, a mentor sees the companies they are paired with. Those are access rules, one `defineAccess` per table, in `access/`:
+
+```ts
+const mentorOf = link(pairing, { from: "mentorId", to: "companyId", where: { endedAt: null } });
+
+export const companyAccess = defineAccess(company, {
+  backOffice: { who: permission("companies.manage"), view: "all", edit: "all", can: ["archive"] },
+  staff: { who: memberOf(companyStaff, { role: "staff" }), view: "all" },
+  mentor: { who: linked([mentorOf]), view: "all" },
+  anyone: { who: signedIn, when: { status: "public" }, view: "all" },
+});
+```
+
+- **Each rule adds access.** There is no rule that takes it away. No rule means nobody.
+- **An action names the ability it needs:** `companyAccess.edit("companyId")` or `companyAccess.can("archive", "companyId")`, where `companyId` is the input holding the record's id. The runner checks it before the handler. A record the caller cannot see is `not_found`, and one they can see but not change is `forbidden`. A repeat with the same idempotency key gets its stored result without a new check.
+- **A list uses `companyAccess.list`.** Anyone signed in may call it, and gets the rows they may see.
+- **Handlers cannot forget the rules.** In every action, `Db` and `ReadDb` leave out rows of a table with rules that the caller may not see, in joins and aliases too. They update and delete only rows the caller may edit, or the record the action was allowed for. To read past the rules, say so: `permission("companies.export", { everyRow: [company] })`.
+- **A path is made of links.** `link` is one table that joins the person to the record, and `linked` puts several in a row. `memberOf`, `owner` and `signedIn` are shorter ways to say common ones. `having` asks for a row beside another, and `same` says that a later step is about the same thing as an earlier one.
+- **Wrong paths stop the server.** Foreign keys say what each column means, so a swapped or unrelated column is refused. So is a link that leaves out a column such as `endedAt`: write `endedAt: null`, or `endedAt: anything` if ended links should count.
+- **Workflows and webhooks are not people.** They only match `permission` rules, with the permissions they were given.
+
+Not covered: who may create a record (the action's `access` decides), a raw `` sql`...` `` fragment, and database views, which need rules of their own. Rules are about whole rows for now, not single fields.
+
 ## 3. Action runner and logs
 
 The runner is the only entry to an action handler.
 
 On every call it:
 
-1. Enforces sign-in, then the permission: the actor must hold it through a role or a direct grant (§8). Workflows and webhooks carry their own fixed grants instead.
+1. Enforces sign-in, then the action's `access`: a permission the actor holds through a role or a direct grant (§8), or a rule of the record. Workflows and webhooks carry their own fixed grants instead.
 2. Validates input at the boundary.
 3. For writes, requires an idempotency key. The key belongs to one actor and one action. "Input" means the input after validation, so fields the action does not declare are ignored. The same key with the same input returns the stored result. The same key with different input is a `conflict`. Anonymous callers (public writes without a session) share one key space, so a repeated key from an anonymous caller is never answered with the stored response: the handler still runs only once, and the repeat gets a `conflict` saying the request was already processed. Simultaneous calls with one key run the handler once.
 4. Runs reads in a read-only transaction and writes in a read-write one.
@@ -169,6 +194,7 @@ Allowed direction:
 ```
 surfaces  -> actions -> workflows -> integrations
 actions, workflows -> services
+actions -> access
 surfaces, actions, services, workflows, integrations -> core -> db
 actions, services -> db (schema only)
 ```

@@ -14,6 +14,13 @@ export default {
       to: { path: `${src}/(surfaces|integrations)` },
     },
     {
+      name: "access-rules-are-data",
+      comment: "Access rules say who may touch a table, using its columns and nothing else.",
+      severity: "error",
+      from: { path: `${src}/access` },
+      to: { path: `${src}/(actions|services|surfaces|integrations|workflows)` },
+    },
+    {
       name: "services-stay-inside",
       comment:
         "Services run inside an action's transaction, so the rules for actions hold for them too. " +
@@ -55,7 +62,7 @@ export default {
       comment: "Core is the same in every app. Only the generator reads the action list.",
       severity: "error",
       from: { path: `${src}/core`, pathNot: `${src}/core/generate\\.ts$` },
-      to: { path: `${src}/(actions|services|surfaces|workflows|integrations)` },
+      to: { path: `${src}/(access|actions|services|surfaces|workflows|integrations)` },
     },
     {
       name: "vendors-only-in-integrations",

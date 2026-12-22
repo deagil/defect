@@ -1,14 +1,23 @@
 import type pg from "pg";
 import type { RoleSeed } from "../roles.js";
 import { log } from "./log.js";
+import type { Access } from "./record-access.js";
 
 /** The managed role that holds every permission. */
 export const ADMIN_ROLE = "admin";
 
-/** Every permission the given actions declare, sorted and without repeats. */
-export function declaredPermissions(actions: Iterable<{ permission: string | null }>): string[] {
+/** Every permission the given actions and access rules name, sorted and without repeats. */
+export function declaredPermissions(
+  actions: Iterable<{ access: Access }>,
+  rules: Iterable<{ permissions: readonly string[] }> = [],
+): string[] {
   const names = new Set<string>();
-  for (const action of actions) if (action.permission) names.add(action.permission);
+  for (const { access } of actions) {
+    if (access === "public") continue;
+    if (access.kind === "permission") names.add(access.name);
+    else for (const name of access.rules.permissions) names.add(name);
+  }
+  for (const { permissions } of rules) for (const name of permissions) names.add(name);
   return [...names].toSorted();
 }
 

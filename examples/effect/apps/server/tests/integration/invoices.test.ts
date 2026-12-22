@@ -81,8 +81,24 @@ describe("approving and paying an invoice", () => {
     const id = await addInvoice();
     const carol = await signUp(server.url);
     expect(await approve(id, { userId: "", email: "", authorization: "Bearer nope" })).toMatchObject({ status: 401 });
-    expect(await approve(id, carol)).toMatchObject({ status: 403 });
+    // She may not see the invoice, so for her it does not exist.
+    expect(await approve(id, carol)).toMatchObject({ status: 404 });
     expect(await statusOf(id)).toBe("open");
+  });
+
+  it("shows people their own invoices, and every one to those who approve them", async () => {
+    const [id, other] = [await addInvoice(), await addInvoice()];
+    const carol = await signUp(server.url);
+    await pool.query("UPDATE invoices SET owner_id = $1 WHERE id = $2", [carol.userId, id]);
+    const list = (user: typeof carol) =>
+      post(`${server.url}/actions/invoices.list`, { limit: 200 }, { authorization: user.authorization });
+    expect((await list(carol)).body).toEqual({
+      ok: true,
+      value: { invoices: [{ id, status: "open", amountCents: 4200 }] },
+    });
+    const all = JSON.stringify((await list(alice)).body);
+    expect([all.includes(id), all.includes(other)]).toEqual([true, true]);
+    expect(await approve(id, carol)).toMatchObject({ status: 403 });
   });
 
   it("accepts only one of two approvers", async () => {

@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect";
 import { defineAction } from "../core/action.js";
 import { CurrentActor, Db, ReadDb } from "../core/context.js";
 import { Conflict, Forbidden, InvalidInput } from "../core/failures.js";
+import { permission as holding } from "../core/record-access.js";
 import { permission, permissionGrants, role, rolePermission, userRole } from "../db/platform-schema.js";
 
 /** The permissions a person holds, through their roles and direct grants. */
@@ -28,8 +29,7 @@ export function notHeld(held: Set<string>, wanted: Iterable<string>): string[] {
 export const rolesSave = defineAction({
   name: "roles.save",
   kind: "write",
-  auth: "session",
-  permission: "roles.write",
+  access: holding("roles.write"),
   description:
     "Create a role, or replace an existing role's permissions. You can only include permissions you hold. " +
     "Managed roles follow the code and cannot be changed here.",

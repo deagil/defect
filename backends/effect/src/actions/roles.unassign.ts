@@ -3,14 +3,14 @@ import { Schema } from "effect";
 import { defineAction } from "../core/action.js";
 import { CurrentActor, Db } from "../core/context.js";
 import { Conflict, Forbidden, NotFound, notFound } from "../core/failures.js";
+import { permission } from "../core/record-access.js";
 import { role, rolePermission, userRole } from "../db/platform-schema.js";
 import { heldBy, notHeld } from "./roles.save.js";
 
 export const rolesUnassign = defineAction({
   name: "roles.unassign",
   kind: "write",
-  auth: "session",
-  permission: "roles.unassign",
+  access: permission("roles.unassign"),
   description:
     "Take a role from a person. You can only take a role whose permissions you all hold, " +
     "and not the managed admin role from its last holder.",

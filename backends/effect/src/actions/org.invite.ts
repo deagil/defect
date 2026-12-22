@@ -3,14 +3,14 @@ import { Schema } from "effect";
 import { defineAction } from "../core/action.js";
 import { CurrentActor, Db } from "../core/context.js";
 import { Conflict, Forbidden, NotFound, notFound } from "../core/failures.js";
+import { permission } from "../core/record-access.js";
 import { invitation, role, rolePermission, user } from "../db/platform-schema.js";
 import { heldBy, notHeld } from "./roles.save.js";
 
 export const orgInvite = defineAction({
   name: "org.invite",
   kind: "write",
-  auth: "session",
-  permission: "org.invite",
+  access: permission("org.invite"),
   description:
     "Invite someone to the organisation by email, with the role they will hold. You can only give a role whose " +
     "permissions you all hold. Send them the invitation id: signed in with that address, they accept it with " +

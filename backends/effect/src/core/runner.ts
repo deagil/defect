@@ -24,6 +24,7 @@ import { reportError } from "./errors.js";
 import { Conflict, Forbidden, toAppError } from "./failures.js";
 import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
+import { checkRecord, limitRows } from "./record-access.js";
 import { currentTraceId } from "./trace.js";
 import { err, ok, type Result } from "./result.js";
 // dstack:multi-tenant
@@ -102,9 +103,11 @@ function logRow(
 }
 
 const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, request: RunRequest) {
-  if (action.auth === "public") return true;
-  if (!action.permission || !request.actorId) return false;
-  if (request.grants) return request.grants.includes(action.permission);
+  const { access } = action;
+  // The rules of a record are checked in the transaction, where the record is.
+  if (access === "public" || access.kind !== "permission") return true;
+  if (!request.actorId) return false;
+  if (request.grants) return request.grants.includes(access.name);
   // dstack:multi-tenant
   if (!request.orgId) return false;
   // dstack:end multi-tenant
@@ -115,14 +118,14 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
     .from(userRole)
     .innerJoin(rolePermission, eq(rolePermission.roleId, userRole.roleId))
     // dstack:single-tenant
-    // .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, action.permission)));
+    // .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, access.name)));
     // dstack:end single-tenant
     // dstack:multi-tenant
     .where(
       and(
         eq(userRole.orgId, request.orgId),
         eq(userRole.userId, request.actorId),
-        eq(rolePermission.permission, action.permission),
+        eq(rolePermission.permission, access.name),
       ),
     );
   // dstack:end multi-tenant
@@ -130,19 +133,37 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
     .select({ permission: permissionGrants.permission })
     .from(permissionGrants)
     // dstack:single-tenant
-    // .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, action.permission)));
+    // .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, access.name)));
     // dstack:end single-tenant
     // dstack:multi-tenant
     .where(
       and(
         eq(permissionGrants.orgId, request.orgId),
         eq(permissionGrants.actorId, request.actorId),
-        eq(permissionGrants.permission, action.permission),
+        eq(permissionGrants.permission, access.name),
       ),
     );
   // dstack:end multi-tenant
   const rows = yield* viaRole.unionAll(direct).limit(1);
   return rows.length > 0;
+});
+
+/**
+ * What this call may touch: the transaction, limited by the access rules, after checking the
+ * caller against the record the action is about.
+ */
+const limited = Effect.fn("limited")(function* (tx: Executor, action: ActionDef, input: unknown, request: RunRequest) {
+  const { access } = action;
+  const asker = {
+    id: request.actorId,
+    grants: request.grants,
+    // dstack:multi-tenant
+    orgId: request.orgId,
+    // dstack:end multi-tenant
+  };
+  const everyRow = access !== "public" && access.kind === "permission" ? access.everyRow : [];
+  if (access === "public" || access.kind !== "record") return limitRows(tx, { asker, everyRow });
+  return limitRows(tx, { asker, everyRow, record: yield* checkRecord(tx, access, input, asker) });
 });
 
 /** The services every handler gets for one call. Writes get `Db` and `Effects` as well. */
@@ -220,11 +241,12 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
   const runs: { runId: string; workflow: string }[] = [];
   // dstack:end workflows
   // dstack:multi-tenant
-  const db = trackWrites(scopeToOrg(tx, request.orgId), changes, secrets);
+  const scoped = yield* limited(scopeToOrg(tx, request.orgId), action, prepared.input, request);
   // dstack:end multi-tenant
   // dstack:single-tenant
-  // const db = trackWrites(tx, changes, secrets);
+  // const scoped = yield* limited(tx, action, prepared.input, request);
   // dstack:end single-tenant
+  const db = trackWrites(scoped, changes, secrets);
   const effects = Context.make(Effects, {
     emit: (event, payload) =>
       Effect.sync(() => {
@@ -324,17 +346,21 @@ const perform = Effect.fn("perform")(function* <R>(
 ) {
   const db = yield* AppDb;
   if (!(yield* isPermitted(action, request))) {
-    return yield* new Forbidden({ message: `Requires the ${action.permission} permission` });
+    const name = action.access !== "public" && action.access.kind === "permission" ? action.access.name : "";
+    return yield* new Forbidden({ message: `Requires the ${name} permission` });
   }
   if (action.kind === "read") {
     const prepared = yield* action.prepare(rawInput);
     // dstack:multi-tenant
-    const work = (tx: Executor) => prepared.run(callContext(request, scopeToOrg(tx, request.orgId), null));
+    const rows = (tx: Executor) => limited(scopeToOrg(tx, request.orgId), action, prepared.input, request);
     // dstack:end multi-tenant
     // dstack:single-tenant
-    // const work = (tx: Executor) => prepared.run(callContext(request, tx, null));
+    // const rows = (tx: Executor) => limited(tx, action, prepared.input, request);
     // dstack:end single-tenant
-    return yield* db.transaction(work, { accessMode: "read only" });
+    return yield* db.transaction(
+      (tx) => Effect.flatMap(rows(tx), (reader) => prepared.run(callContext(request, reader, null))),
+      { accessMode: "read only" },
+    );
   }
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;

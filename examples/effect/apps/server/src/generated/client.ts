@@ -25,6 +25,12 @@ export type Actions = {
     output: { "invoiceId": string; "status": "cancelled" };
     errors: { code: "InvoiceInWrongStatus"; message: string; details: { "invoiceId": string; "status": string } };
   };
+  "invoices.list": {
+    kind: "read";
+    input: { "status"?: "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "limit"?: number };
+    output: { "invoices": Array<{ "id": string; "status": "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "amountCents": number }> };
+    errors: never;
+  };
   "invoices.markPaid": {
     kind: "write";
     input: { "invoiceId": string; "chargeId": string };

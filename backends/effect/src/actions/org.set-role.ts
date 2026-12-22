@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { defineAction } from "../core/action.js";
 import { CurrentActor, Db } from "../core/context.js";
 import { Conflict, Forbidden, NotFound, notFound } from "../core/failures.js";
+import { permission } from "../core/record-access.js";
 import { member, role, rolePermission, userRole } from "../db/platform-schema.js";
 import { onlyAdmin } from "./org.remove-member.js";
 import { heldBy, notHeld } from "./roles.save.js";
@@ -10,8 +11,7 @@ import { heldBy, notHeld } from "./roles.save.js";
 export const orgSetRole = defineAction({
   name: "org.setRole",
   kind: "write",
-  auth: "session",
-  permission: "org.set-role",
+  access: permission("org.set-role"),
   description:
     "Give a member exactly one role, in place of any they hold. To add or take away single roles, use roles.assign " +
     "and roles.unassign. You must hold every permission of the new role and of those they lose.",

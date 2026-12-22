@@ -5,6 +5,7 @@ import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
 import { CurrentActor } from "../../src/core/context.js";
+import { permission } from "../../src/core/record-access.js";
 import { databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import { hmacVerifier } from "../../src/surfaces/webhook-source.js";
@@ -20,8 +21,7 @@ const actions = actionRegistry([
   defineAction({
     name: "payments.record",
     kind: "write",
-    auth: "session",
-    permission: "payments.record",
+    access: permission("payments.record"),
     description: "Record a payment.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ actor: Schema.String }),

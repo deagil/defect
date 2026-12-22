@@ -3,14 +3,14 @@ import { Schema } from "effect";
 import { defineAction } from "../core/action.js";
 import { CurrentActor, Db } from "../core/context.js";
 import { Forbidden, NotFound, notFound } from "../core/failures.js";
+import { permission } from "../core/record-access.js";
 import { role, rolePermission, user, userRole } from "../db/platform-schema.js";
 import { heldBy, notHeld } from "./roles.save.js";
 
 export const rolesAssign = defineAction({
   name: "roles.assign",
   kind: "write",
-  auth: "session",
-  permission: "roles.assign",
+  access: permission("roles.assign"),
   description: "Give a person a role. You can only give a role whose permissions you all hold.",
   input: Schema.Struct({ userId: Schema.NonEmptyString, role: Schema.NonEmptyString }),
   output: Schema.Struct({ userId: Schema.String, role: Schema.String }),
