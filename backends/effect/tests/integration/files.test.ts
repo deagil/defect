@@ -23,7 +23,10 @@ import { bootServer, callAction, type RunningServer, signUp } from "../support/s
 const Created = z.object({ fileId: z.string() });
 const UploadLink = z.object({ url: z.string(), headers: z.record(z.string(), z.string()) });
 const DownloadLink = z.object({ url: z.string() });
-const Listed = z.object({ files: z.array(z.object({ fileId: z.string(), name: z.string(), sizeBytes: z.number() })) });
+const Listed = z.object({
+  files: z.array(z.object({ fileId: z.string(), name: z.string(), sizeBytes: z.number() })),
+  nextCursor: z.string().nullable(),
+});
 
 type Person = Awaited<ReturnType<typeof signUp>>;
 
@@ -117,6 +120,14 @@ describe("files", () => {
     }
     expect((await call(ada, "files.finish", { fileId })).status).toBe(200);
     expect((await call(ada, "files.uploadLink", { fileId })).status).toBe(404);
+  });
+
+  it("are listed in pages, newest first", async () => {
+    const made = [await create(ada), await create(ada)];
+    for (const fileId of made) await call(ada, "files.finish", { fileId });
+    const first = Listed.parse((await call(ada, "files.list", { limit: 1 })).body);
+    const second = Listed.parse((await call(ada, "files.list", { limit: 1, cursor: first.nextCursor })).body);
+    expect([...first.files, ...second.files].map((file) => file.fileId)).toEqual(made.toReversed());
   });
 
   it("need a permission for each thing done with them", async () => {

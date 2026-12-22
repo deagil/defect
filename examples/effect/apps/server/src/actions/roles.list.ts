@@ -21,6 +21,8 @@ export const rolesList = defineAction({
   description:
     "Every role with its permissions and the ids of the people who hold it, and every permission the actions " +
     "declare. A managed role follows the code and holds every permission.",
+  // Everyone's ids are in it, and no input makes it smaller.
+  maxResultBytes: 1024 * 1024,
   input: Schema.Struct({}),
   output: Schema.Struct({ roles: Schema.Array(Role), permissions: Schema.Array(Schema.String) }),
   handler: function* () {

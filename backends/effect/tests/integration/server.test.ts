@@ -4,9 +4,15 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 // dstack:end mcp
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { grantPermission } from "../support/access.js";
 import { temporaryDatabase } from "../support/database.js";
 import { bootServer, callAction, post, type RunningServer, signUp } from "../support/server.js";
+
+const Page = z.object({
+  groups: z.array(z.object({ fingerprint: z.string() })),
+  nextCursor: z.string().nullable(),
+});
 
 describe("the running server", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
@@ -74,6 +80,61 @@ describe("the running server", () => {
     });
   });
 
+  describe("a list in pages", () => {
+    let authorization = "";
+    const inputs = { first: { limit: 2 }, second: { limit: 2, cursor: "" } };
+    const overHttp = async (input: object) =>
+      (await callAction(server.url, "errors.list", input, { authorization })).body;
+
+    beforeAll(async () => {
+      const reader = await signUp(server.url);
+      ({ authorization } = reader);
+      await grantPermission(pool, reader.userId, "errors.read");
+      // dstack:single-tenant
+      // await pool.query(
+      //   `INSERT INTO dstack.error_log (id, created_at, source, fingerprint, error_type, message)
+      //    SELECT gen_random_uuid(), now(), 'action', 'paged-' || n, 'E', 'x' FROM generate_series(1, 3) AS n`,
+      // );
+      // dstack:end single-tenant
+      // dstack:multi-tenant
+      await pool.query(
+        `INSERT INTO dstack.error_log (id, org_id, created_at, source, fingerprint, error_type, message)
+         SELECT gen_random_uuid(), $1, now(), 'action', 'paged-' || n, 'E', 'x' FROM generate_series(1, 3) AS n`,
+        [`org-of-${reader.userId}`],
+      );
+      // dstack:end multi-tenant
+      inputs.second.cursor = Page.parse(await overHttp(inputs.first)).nextCursor ?? "";
+    });
+    afterAll(() => pool.query("DELETE FROM dstack.error_log WHERE fingerprint LIKE 'paged-%'"));
+
+    it("gives every row once over HTTP", async () => {
+      const pages = [Page.parse(await overHttp(inputs.first)), Page.parse(await overHttp(inputs.second))];
+      expect(pages.map((page) => page.groups.map((group) => group.fingerprint))).toEqual([
+        ["paged-3", "paged-2"],
+        ["paged-1"],
+      ]);
+      expect(pages[1]?.nextCursor).toBeNull();
+    });
+
+    it.each(["first", "second"] as const)("gives the same %s page over chat", async (which) => {
+      const input = inputs[which];
+      const chat = await post(`${server.url}/chat`, { action: "errors.list", input }, { authorization });
+      expect(chat).toEqual({ status: 200, body: await overHttp(input) });
+    });
+
+    // dstack:feature mcp
+    it.each(["first", "second"] as const)("gives the same %s page over MCP", async (which) => {
+      const client = new Client({ name: "test", version: "1.0.0" });
+      const requestInit = { headers: { authorization } };
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), { requestInit }));
+      const result = await client.callTool({ name: "errors.list", arguments: inputs[which] });
+      const text = JSON.stringify({ ok: true, value: await overHttp(inputs[which]) });
+      expect(result.content).toEqual([{ type: "text", text }]);
+      await client.close();
+    });
+    // dstack:end mcp
+  });
+
   // dstack:feature mcp
   it("lists errors over MCP for users with errors.read", async () => {
     const reader = await signUp(server.url);
@@ -100,6 +161,37 @@ describe("the running server", () => {
     const result = await client.callTool({ name: "health.get", arguments: { ping: "mcp" } });
     expect(JSON.stringify(result)).toContain("mcp");
     await client.close();
+  });
+
+  it("tells MCP clients which tools only read", async () => {
+    const { authorization } = await signUp(server.url);
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), { requestInit: { headers: { authorization } } }),
+    );
+    const { tools } = await client.listTools();
+    expect(tools.find((tool) => tool.name === "errors.list")?.annotations).toEqual({ readOnlyHint: true });
+    await client.close();
+  });
+
+  it("keeps a hidden action from MCP clients, and still serves it over HTTP", async () => {
+    const { userId, authorization } = await signUp(server.url);
+    await grantPermission(pool, userId, "roles.write");
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), { requestInit: { headers: { authorization } } }),
+    );
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).not.toContain("roles.save");
+    const role = { name: "hidden-from-mcp", permissions: [] };
+    const refused = await client.callTool({ name: "roles.save", arguments: { ...role, idempotencyKey: "k" } });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toContain("roles.save cannot be run over MCP");
+    await client.close();
+    const saved = await pool.query("SELECT 1 FROM dstack.role WHERE name = $1", [role.name]);
+    expect(saved.rowCount).toBe(0);
+    const overHttp = await callAction(server.url, "roles.save", role, { authorization, "idempotency-key": "k" });
+    expect(overHttp).toMatchObject({ status: 200, body: role });
   });
 
   it("tells an MCP client that has called too often, as an error result", async () => {

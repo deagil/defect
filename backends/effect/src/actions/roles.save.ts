@@ -31,6 +31,7 @@ export const rolesSave = defineAction({
   kind: "write",
   http: "PUT /roles/:name",
   access: holding("roles.write"),
+  mcp: "hidden",
   description:
     "Create a role, or replace an existing role's permissions. You can only include permissions you hold. " +
     "Managed roles follow the code and cannot be changed here.",

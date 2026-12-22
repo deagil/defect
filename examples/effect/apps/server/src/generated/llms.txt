@@ -2,7 +2,7 @@
 
 Every path is under /api/v1. Writes need an Idempotency-Key header.
 
-- GET /errors: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.
+- GET /errors: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace. A group whose error happens again moves to the first page.
 - POST /files: Start an upload. Then get a link from files.uploadLink, send the file itself there, and call files.finish. An upload that is not finished within a day is removed.
 - DELETE /files/:fileId: Delete a file for good. Nobody can see it from now on, and storage removes it shortly after.
 - GET /files/:fileId/download-link: A link to fetch a file with. It works for 15 minutes, for anyone who has it, and a browser saves the file under its own name.

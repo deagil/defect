@@ -13,6 +13,7 @@ export const orgSetRole = defineAction({
   kind: "write",
   http: "PUT /org/members/:userId/role",
   access: permission("org.set-role"),
+  mcp: "hidden",
   description:
     "Give a member exactly one role, in place of any they hold. To add or take away single roles, use roles.assign " +
     "and roles.unassign. You must hold every permission of the new role and of those they lose.",

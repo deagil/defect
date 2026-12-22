@@ -18,6 +18,7 @@ export const filesLeftovers = defineAction({
   kind: "read",
   http: "GET /files/leftovers",
   access: permission("files.clean-up"),
+  mcp: "hidden",
   description: "Files to remove from storage: deleted ones, and uploads that were never finished. For the cleanup.",
   input: Schema.Struct({}),
   output: Schema.Struct({ files: Schema.Array(Schema.Struct({ fileId: Schema.String, key: Schema.String })) }),

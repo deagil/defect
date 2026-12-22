@@ -31,11 +31,12 @@ An action declares:
 - `http`: its address, such as `POST /invoices/:invoiceId/approve`
 - `access`: who may run it. `"public"`, `permission("invoices.export")`, or a rule of the record it is about
 - `sessionOnly`, for things a person must do by hand
+- `mcp: "hidden"`, to keep it from MCP clients, and `destructive` (section 7)
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the errors it may fail with, beyond the usual ones
 - the events it may emit
 - fields to `redact` from the action log
-- `rateLimit`, if the default does not suit it (section 3)
+- `rateLimit` and `maxResultBytes`, if the defaults do not suit it (section 3 and Lists below)
 - a handler: a generator function that `defineAction` wraps in `Effect.fn(name)`. A handler that yields nothing may return an Effect instead.
 
 The handler is ordinary Effect code. It receives the input and asks for the rest:
@@ -88,7 +89,7 @@ export class InvoiceInWrongStatus extends Schema.TaggedError<InvoiceInWrongStatu
 
 Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `llms.txt` are projections of that list. Adding a capability means adding an action. Adding a surface means calling the action runner.
 
-Law: two surfaces that invoke the same action with the same input and actor produce equivalent results.
+Law: two surfaces that invoke the same action with the same input and actor produce equivalent results. A surface may refuse an action altogether, as MCP does with hidden ones.
 
 ### Over HTTP
 
@@ -100,6 +101,32 @@ Each action has one route under `/api/v1`, made by Effect's `HttpApi` from its `
 - The answer is the output itself with a 200, or a 204 if there is none. A failure is `{ "error": { "code", "message", "details"? } }` with its own status.
 - Writes need an `Idempotency-Key` header.
 - These do not compile or stop the server: two actions with one route, a path parameter that is not an input, and a `redact` field in the URL, where proxies and browsers would keep it.
+
+### Lists
+
+An action that lists things gives them in pages, the same way on every surface. Spread `pageInput` and `pageOutput` (`core/paging.ts`) into its schemas:
+
+```ts
+input: Schema.Struct({ status: Schema.optionalKey(Status), ...pageInput }), // cursor and limit
+output: Schema.Struct({ invoices: Schema.Array(Invoice), ...pageOutput }), // nextCursor
+handler: function* ({ status, ...page }) {
+  const { rows, nextCursor } = yield* invoiceAccess.page({
+    ...page,
+    where: status && eq(invoices.status, status),
+    by: descending(invoices.createdAt, invoices.id),
+  });
+  return { invoices: rows, nextCursor };
+},
+```
+
+- A caller passes `nextCursor` as `cursor`, with the same filters, until it is null. `limit` is 50 unless they say otherwise, and 200 at most.
+- For a table without access rules, use `paged(page, by, (parts) => query)`, which gives the parts of the query to put in.
+- A cursor holds the sort values of the last row, not a count. So a row that arrives or goes between two pages makes no other row appear twice or not at all. A row whose own sort value changes can move past the reader, so sort by something that stays the same where that matters.
+- End `by` with the id, so that no two rows are equal. A column that can be null is refused. All columns go in one direction. Give a large table an index on them.
+- The caller can read a cursor, so do not sort by something they may not see. `page` of access rules leaves out rows where they may not, as `select` does. A cursor from another list, or a made-up one, is `invalid_input`.
+- Each page is a call of its own: access, rate limits and logs apply to every one.
+
+**A read returns 100 KB at most** (`MAX_RESULT_BYTES`), as JSON, because more would flood an agent's context. A larger result is refused with `result_too_large` (422), and the message names the inputs that make it smaller. It is never cut short without a word. `maxResultBytes` gives an action a limit of its own. Writes have none, since they have already happened.
 
 ### Who can see and change a record
 
@@ -246,7 +273,7 @@ Unexpected errors go to `dstack.error_log` through `reportError` (`core/errors.t
 - **Linking:** an error links to its action call through `request_id`, and to its trace through `trace_id`. There are no foreign keys, because some errors have no action call. Link instead of copying: `context` holds extra detail, such as a vendor status code, never an action's input.
 - **Grouping:** `fingerprint` is the error type plus the file and line it was thrown from, and for a failing integration call the method too, so repeats group together in `dstack.error_groups`.
 - **Scrubbing:** values of an action's `redact` fields, and of sensitive columns written through `Db`, are replaced with `"[redacted]"` in `message`, `stack` and `context`, even when the write itself was what failed.
-- **Reading:** `errors.list` is a read action behind the `errors.read` permission, so it is on HTTP and MCP. It returns the groups, or the latest occurrences of one fingerprint.
+- **Reading:** `errors.list` is a read action behind the `errors.read` permission, so it is on HTTP and MCP. It returns the groups, or the occurrences of one fingerprint, in pages.
 
 ### Reading and keeping the logs
 
@@ -373,6 +400,9 @@ Surfaces parse the protocol, call the runner, and encode the result.
 - Every surface refuses a body over 1 MB (`MAX_BODY_BYTES`) with `too_large` (413).
 - `/docs` loads the Scalar script from a CDN, pinned to one version and checked against its sha384 hash. Upgrading means changing both in `surfaces/docs-page.ts`.
 - `mcp` (the `mcp` feature, on by default) is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument. Every call is signed in: see §8.
+  - Each tool has hints: `readOnlyHint` for a read, and `idempotentHint` and `destructiveHint` for a write. A client may use them to decide when to ask the person first. They are advice, and permissions still decide.
+  - A write is destructive if its route is a `DELETE` or it says `destructive: true`, as cancelling an invoice does.
+  - An action with `mcp: "hidden"` is not in the list of tools, and calling it by name is `forbidden`. HTTP and chat still have it. The actions that change members and roles are hidden, so an agent cannot give out access. Delete that line from an action to let agents run it.
 - `chat` accepts a message and may only invoke actions.
 - `webhooks` accepts only the sources listed in `webhook-sources.ts`. Each verifies its own signature and runs one fixed action, with the delivery id as the idempotency key.
 

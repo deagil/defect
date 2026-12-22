@@ -11,6 +11,7 @@ export const filesForget = defineAction({
   kind: "write",
   http: "POST /files/:fileId/forget",
   access: permission("files.clean-up"),
+  mcp: "hidden",
   description: "Drop the record of a file that is gone from storage. For the cleanup. Leaves any other file alone.",
   input: Schema.Struct({ fileId: Schema.NonEmptyString }),
   output: Schema.Struct({ fileId: Schema.String }),
