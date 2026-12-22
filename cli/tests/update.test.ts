@@ -51,7 +51,7 @@ function makeOld(options: NewOptions): void {
   // Its first migration was among the app's.
   const migrations = join(app, SERVER, "db/migrations");
   writeFileSync(join(migrations, "0001_init.sql"), read(app, `${SERVER}/db/migrations/dstack/0001_init.sql`));
-  rmSync(join(migrations, "dstack"), { recursive: true });
+  rmSync(join(migrations, "dstack/0001_init.sql"));
   appendFileSync(join(app, CHECK), "// An older last line.\n");
   writeLock(app);
 }
