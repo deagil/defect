@@ -193,7 +193,7 @@ void describe("updating an app with a style", () => {
     });
     assert.ok(styled);
     assert.match(ran[0] ?? "", /^npx --yes shadcn@latest init --cwd apps\/web --preset b0 /);
-    assert.deepEqual(ran.slice(1), ["pnpm install", "pnpm run format"]);
+    assert.deepEqual(ran.slice(1), ["pnpm install --no-frozen-lockfile", "pnpm run format"]);
     commit(app);
     result = mergeUpdate(app, NEW, makeOldWeb);
   });

@@ -91,6 +91,8 @@ export function applyStyle(app: string, options: NewOptions, run: Run = runIn(ap
   const manifest = readManifest(app);
   const web = { ...manifest.features.web, preset };
   writeManifest(app, { ...manifest, features: { ...manifest.features, web } });
-  const tool = runtime === "bun" ? "bun" : "pnpm";
-  return run(tool, ["install"]) && run(tool, ["run", "format"]);
+  // Packages may have gone since the lockfile was written, and in CI pnpm refuses to change it unless told to.
+  return runtime === "bun"
+    ? run("bun", ["install"]) && run("bun", ["run", "format"])
+    : run("pnpm", ["install", "--no-frozen-lockfile"]) && run("pnpm", ["run", "format"]);
 }
