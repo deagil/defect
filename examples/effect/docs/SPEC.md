@@ -31,6 +31,7 @@ An action declares:
 - `http`: its address, such as `POST /invoices/:invoiceId/approve`
 - `access`: who may run it. `"public"`, `permission("invoices.export")`, or a rule of the record it is about
 - `sessionOnly`, for things a person must do by hand
+- `mcp: "hidden"`, to keep it from MCP clients, and `destructive` (section 7)
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the errors it may fail with, beyond the usual ones
 - the events it may emit
@@ -88,7 +89,7 @@ export class InvoiceInWrongStatus extends Schema.TaggedError<InvoiceInWrongStatu
 
 Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `llms.txt` are projections of that list. Adding a capability means adding an action. Adding a surface means calling the action runner.
 
-Law: two surfaces that invoke the same action with the same input and actor produce equivalent results.
+Law: two surfaces that invoke the same action with the same input and actor produce equivalent results. A surface may refuse an action altogether, as MCP does with hidden ones.
 
 ### Over HTTP
 
@@ -399,6 +400,9 @@ Surfaces parse the protocol, call the runner, and encode the result.
 - Every surface refuses a body over 1 MB (`MAX_BODY_BYTES`) with `too_large` (413).
 - `/docs` loads the Scalar script from a CDN, pinned to one version and checked against its sha384 hash. Upgrading means changing both in `surfaces/docs-page.ts`.
 - `mcp` (the `mcp` feature, on by default) is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument. Every call is signed in: see §8.
+  - Each tool has hints: `readOnlyHint` for a read, and `idempotentHint` and `destructiveHint` for a write. A client may use them to decide when to ask the person first. They are advice, and permissions still decide.
+  - A write is destructive if its route is a `DELETE` or it says `destructive: true`, as cancelling an invoice does.
+  - An action with `mcp: "hidden"` is not in the list of tools, and calling it by name is `forbidden`. HTTP and chat still have it. The actions that change members and roles are hidden, so an agent cannot give out access. Delete that line from an action to let agents run it.
 - `chat` accepts a message and may only invoke actions.
 - `webhooks` accepts only the sources listed in `webhook-sources.ts`. Each verifies its own signature and runs one fixed action, with the delivery id as the idempotency key.
 
