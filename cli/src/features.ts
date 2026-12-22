@@ -29,6 +29,8 @@ type RegionSource = { to: string; from: string } | { to: string; text: string };
 
 export type Feature = {
   name: string;
+  /** What to call it when asking someone whether they want it. */
+  title: string;
   summary: string;
   /** Part of `dstack new` unless left out with `--without`. */
   onByDefault: boolean;
@@ -78,6 +80,7 @@ function sorted(record: Record<string, string>): Record<string, string> {
 export const features: Feature[] = [
   {
     name: "mcp",
+    title: "MCP tools for AI agents",
     summary: "An MCP endpoint at /mcp with a tool for every action",
     onByDefault: true,
     files: () =>
@@ -97,6 +100,7 @@ export const features: Feature[] = [
   },
   {
     name: "docs",
+    title: "API reference page",
     summary: "An API reference page at /docs, built from openapi.json",
     onByDefault: true,
     files: () => [server("src/surfaces/docs-page.ts")],
@@ -104,6 +108,7 @@ export const features: Feature[] = [
   },
   {
     name: "passkeys",
+    title: "Passkeys",
     summary: "Sign-in with passkeys (WebAuthn) alongside email and password",
     onByDefault: false,
     files: () => ["tests/integration/passkeys.test.ts", "tests/support/webauthn.ts"].map((path) => server(path)),
@@ -112,6 +117,7 @@ export const features: Feature[] = [
   },
   {
     name: "workflows",
+    title: "Background workflows",
     summary: "Durable workflows started by actions or on a schedule",
     onByDefault: false,
     files: () =>
@@ -135,6 +141,7 @@ export const features: Feature[] = [
   },
   {
     name: "otel",
+    title: "OpenTelemetry traces",
     summary: "OpenTelemetry traces over OTLP when OTEL_EXPORTER_OTLP_ENDPOINT is set: actions, SQL, integrations",
     onByDefault: false,
     files: () => ["src/core/otel.ts", "tests/integration/tracing.test.ts"].map((path) => server(path)),
@@ -152,6 +159,7 @@ export const features: Feature[] = [
   },
   {
     name: "web",
+    title: "Web app",
     summary: "A web app in apps/web that calls the actions through the generated client (--web tanstack|next)",
     onByDefault: false,
     files: ({ options }) => [{ from: `cli/templates/web-${options.template ?? "tanstack"}`, to: "apps/web" }],

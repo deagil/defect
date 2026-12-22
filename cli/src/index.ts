@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { log } from "@clack/prompts";
+import { ask, finish, type Given, nameProblem, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
 import { addFeature, features, findFeature, readManifest, removeFeature, type WebTemplate } from "./features.js";
 import { scaffold } from "./scaffold.js";
@@ -32,65 +33,87 @@ function readFlag(args: string[], name: string): string | undefined {
   return args[index + 1];
 }
 
-async function promptChoice<T extends string>(
-  label: string,
-  allowed: T[],
-  fallback: T,
-  provided: string | undefined,
-): Promise<T> {
-  const answer = await promptText(`${label} (${allowed.join("|")})`, provided, fallback);
-  const choice = allowed.find((option) => option === answer);
-  if (!choice) throw new Error(`${label} must be one of ${allowed.join(", ")}`);
+function readChoice<T extends string>(args: string[], flag: string, allowed: T[]): T | undefined {
+  const given = readFlag(args, flag);
+  if (given === undefined) return undefined;
+  const choice = allowed.find((option) => option === given);
+  if (!choice) throw new Error(`${flag} must be one of ${allowed.join(", ")}`);
   return choice;
 }
 
-async function promptText(label: string, provided: string | undefined, fallback: string): Promise<string> {
-  if (provided) return provided;
-  if (!stdin.isTTY) return fallback;
-  const rl = createInterface({ input: stdin, output: stdout });
-  try {
-    const answer = (await rl.question(`${label} [${fallback}]: `)).trim();
-    return answer || fallback;
-  } finally {
-    rl.close();
-  }
+/** The features asked for with --with and --without, or undefined if neither was given. */
+function readFeatures(args: string[]): string[] | undefined {
+  if (!args.includes("--with") && !args.includes("--without")) return undefined;
+  const list = (flag: string) => (readFlag(args, flag) ?? "").split(",").filter(Boolean);
+  const without = list("--without");
+  const chosen = new Set([...usualFeatures, ...list("--with")]);
+  for (const feature of [...chosen, ...without]) findFeature(feature);
+  if (chosen.has("web") || without.includes("web")) throw new Error("Choose the web app with --web, not --with");
+  return [...chosen].filter((feature) => !without.includes(feature));
 }
 
-async function parseNew(args: string[]): Promise<NewOptions> {
+function readGiven(args: string[]): Given {
   if (args.includes("--backend")) {
     throw new Error("--backend is gone: every app uses Effect. The classic backend is on the classic branch of dstack");
   }
-  const name = await promptText("name", readFlag(args, "--name"), "app");
-  const dir = await promptText("dir", readFlag(args, "--dir"), name);
-  const web = await promptChoice("web", webs, "tanstack", readFlag(args, "--web"));
-  const runtime = await promptChoice("runtime", runtimes, "bun", readFlag(args, "--runtime"));
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
-    throw new Error("name may contain only lowercase letters, digits and hyphens");
-  }
-  const list = (flag: string) => (readFlag(args, flag) ?? "").split(",").filter(Boolean);
-  const without = list("--without");
-  const chosen = new Set([...features.filter((f) => f.onByDefault).map((f) => f.name), ...list("--with")]);
-  for (const feature of [...chosen, ...without]) findFeature(feature);
-  if (chosen.has("web") || without.includes("web")) throw new Error("Choose the web app with --web, not --with");
+  const name = readFlag(args, "--name");
+  const problem = name === undefined ? undefined : nameProblem(name);
+  if (problem) throw new Error(`--name: ${problem}`);
   return {
     name,
-    dir,
-    web,
-    runtime,
-    features: [...chosen].filter((feature) => !without.includes(feature)),
-    multiTenant: args.includes("--multi-tenant"),
+    dir: readFlag(args, "--dir"),
+    web: readChoice(args, "--web", webs),
+    runtime: readChoice(args, "--runtime", runtimes),
+    features: readFeatures(args),
+    multiTenant: args.includes("--multi-tenant") ? true : undefined,
   };
+}
+
+/** Asks for what is missing if there is someone to ask, and otherwise takes the usual answers. */
+async function newApp(args: string[]): Promise<void> {
+  const given = readGiven(args);
+  // With these three given, the command is already complete, as it is when pasted from elsewhere.
+  const complete = given.name !== undefined && given.web !== undefined && given.runtime !== undefined;
+  const asking = !complete && !args.includes("--yes") && stdin.isTTY && stdout.isTTY;
+  if (!asking) {
+    const name = given.name ?? "app";
+    const { dir = name, web = "tanstack", runtime = "bun", multiTenant = false } = given;
+    const options = { name, dir, web, runtime, multiTenant, features: given.features ?? usualFeatures };
+    scaffold(options);
+    const tool = runtime === "bun" ? "bun" : "pnpm";
+    console.log(`created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} install\n  ${tool} run dev`);
+    return;
+  }
+  const answers = await ask(given);
+  if (!answers) {
+    process.exitCode = 1;
+    return;
+  }
+  const { options, install } = answers;
+  scaffold(options);
+  log.success(`Made ${options.dir}`);
+  finish(options, install && installPackages(options));
+}
+
+function installPackages(options: NewOptions): boolean {
+  const tool = options.runtime === "bun" ? "bun" : "pnpm";
+  log.step(`${tool} install`);
+  const { status } = spawnSync(tool, ["install"], { cwd: resolve(options.dir), stdio: "inherit" });
+  if (status !== 0) log.warn(`${tool} install did not finish. The app is there, so you can run it again.`);
+  return status === 0;
 }
 
 const USAGE = [
   "Usage:",
+  "  dstack new                                            asks what you want, step by step",
   "  dstack new [--name NAME] [--dir DIR] [--web tanstack|next|none] [--runtime bun|node]",
-  "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant]",
+  "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant] [--yes]",
   "  dstack add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
   "  dstack remove FEATURE [--dir DIR]                     remove a feature and its code",
   "  dstack features [--dir DIR]                           list features, and which the app has",
   "  dstack lock [--dir DIR]   record the current checks/ files as the locked ones",
   "",
+  "`new` asks for what the flags leave out. With --yes, or with --name, --web and --runtime, it asks nothing.",
   "The runtime and --multi-tenant are fixed when the app is made. Features can be added or removed later.",
   "With --multi-tenant, the app serves many organisations from one database and keeps their rows apart.",
 ].join("\n");
@@ -151,10 +174,7 @@ async function main(): Promise<void> {
     console.log(USAGE);
     process.exit(args.length === 0 ? 0 : 1);
   }
-  const options = await parseNew(args.slice(1));
-  scaffold(options);
-  const tool = options.runtime === "bun" ? "bun" : "pnpm";
-  console.log(`created ${options.dir}\n\nNext:\n  cd ${options.dir}\n  ${tool} install\n  ${tool} run dev`);
+  await newApp(args.slice(1));
 }
 
 main().catch((error: unknown) => {
