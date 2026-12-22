@@ -29,7 +29,7 @@ export const DefaultRateLimit = Context.Reference<RateLimit>("dstack/DefaultRate
 });
 
 /** One caller's address. A home or an office gets a whole IPv6 /64, so its addresses count as one. */
-export function addressKey(ip: string | null | undefined): string {
+function addressKey(ip: string | null | undefined): string {
   const parsed = NetAddress.ipFromString(ip ?? "");
   // Everyone whose address is unknown shares a limit, so hiding it gains nothing.
   if (Outcome.isFailure(parsed)) return "unknown";
@@ -39,15 +39,11 @@ export function addressKey(ip: string | null | undefined): string {
 }
 
 /**
- * Counts this call, and says so if it is one too many. Only calls from outside count: webhooks are
- * signed, and the server makes the others itself. The count is kept in Postgres with Postgres's own
- * clock, so every server shares it, and outside the action's transaction, so a rollback keeps it.
+ * Counts one use of `key`, and says so if it is one too many. The count is kept in Postgres with
+ * Postgres's own clock, so every server shares it, and outside any transaction, so a rollback keeps it.
+ * @public For limits on something other than an action's caller.
  */
-const overLimit = Effect.fn("overLimit")(function* (action: Limited, request: Caller) {
-  if (action.rateLimit === false || (request.via !== "http" && request.via !== "mcp")) return null;
-  const { calls, seconds } = action.rateLimit ?? (yield* DefaultRateLimit);
-  const who = request.actorId === null ? `address:${addressKey(request.ip)}` : `person:${request.actorId}`;
-  const key = `${action.rateLimit ? action.name : "*"} ${who}`;
+export const countUse = Effect.fn("countUse")(function* (key: string, { calls, seconds }: RateLimit) {
   const db = yield* AppDb;
   const over = sql`${rateLimits.createdAt} <= now() - make_interval(secs => ${seconds})`;
   const [row] = yield* db
@@ -68,7 +64,15 @@ const overLimit = Effect.fn("overLimit")(function* (action: Limited, request: Ca
   return rateLimited(Math.min(Math.max(row.wait, 1), seconds));
 });
 
-/** The same, but lets the call through if counting it fails. A broken counter must not stop the app. */
+/** Only calls from outside count: webhooks are signed, and the server makes the others itself. */
+const overLimit = Effect.fn("overLimit")(function* (action: Limited, request: Caller) {
+  if (action.rateLimit === false || (request.via !== "http" && request.via !== "mcp")) return null;
+  const limit = action.rateLimit ?? (yield* DefaultRateLimit);
+  const who = request.actorId === null ? `address:${addressKey(request.ip)}` : `person:${request.actorId}`;
+  return yield* countUse(`${action.rateLimit ? action.name : "*"} ${who}`, limit);
+});
+
+/** Counts a call, but lets it through if counting it fails. A broken counter must not stop the app. */
 export const refuseOverLimit = (action: Limited, request: Caller): Effect.Effect<AppError | null, never, AppDb> =>
   overLimit(action, request).pipe(
     Effect.catchCause((cause) =>

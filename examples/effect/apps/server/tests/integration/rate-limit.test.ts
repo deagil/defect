@@ -44,11 +44,9 @@ describe("two servers on one database", () => {
     database = await temporaryDatabase();
     pool = new pg.Pool({ connectionString: database.url });
     const env = { DATABASE_URL: database.url };
-    // One after the other, because the first one makes the tables.
-    servers = [await bootServer(env)];
-    const more = await Promise.all([bootServer(env), bootServer({ ...env, TRUSTED_PROXIES: "" })]);
-    servers.push(more[0]);
-    direct = more[1];
+    // One at a time, to leave room for the test files running beside this one.
+    servers = [await bootServer(env), await bootServer(env)];
+    direct = await bootServer({ ...env, TRUSTED_PROXIES: "" });
   }, 60_000);
   afterAll(async () => {
     await pool.end();
