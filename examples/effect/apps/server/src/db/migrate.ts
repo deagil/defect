@@ -5,7 +5,25 @@ import pg from "pg";
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "migrations");
 
-export async function migrate(databaseUrl: string): Promise<void> {
+const sqlIn = (folder: string): string[] =>
+  readdirSync(folder)
+    .filter((name) => name.endsWith(".sql"))
+    .toSorted();
+
+/**
+ * Every migration, by its path in migrations/, in the order they run. dstack's own are in a folder, and
+ * so are those of each feature. The app's are not in one, and come last, because they may refer to the others.
+ */
+function migrationsIn(root: string): string[] {
+  const folders = readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .toSorted();
+  const ordered = ["dstack", ...folders.filter((name) => name !== "dstack")];
+  return [...ordered.flatMap((folder) => sqlIn(join(root, folder)).map((name) => `${folder}/${name}`)), ...sqlIn(root)];
+}
+
+export async function migrate(databaseUrl: string, root = migrationsDir): Promise<void> {
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
   try {
@@ -20,13 +38,17 @@ export async function migrate(databaseUrl: string): Promise<void> {
         created_at timestamptz NOT NULL DEFAULT now()
       )
     `);
-    const files = readdirSync(migrationsDir)
-      .filter((name) => name.endsWith(".sql"))
-      .toSorted();
-    for (const file of files) {
+    // dstack's first migration used to be among the app's, and databases from then know it by that name.
+    // The old row stays, so that the version of the app before this one can still start.
+    await client.query(`
+      INSERT INTO dstack.migrations (id)
+      SELECT 'dstack/0001_init.sql' FROM dstack.migrations WHERE id = '0001_init.sql'
+         AND NOT EXISTS (SELECT 1 FROM dstack.migrations WHERE id = 'dstack/0001_init.sql')
+    `);
+    for (const file of migrationsIn(root)) {
       const applied = await client.query("SELECT 1 FROM dstack.migrations WHERE id = $1", [file]);
       if ((applied.rowCount ?? 0) > 0) continue;
-      const sql = readFileSync(join(migrationsDir, file), "utf8");
+      const sql = readFileSync(join(root, file), "utf8");
       await client.query("BEGIN");
       try {
         await client.query(sql);

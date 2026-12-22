@@ -1,8 +1,15 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { type Context, type Feature, inPackage } from "./features/feature.js";
+import { features } from "./features/index.js";
+import type { NewOptions } from "./index.js";
 import { COMMAND, repoRoot } from "./place.js";
-import type { NewOptions, Runtime } from "./index.js";
+import { marker, region } from "./regions.js";
+
+/** The two files that dstack writes and that features have a part of. */
+export const ENV_FILE = ".env.example";
+export const SERVICES_FILE = "compose.yaml";
 
 const POSTGRES = `    services:
       postgres:
@@ -110,12 +117,42 @@ pre-push:
 const postgresPort = (name: string): number =>
   15_432 + (createHash("sha256").update(name).digest().readUInt16BE() % 1000);
 
-const USUAL_URL = "postgres://dstack:dstack@127.0.0.1:5432/dstack";
 const databaseUrl = (name: string): string => `postgres://dstack:dstack@127.0.0.1:${postgresPort(name)}/${name}`;
 
-/** A Postgres for development, at the address .env.example has. */
+/** Each feature's part of a file: its text if it is on, and a marker if not. A new app gets its web app last. */
+function featureParts(options: NewOptions, part: (feature: Feature, context: Context) => string | undefined): string {
+  const { name, runtime, multiTenant = false } = options;
+  const context = { app: options.dir, manifest: { name, runtime, multiTenant, features: {} }, options: {} };
+  return features
+    .map((feature) => {
+      const text = part(feature, context);
+      if (text === undefined) return "";
+      return feature.name === "web" ? marker("web") : text;
+    })
+    .join("");
+}
+
+/** A feature's part of .env.example. */
+export const envRegion = (feature: Feature, context: Context): string | undefined =>
+  feature.env && region(feature.name, feature.env(context));
+
+/** A feature's part of compose.yaml. */
+export const serviceRegion = (feature: Feature, context: Context): string | undefined =>
+  feature.service && region(feature.name, feature.service(context), "  ");
+
+/** Puts a feature's part after the last service of a compose.yaml that has no place for it yet. */
+export function addService(text: string, part: string): string {
+  const lines = text.split("\n");
+  const services = lines.indexOf("services:");
+  if (services === -1) throw new Error(`${SERVICES_FILE} has no "services:" line to put the service under`);
+  const next = lines.findIndex((line, index) => index > services && /^[^\s#]/.test(line));
+  const end = next === -1 ? lines.length : next;
+  return [...lines.slice(0, end), ...part.trimEnd().split("\n"), ...lines.slice(end)].join("\n");
+}
+
+/** A Postgres for development, at the address .env.example has, and what the features need. */
 const compose = (
-  name: string,
+  options: NewOptions,
 ): string => `# What the app needs besides itself, for development. The dev script starts everything here.
 services:
   postgres:
@@ -123,17 +160,17 @@ services:
     environment:
       POSTGRES_USER: dstack
       POSTGRES_PASSWORD: dstack
-      POSTGRES_DB: ${name}
+      POSTGRES_DB: ${options.name}
     ports:
-      - 127.0.0.1:${postgresPort(name)}:5432
+      - 127.0.0.1:${postgresPort(options.name)}:5432
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
       # Over the network, because the first start runs a temporary server that only answers inside.
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dstack", "-d", "${name}"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dstack", "-d", "${options.name}"]
       interval: 1s
       retries: 30
-volumes:
+${featureParts(options, serviceRegion)}volumes:
   postgres:
 `;
 
@@ -151,54 +188,20 @@ next-env.d.ts
 .DS_Store
 `;
 
-const ENV_EXAMPLE = `DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack
+const ADMIN_ENV = `# Gives the admin role to whoever signed up with this address, when the server starts.
+# Sign up first, start the server once, then unset it.
+# ADMIN_EMAIL=you@example.com
+`;
+
+/** The app's settings, then each feature's. In a multi-tenant app, whoever creates an organisation is its admin. */
+const envExample = (options: NewOptions): string => `DATABASE_URL=${databaseUrl(options.name)}
 # The address people open in the browser. Signing in from any other is refused.
 BETTER_AUTH_URL=http://localhost:3000
 # At least 32 random characters. Required unless DSTACK_ENV=development.
 BETTER_AUTH_SECRET=
 # Never set this to development on a server other people can reach.
 DSTACK_ENV=development
-`;
-
-const ADMIN_ENV = `# Gives the admin role to whoever signed up with this address, when the server starts.
-# Sign up first, start the server once, then unset it.
-# ADMIN_EMAIL=you@example.com
-`;
-
-const CLUSTER_ENV = `# With servers on more than one machine: each one's address as the others reach it, on a
-# private network, and a secret of at least 32 random characters that every server shares.
-# Requests between servers without it are refused. With one machine, leave all three unset.
-# CLUSTER_HOST=10.0.0.5
-# CLUSTER_PORT=34431
-# CLUSTER_SECRET=
-`;
-
-const PASSKEY_ENV = `
-# Passkeys belong to the site at BETTER_AUTH_URL. List any other origin that offers them,
-# such as a web app on its own domain, comma separated.
-PASSKEY_ORIGINS=
-`;
-
-const WEB_ENV = `# The web app is on port 3000 and passes requests on to the server here. Without a web app, the
-# server has port 3000 itself.
-PORT=3001
-`;
-
-/**
- * Features take their settings in and out of .env.example, such as the origins for passkeys. A new app
- * starts without a web app, which is added last.
- */
-export function envExample(multiTenant = false, web = false): string {
-  const workflows = `# dstack:feature workflows\n${CLUSTER_ENV}# dstack:end workflows\n`;
-  // In a multi-tenant app, whoever creates an organisation is its admin.
-  const admin = multiTenant ? "" : ADMIN_ENV;
-  const webPort = web ? `# dstack:feature web\n${WEB_ENV}# dstack:end web\n` : "# dstack:feature web (off)\n";
-  return `${ENV_EXAMPLE}${webPort}${admin}${workflows}# dstack:feature passkeys\n${PASSKEY_ENV}# dstack:end passkeys\n`;
-}
-
-/** Runs a script of one package of the app, from its root. */
-export const inPackage = (runtime: Runtime, folder: string, script: string): string =>
-  runtime === "bun" ? `bun run --cwd apps/${folder} ${script}` : `pnpm --filter ./apps/${folder} ${script}`;
+${options.multiTenant ? "" : ADMIN_ENV}${featureParts(options, envRegion)}`;
 
 function rootPackage(options: NewOptions): string {
   const isBun = options.runtime === "bun";
@@ -274,7 +277,8 @@ HTTP, SQL and workflows are still marked unstable. Upgrade them deliberately.
 
 \`dev\` starts everything: the services in \`compose.yaml\`, which is the database, then the app and
 [Drizzle Studio](https://local.drizzle.studio) to look at the data. The services keep running after it stops, until
-\`docker compose stop\`. To use a Postgres of your own instead, set \`DATABASE_URL\` in \`.env\`.
+\`docker compose stop\`. To use a Postgres of your own instead, set \`DATABASE_URL\` in \`.env\`. Any other services still
+start.
 
 In this folder, this adds a feature. \`remove\` takes one out, and \`features\` lists them:
 
@@ -314,11 +318,11 @@ export function appFiles(options: NewOptions): Record<string, string> {
   return {
     ".oxfmtrc.json": FORMAT_CONFIG,
     ".prettierignore": FORMAT_IGNORE,
-    ".env.example": envExample(options.multiTenant).replace(USUAL_URL, databaseUrl(options.name)),
+    [ENV_FILE]: envExample(options),
     ".github/workflows/ci.yml": ciWorkflow(isBun),
     ".gitignore": GITIGNORE,
     "README.md": readme(options),
-    "compose.yaml": compose(options.name),
+    [SERVICES_FILE]: compose(options),
     "scripts/dev.ts": readFileSync(join(repoRoot, "cli/templates/app/dev.ts"), "utf8"),
     "lefthook.yml": lefthook(isBun),
     "package.json": rootPackage(options),
