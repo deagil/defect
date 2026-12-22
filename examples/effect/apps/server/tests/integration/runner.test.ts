@@ -717,6 +717,25 @@ const failing = defineWorkflow({
   },
 });
 
+// Steps after others that take different times, as when several invoices are charged at once.
+const charge = (id: string, name: string, wait: "1 millis" | "20 millis") =>
+  Effect.gen(function* () {
+    yield* step({ name: `check:${id}`, success: Schema.Void, execute: Effect.sleep(wait) });
+    return yield* step({ name, success: Schema.String, execute: Effect.succeed(id) });
+  }).pipe(Effect.orDie);
+const parallel = (nameOf: (id: string) => string) =>
+  defineWorkflow({
+    name: "parallel",
+    input: Schema.Struct({ id: Schema.String }),
+    key: ({ id }) => id,
+    handler: function* () {
+      const charged = yield* Effect.all([charge("a", nameOf("a"), "20 millis"), charge("b", nameOf("b"), "1 millis")], {
+        concurrency: "unbounded",
+      });
+      repeats.push(...charged);
+    },
+  });
+
 describe("actionStep", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let pool: ReturnType<typeof createPool>;
@@ -759,6 +778,23 @@ describe("actionStep", () => {
     await runtime.runPromise(repeating.workflow.execute({ id: "r" }));
     expect(repeats).toEqual(["first", { amount: 2 }, "second", { amount: 6 }, "missing", "not_found"]);
     await runtime.dispose();
+  });
+
+  const runParallel = (nameOf: (id: string) => string) => {
+    const workflow = parallel(nameOf);
+    const layer = workflow.layer.pipe(
+      Layer.provideMerge(WorkflowEngine.layerMemory),
+      Layer.provide(appActions(actions).pipe(Layer.provide(Limits.layer))),
+      Layer.provide(databaseLayer(database.url)),
+    );
+    return Effect.runPromise(workflow.workflow.execute({ id: "p" }).pipe(Effect.provide(layer)));
+  };
+
+  it("refuses one name for steps in parallel, whose results a replay could swap", async () => {
+    repeats.length = 0;
+    await expect(runParallel(() => "charge")).rejects.toThrow(/both called "charge"/);
+    await runParallel((id) => `charge:${id}`);
+    expect(repeats).toEqual(["a", "b"]);
   });
 
   it("retries a fault until it gives up, and never retries a declared failure", async () => {

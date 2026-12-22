@@ -41,17 +41,30 @@ class WorkflowGrants extends Context.Service<WorkflowGrants, { permissions: read
   "dstack/WorkflowGrants",
 ) {}
 
-/** How often each step name has been used in this pass over the workflow's body. */
-class StepNames extends Context.Service<StepNames, Map<string, number>>()("dstack/StepNames") {}
+/** How often each step name has been used in this pass over the workflow's body, and by which fiber. */
+class StepNames extends Context.Service<StepNames, Map<string, { uses: number; fiber: number }>>()(
+  "dstack/StepNames",
+) {}
 
 /**
  * The engine tells steps apart by name, and answers a name it has seen from storage. So the second
  * use of a name in one run becomes `name#2`, or it would be skipped and given the first one's output.
+ *
+ * The count is only the same on a replay if the steps run in the same order. Steps in parallel may
+ * not, and would then get each other's outputs, so there a name can be used only once.
  */
 const uniqueName = Effect.fnUntraced(function* (name: string) {
   const names = yield* StepNames;
-  const uses = (names.get(name) ?? 0) + 1;
-  names.set(name, uses);
+  const fiber = yield* Effect.withFiber((current) => Effect.succeed(current.id));
+  const before = names.get(name);
+  if (before && before.fiber !== fiber) {
+    const message =
+      `two steps that may run in parallel are both called "${name}", so a replay could swap their results. ` +
+      "Give each a name of its own, such as `charge:${invoiceId}`.";
+    return yield* Effect.die(new Error(message));
+  }
+  const uses = (before?.uses ?? 0) + 1;
+  names.set(name, { uses, fiber });
   return uses === 1 ? name : `${name}#${uses}`;
 });
 
@@ -129,7 +142,7 @@ export function defineWorkflow<I extends PlainStruct, Y extends Effect.Effect<un
       // New for each pass, so that a replay counts the same way as the first time.
       Effect.provideServiceEffect(
         StepNames,
-        Effect.sync(() => new Map<string, number>()),
+        Effect.sync(() => new Map<string, { uses: number; fiber: number }>()),
       ),
     ),
   );
@@ -263,6 +276,8 @@ export function step<S extends Schema.Constraint, R, F extends Schema.Constraint
 
 type ActionStepOptions = {
   name: string;
+  /** The step's own name, if it is not `action:<name>`. Needed when one action runs several times in parallel. */
+  step?: string;
   input: unknown;
 };
 
@@ -328,7 +343,7 @@ export function actionStep<S extends Schema.Constraint>(options: ActionStepOptio
 export function actionStep(options: ActionStepOptions & { success?: Schema.Constraint }): unknown {
   return Effect.gen(function* () {
     const grants = yield* WorkflowGrants;
-    const name = yield* uniqueName(`action:${options.name}`);
+    const name = yield* uniqueName(options.step ?? `action:${options.name}`);
     return yield* makeActionStep(options, name, options.success ?? Schema.Unknown, grants);
   });
 }

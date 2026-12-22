@@ -38,7 +38,7 @@ Use this skill when you change `apps/server/`.
 - Each side effect in `step({ name, success, failure?, execute })`. Data changes through `actionStep({ name, input, success? })`, never a direct write. It runs with the workflow's `permissions` and returns the action's result; pass `success` to type it.
 - Deal with every way a step can fail, or the workflow does not compile. `StepGaveUp` means the retries ran out and the work may have happened anyway, so do not treat it as "nothing happened". `ActionRefused` means the action said no. Errors you list in `failure` are answers, and are not retried. Use `Effect.orDie` only where ending the run is right, not to silence the compiler.
 - After a step that moves money, think about what happens if the next one is refused. `examples/effect` refunds a charge when its invoice was cancelled in the meantime.
-- Calling a step or action in a loop is fine: the second use of a name is recorded as `name#2`. The order must depend only on the workflow's input and earlier steps.
+- Calling a step or action in a loop is fine: the second use of a name is recorded as `name#2`. The order must depend only on the workflow's input and earlier steps. Steps that run in parallel need a name each, such as `charge:${invoiceId}`, or `step` on an `actionStep`. The run stops if they share one.
 - In an integration, `run` returns an Effect. Wrap each request in `attempt((signal) => …)`. Declare an answer callers must act on as a `Schema.TaggedError`, and never as a rejected promise, which would be retried.
 - In a history, a step that failed has `failure` in place of `output`, such as `{ "_tag": "CardDeclined", "reason": "…" }`. Save one history for each path.
 - `DurableClock` for timers, and `schedule` for cron
