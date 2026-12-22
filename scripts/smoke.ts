@@ -133,7 +133,7 @@ run("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], folde
 install();
 if (args.includes("--shadcn")) {
   const web = join(app, "apps/web");
-  const components = ["dialog", "dropdown-menu", "field", "input", "select", "sidebar", "sonner", "table"];
+  const components = ["dialog", "dropdown-menu", "field", "input", "select", "sidebar", "table"];
   const [command, ...runner] = tool === "bun" ? ["bunx", "--bun"] : ["pnpm", "exec"];
   run(command ?? "", [...runner, "shadcn", "add", ...components, "--yes"], web);
   // As the pre-commit hook would.
