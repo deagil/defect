@@ -1,4 +1,4 @@
-import type { NewOptions } from "./index.js";
+import type { NewOptions, Runtime } from "./index.js";
 
 const POSTGRES = `    services:
       postgres:
@@ -114,7 +114,7 @@ next-env.d.ts
 `;
 
 const ENV_EXAMPLE = `DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack
-PORT=3000
+# The address people open in the browser. Signing in from any other is refused.
 BETTER_AUTH_URL=http://localhost:3000
 # At least 32 random characters. Required unless DSTACK_ENV=development.
 BETTER_AUTH_SECRET=
@@ -141,19 +141,31 @@ const PASSKEY_ENV = `
 PASSKEY_ORIGINS=
 `;
 
-/** Features take their settings in and out of .env.example: workflows the cluster ones, passkeys the origins. */
-export function envExample(multiTenant = false): string {
+const WEB_ENV = `# The web app is on port 3000 and passes requests on to the server here. Without a web app, the
+# server has port 3000 itself.
+PORT=3001
+`;
+
+/**
+ * Features take their settings in and out of .env.example, such as the origins for passkeys. A new app
+ * starts without a web app, which is added last.
+ */
+export function envExample(multiTenant = false, web = false): string {
   const workflows = `# dstack:feature workflows\n${CLUSTER_ENV}# dstack:end workflows\n`;
   // In a multi-tenant app, whoever creates an organisation is its admin.
   const admin = multiTenant ? "" : ADMIN_ENV;
-  return `${ENV_EXAMPLE}${admin}${workflows}# dstack:feature passkeys\n${PASSKEY_ENV}# dstack:end passkeys\n`;
+  const webPort = web ? `# dstack:feature web\n${WEB_ENV}# dstack:end web\n` : "# dstack:feature web (off)\n";
+  return `${ENV_EXAMPLE}${webPort}${admin}${workflows}# dstack:feature passkeys\n${PASSKEY_ENV}# dstack:end passkeys\n`;
 }
+
+/** Runs a script of one package of the app, from its root. */
+export const inPackage = (runtime: Runtime, folder: string, script: string): string =>
+  runtime === "bun" ? `bun run --cwd apps/${folder} ${script}` : `pnpm --filter ./apps/${folder} ${script}`;
 
 function rootPackage(options: NewOptions): string {
   const isBun = options.runtime === "bun";
   const runner = isBun ? "bun" : "tsx";
-  const api = (script: string) =>
-    isBun ? `bun run --cwd apps/server ${script}` : `pnpm --filter ./apps/server ${script}`;
+  const api = (script: string) => inPackage(options.runtime, "server", script);
   const manifest = {
     name: options.name,
     private: true,
@@ -218,7 +230,7 @@ HTTP, SQL and workflows are still marked unstable. Upgrade them deliberately.
 
 1. Start Postgres and check \`DATABASE_URL\` in \`.env\`.
 2. Run \`${options.runtime === "bun" ? "bun" : "pnpm"} install\`.
-3. Run \`${run} dev\`. The API is on http://localhost:3000${options.features.includes("docs") ? ", with its reference at /docs" : ""}.
+3. Run \`${run} dev\`, and open http://localhost:3000${options.features.includes("docs") ? ". The API reference is at /docs" : ""}.
 
 \`dstack features\` lists what the app has. Add or remove one with \`dstack add\` or \`dstack remove\`.
 

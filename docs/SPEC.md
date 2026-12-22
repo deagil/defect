@@ -440,7 +440,7 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - Tailwind and `components.json` are set up for `shadcn add`.
 - `@ui-sdk/react` registers WebMCP tools in the browser.
 - TanStack Query calls the generated typed client, `@<app>/api/client`.
-- The browser uses one origin. The dev server passes `/api` to the API. Route it the same way in production.
+- The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. Route them the same way in production, and set `BETTER_AUTH_URL` to the address people open, or signing in is refused.
 
 The web package does not import backend internals.
 

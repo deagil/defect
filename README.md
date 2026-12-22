@@ -40,9 +40,10 @@ Then check `DATABASE_URL` in the app's `.env` and run it:
 ```sh
 cd my-app
 bun install     # pnpm install with --runtime node
-bun run dev     # the API, on http://localhost:3000, with its reference at /docs
-bun run dev:web # the web app, on port 3001, in a second terminal
+bun run dev     # then open http://localhost:3000
 ```
+
+That starts the web app on port 3000, with the server behind it on 3001. People only ever use the first: `/api`, `/mcp` and `/docs` are passed on. Without a web app, the server has port 3000 itself.
 
 | Switch           | Values                                                         | Default    |
 | ---------------- | -------------------------------------------------------------- | ---------- |
