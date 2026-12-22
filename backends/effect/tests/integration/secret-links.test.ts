@@ -185,6 +185,13 @@ describe("secret links and signed-in only actions", () => {
     expect(JSON.stringify((await pool.query("SELECT * FROM dstack.action_log")).rows)).not.toContain(one.secret);
   });
 
+  it("stops someone who keeps guessing", async () => {
+    const guesser = { "x-dstack-link": newLink().secret, "x-forwarded-for": "192.0.2.1" };
+    expect(await send("GET", "/invitation", guesser)).toMatchObject({ status: 404 });
+    await pool.query("UPDATE dstack.rate_limits SET calls = 1000000 WHERE key = '* address:192.0.2.1'");
+    expect(await send("GET", "/invitation", guesser)).toMatchObject({ status: 429 });
+  });
+
   it.each([
     ["none", () => ({})],
     ["a made-up one", () => ({ "x-dstack-link": newLink().secret })],

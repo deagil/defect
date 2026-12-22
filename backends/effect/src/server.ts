@@ -9,6 +9,7 @@ import { createAuth } from "./auth.js";
 import { declaredPermissions, syncAccess } from "./core/access.js";
 import { installErrorLog } from "./core/errors.js";
 import { log } from "./core/log.js";
+import { DefaultRateLimit } from "./core/rate-limit.js";
 import { cleanupLayer } from "./core/logs.js";
 // dstack:multi-tenant
 import { guardOrganisations } from "./core/org-guard.js";
@@ -21,10 +22,12 @@ import { clusterSecret, workflowEngineLayer } from "./core/workflow-engine.js";
 import { createPool, databaseLayer } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
+import { rateLimit } from "./rate-limit.js";
 import { retention } from "./retention.js";
 import { roles } from "./roles.js";
 import { ServicesLive } from "./services/index.js";
 import { bodyLimit } from "./surfaces/body-limit.js";
+import { clientAddress } from "./surfaces/client-address.js";
 import { chatRoutes } from "./surfaces/chat.js";
 import { httpRoutes } from "./surfaces/http.js";
 // dstack:feature mcp
@@ -85,6 +88,7 @@ export const AppLive = Layer.unwrap(
       chatRoutes(actor),
       webhookRoutes({ sources: webhookSources, actions }),
       bodyLimit,
+      clientAddress(env.trustedProxies),
     );
     const server =
       "bun" in process.versions
@@ -106,6 +110,7 @@ export const AppLive = Layer.unwrap(
       // dstack:end workflows
       Layer.provideMerge(cleanupLayer(retention)),
       Layer.provide(ServicesLive),
+      Layer.provide(Layer.succeed(DefaultRateLimit, rateLimit)),
       Layer.provide(databaseLayer(env.databaseUrl)),
       // dstack:feature otel
       Layer.provide(tracing),

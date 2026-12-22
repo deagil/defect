@@ -21,6 +21,7 @@
           "effect/crypto",
           "effect/http",
           "effect/http-api",
+          "effect/net",
           "effect/rpc",
           "effect/sql",
           "effect/workflow",
