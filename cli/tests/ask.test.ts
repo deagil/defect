@@ -1,0 +1,129 @@
+// Run with: pnpm test:repo
+import assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
+import { setImmediate } from "node:timers/promises";
+import { describe, it } from "node:test";
+import { stripVTControlCharacters } from "node:util";
+import { asCommand, ask, finish, type Given } from "../src/ask.js";
+
+const ENTER = "\r";
+const DOWN = "\u001B[B";
+const SPACE = " ";
+const STOP = "\u0003";
+
+/** A screen that says when something new is on it. */
+function openScreen() {
+  const output = new PassThrough();
+  const screen = { output, text: "", changed: Promise.withResolvers<void>() };
+  output.on("data", (part: Buffer) => {
+    screen.text += stripVTControlCharacters(part.toString());
+    screen.changed.resolve();
+    screen.changed = Promise.withResolvers<void>();
+  });
+  return screen;
+}
+
+/** Answers each question once it is on the screen, with the keys a person would press. */
+async function answer(given: Given, steps: [question: RegExp, ...keys: string[]][]) {
+  const input = new PassThrough();
+  const screen = openScreen();
+  const result = ask(given, { input, output: screen.output });
+  for (const [question, ...keys] of steps) {
+    while (!question.test(screen.text)) await screen.changed.promise;
+    screen.text = "";
+    for (const key of keys) {
+      input.write(key);
+      // One key at a time, as from a keyboard. Together they would be read as pasted text.
+      await setImmediate();
+    }
+  }
+  return { result: await result, text: screen.text };
+}
+
+void describe("dstack new, step by step", () => {
+  void it("gives the usual app to someone who only presses enter", async () => {
+    const { result } = await answer({}, [
+      [/called/, ENTER],
+      [/web app/, ENTER],
+      [/runs it/, ENTER],
+      [/for\?/, ENTER],
+      [/should it have/, ENTER],
+      [/Install/, ENTER],
+    ]);
+    assert.deepEqual(result, {
+      options: {
+        name: "my-app",
+        dir: "my-app",
+        web: "tanstack",
+        runtime: "bun",
+        multiTenant: false,
+        features: ["mcp", "docs"],
+      },
+      install: true,
+    });
+  });
+
+  void it("moves with the arrows and switches features with space", async () => {
+    const { result } = await answer({}, [
+      [/called/, "shop", ENTER],
+      [/web app/, DOWN, ENTER],
+      [/runs it/, DOWN, ENTER],
+      [/for\?/, DOWN, ENTER],
+      // Off with MCP, past the docs and passkeys, on with workflows.
+      [/should it have/, SPACE, DOWN, DOWN, DOWN, SPACE, ENTER],
+      [/Install.*pnpm/, "n"],
+    ]);
+    assert.ok(result);
+    assert.equal(result.install, false);
+    assert.deepEqual(result.options.features.toSorted(), ["docs", "workflows"]);
+    assert.equal(
+      asCommand(result.options),
+      "dstack new --name shop --web next --runtime node --with workflows --without mcp --multi-tenant",
+    );
+  });
+
+  void it("asks only for what the flags left out", async () => {
+    const given = { name: "shop", dir: "apps/shop", web: "none", multiTenant: true, features: ["docs"] } as const;
+    const { result } = await answer({ ...given, features: ["docs"] }, [
+      [/runs it/, ENTER],
+      [/Install/, ENTER],
+    ]);
+    assert.deepEqual(result?.options, { ...given, runtime: "bun" });
+  });
+
+  void it("does not accept a name that cannot be used", async () => {
+    const { result } = await answer({ web: "none", runtime: "bun", multiTenant: false, features: [] }, [
+      [/called/, "My App", ENTER],
+      [/lowercase/, ...Array<string>(6).fill("\u007F"), "cli", ENTER],
+      // There is a folder with this name here, in the dstack repository.
+      [/already something called cli/, "-2", ENTER],
+      [/Install/, ENTER],
+    ]);
+    assert.equal(result?.options.name, "cli-2");
+  });
+
+  void it("says so before asking anything when the folder is taken", async () => {
+    await assert.rejects(ask({ name: "cli" }), /cli already exists/);
+  });
+
+  void it("makes nothing when stopped, at the first question or a later one", async () => {
+    const first = await answer({}, [[/called/, STOP]]);
+    assert.equal(first.result, null);
+    assert.match(first.text, /Nothing was made/);
+    const later = await answer({}, [
+      [/called/, ENTER],
+      [/web app/, STOP],
+    ]);
+    assert.equal(later.result, null);
+  });
+
+  void it("ends with what to run", async () => {
+    const screen = openScreen();
+    const options = { name: "a", dir: "a", web: "none", runtime: "node", features: ["mcp", "docs"] } as const;
+    finish({ ...options, features: ["mcp", "docs"] }, false, screen);
+    await setImmediate();
+    assert.match(screen.text, /pnpm install/);
+    assert.match(screen.text, /localhost:3000\/docs/);
+    assert.match(screen.text, /dstack new --name a --web none --runtime node/);
+  });
+});

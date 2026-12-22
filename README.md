@@ -32,8 +32,10 @@ You need Node, pnpm and Postgres, and Bun if you choose it as the runtime. Build
 ```sh
 pnpm install
 pnpm build
-pnpm dstack new --name my-app --web tanstack --runtime bun
+pnpm dstack new
 ```
+
+It asks what you want step by step: arrows to move, space to switch a feature on or off, enter to go on. Then it offers to install the packages, and prints the command that makes the same app without asking.
 
 Then check `DATABASE_URL` in the app's `.env` and run it:
 
@@ -45,6 +47,12 @@ bun run dev     # then open http://localhost:3000
 
 That starts the web app on port 3000, with the server behind it on 3001. People only ever use the first: `/api`, `/mcp` and `/docs` are passed on. Without a web app, the server has port 3000 itself.
 
+Every answer can be given as a switch, and it asks only for the rest. With a name, a web app and a runtime it asks nothing, which is what a script or an agent needs:
+
+```sh
+pnpm dstack new --name my-app --web tanstack --runtime bun
+```
+
 | Switch           | Values                                                         | Default    |
 | ---------------- | -------------------------------------------------------------- | ---------- |
 | `--web`          | `tanstack`, `next` or `none`                                   | `tanstack` |
@@ -53,6 +61,7 @@ That starts the web app on port 3000, with the server behind it on 3001. People 
 | `--with`         | Features to add: `workflows`, `passkeys`, `otel`               |            |
 | `--without`      | Features to leave out: `mcp`, `docs`                           |            |
 | `--dir`          | Where to put it                                                | the name   |
+| `--yes`          | Take the defaults for the rest, and ask nothing                | off        |
 
 Features can change later: `pnpm dstack add workflows --dir my-app`, or `remove`, or `features` for the list.
 
