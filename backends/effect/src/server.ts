@@ -6,6 +6,9 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { accessRules } from "./access/index.js";
 import { actions } from "./actions/index.js";
 import { createAuth } from "./auth.js";
+// dstack:feature email
+import { authEmails } from "./auth-email.js";
+// dstack:end email
 import { declaredPermissions, syncAccess } from "./core/access.js";
 import { installErrorLog } from "./core/errors.js";
 import { log } from "./core/log.js";
@@ -14,6 +17,9 @@ import { cleanupLayer } from "./core/logs.js";
 // dstack:multi-tenant
 import { guardOrganisations } from "./core/org-guard.js";
 // dstack:end multi-tenant
+// dstack:feature email
+import { Outbox } from "./core/outbox.js";
+// dstack:end email
 import { JsonLogs } from "./core/trace.js";
 // dstack:feature workflows
 import { appActions } from "./core/workflow.js";
@@ -73,8 +79,18 @@ export const AppLive = Layer.unwrap(
         // dstack:end single-tenant
       }),
     );
+    // dstack:feature email
+    const authEmail = authEmails();
+    // dstack:end email
     const actor = {
-      auth: createAuth(pool, env.authSecret, env.authUrl),
+      auth: createAuth(
+        pool,
+        env.authSecret,
+        env.authUrl,
+        // dstack:feature email
+        authEmail.emails,
+        // dstack:end email
+      ),
       testAuth: env.testAuth,
       // dstack:multi-tenant
       pool,
@@ -107,8 +123,16 @@ export const AppLive = Layer.unwrap(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
       // dstack:feature workflows
       Layer.provideMerge(Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(appActions(actions)))),
+      // dstack:end workflows
+      // dstack:feature email
+      Layer.provideMerge(authEmail.layer),
+      // dstack:end email
+      // dstack:feature workflows
       Layer.provideMerge(workflowEngineLayer({ secret })),
       // dstack:end workflows
+      // dstack:feature email
+      Layer.provide(Outbox.layer(env.authSecret, env.authUrl)),
+      // dstack:end email
       Layer.provideMerge(cleanupLayer(retention)),
       Layer.provide(ServicesLive),
       Layer.provide(Layer.succeed(DefaultRateLimit, rateLimit)),

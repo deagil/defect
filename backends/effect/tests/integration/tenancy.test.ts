@@ -43,6 +43,12 @@ describe("two organisations in one database", () => {
     });
   const createOrg = async (person: Person, slug: string) =>
     Created.parse((await auth(person, "create", { name: slug, slug })).body).id;
+  /** A person whose address is verified, which an app that sends email asks of whoever accepts an invitation. */
+  const signUpVerified = async () => {
+    const person = await signUp(server.url);
+    await pool.query('UPDATE auth."user" SET email_verified = true WHERE id = $1', [person.userId]);
+    return person;
+  };
   const invite = async (person: Person, email: string, role?: string) => {
     const invited = await act(person, "org.invite", { email, ...(role ? { role } : {}) });
     expect(invited).toMatchObject({ status: 200 });
@@ -169,7 +175,7 @@ describe("two organisations in one database", () => {
   });
 
   it("invites someone with a role, and removes them with it, all in the logs", async () => {
-    const newcomer = await signUp(server.url);
+    const newcomer = await signUpVerified();
     expect((await act(newcomer, "errors.list", {})).status).toBe(403);
     const invitationId = await invite(ada, newcomer.email.toUpperCase(), "auditor");
 
@@ -206,7 +212,7 @@ describe("two organisations in one database", () => {
   });
 
   it("replaces an earlier invitation, and gives out no permission the inviter lacks", async () => {
-    const newcomer = await signUp(server.url);
+    const newcomer = await signUpVerified();
     const first = await invite(ada, newcomer.email);
     const second = await invite(ada, newcomer.email);
     expect((await auth(newcomer, "accept-invitation", { invitationId: first })).status).toBeGreaterThanOrEqual(400);

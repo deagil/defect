@@ -26,7 +26,7 @@ Return API health.
 
 ## org.invite
 
-Invite someone to the organisation by email, with the role they will hold. You can only give a role whose permissions you all hold. Send them the invitation id: signed in with that address, they accept it with POST /api/auth/organization/accept-invitation. It lasts seven days, and replaces any earlier one.
+Invite someone to the organisation by email, with the role they will hold. You can only give a role whose permissions you all hold. An app that sends email sends them a link. Otherwise, give them the invitation id: signed in with that address, they accept it with POST /api/auth/organization/accept-invitation. It lasts seven days, and replaces any earlier one.
 
 - route: POST /api/v1/org/invitations
 - kind: write

@@ -6,12 +6,18 @@ import { accessRules } from "../../src/access/index.js";
 import { actions } from "../../src/actions/index.js";
 import { declaredPermissions, syncAccess } from "../../src/core/access.js";
 import { installErrorLog } from "../../src/core/errors.js";
+// dstack:feature email
+import { Outbox } from "../../src/core/outbox.js";
+// dstack:end email
 import { attempt } from "../../src/core/ports.js";
 import { runAction } from "../../src/core/runner.js";
 import { appActions } from "../../src/core/workflow.js";
 import { workflowEngineLayer } from "../../src/core/workflow-engine.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
+// dstack:feature email
+import { Email } from "../../src/integrations/email.js";
+// dstack:end email
 import { CardDeclined, Payments } from "../../src/integrations/payments.js";
 import { ServicesLive } from "../../src/services/index.js";
 import { WorkflowsLive } from "../../src/workflows/index.js";
@@ -77,6 +83,10 @@ const start = (url: string) =>
       Layer.provide(appActions(actions)),
       Layer.provideMerge(workflowEngineLayer({ secret: "payout-test-secret-that-is-long-enough" })),
       Layer.provide(provider.layer),
+      // dstack:feature email
+      Layer.provide(Email.fake({})),
+      Layer.provide(Outbox.layer("payout-test-secret", "http://localhost")),
+      // dstack:end email
       Layer.provideMerge(ServicesLive),
       Layer.provideMerge(databaseLayer(url)),
     ),

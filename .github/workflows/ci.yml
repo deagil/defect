@@ -74,15 +74,15 @@ jobs:
           - {
               web: none,
               runtime: node,
-              extra: "--with workflows,otel,passkeys --round-trip mcp,docs,workflows,otel,passkeys",
+              extra: "--with workflows,otel,passkeys,email --round-trip mcp,docs,email,workflows,otel,passkeys",
             }
-          - { web: tanstack, runtime: bun, extra: "--without mcp --docker --shadcn" }
+          - { web: tanstack, runtime: bun, extra: "--without mcp --with email --docker --shadcn" }
           - { web: next, runtime: bun, extra: "--without docs --with otel --docker --shadcn" }
           - {
               web: none,
               runtime: node,
               tenancy: ", multi-tenant",
-              extra: "--multi-tenant --with workflows,passkeys,otel --round-trip mcp,workflows",
+              extra: "--multi-tenant --with workflows,passkeys,otel,email --round-trip mcp,email,workflows",
             }
           - { web: tanstack, runtime: bun, tenancy: ", multi-tenant", extra: "--multi-tenant --with workflows" }
           # The version before migrations were kept apart, so it covers that move for good.

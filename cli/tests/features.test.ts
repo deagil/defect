@@ -64,11 +64,11 @@ void describe("regions", () => {
 });
 
 void describe("features", () => {
-  for (const feature of ["mcp", "docs", "workflows", "otel", "web"]) {
+  for (const feature of ["mcp", "docs", "workflows", "otel", "email", "web"]) {
     void it(`returns the app to the same files after removing and adding ${feature}, or adding and removing it`, () => {
       const app = make(`with-${feature}`, {
         web: feature === "web" ? "tanstack" : "none",
-        features: ["mcp", "docs", "workflows", "otel"],
+        features: ["mcp", "docs", "workflows", "otel", ...(feature === "email" ? ["email"] : [])],
       });
       const before = snapshot(app);
       removeFeature(app, feature);
