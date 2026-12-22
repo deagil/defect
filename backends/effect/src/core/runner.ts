@@ -407,6 +407,7 @@ export const runAction = <R>(actions: ActionRegistry<R>, name: string, rawInput:
     );
     return result;
   }).pipe(
+    Effect.annotateLogs({ action: name, requestId: request.requestId }),
     Effect.withSpan(`action ${name}`, {
       attributes: { "dstack.action": name, "dstack.via": request.via, "dstack.request_id": request.requestId },
     }),

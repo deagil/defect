@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { loadEnvFile } from "node:process";
+import { Config, ConfigProvider, Effect, Option, Schema } from "effect";
 
 /** Loads `.env` from the package or the app root. Variables that are already set win. */
 export function loadDotEnv(): void {
@@ -23,24 +24,45 @@ function readAuthSecret(secret: string | undefined, development: boolean): strin
   return randomBytes(32).toString("base64url");
 }
 
+const text = (name: string) => Config.schema(Schema.NonEmptyString, name);
+const Port = Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 65_535 }));
+
+const settings = Config.all({
+  DATABASE_URL: text("DATABASE_URL"),
+  DSTACK_ENV: Config.option(text("DSTACK_ENV")),
+  DSTACK_TEST_AUTH: Config.option(text("DSTACK_TEST_AUTH")),
+  // IPv4, because some container hosts have no IPv6. Set HOST to "::" for an IPv6-only network.
+  HOST: Config.withDefault(text("HOST"), "0.0.0.0"),
+  PORT: Config.withDefault(Config.schema(Port, "PORT"), 3000),
+  BETTER_AUTH_SECRET: Config.option(text("BETTER_AUTH_SECRET")),
+  BETTER_AUTH_URL: Config.option(text("BETTER_AUTH_URL")),
+  // dstack:single-tenant
+  // ADMIN_EMAIL: Config.option(text("ADMIN_EMAIL")),
+  // dstack:end single-tenant
+});
+
+/** The server's settings. A missing or wrong one throws an error that names it, so the server does not start. */
 export function readEnv(env: NodeJS.ProcessEnv = process.env) {
-  if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required");
-  const development = env.DSTACK_ENV === "development";
-  const testAuth = env.DSTACK_TEST_AUTH === "1";
+  // An empty value counts as not set, as in a `.env` file with the line left blank.
+  const found = Effect.runSync(
+    settings
+      .parse(ConfigProvider.fromEnvRecord(env))
+      .pipe(Effect.catch((error) => Effect.die(new Error(`Wrong settings: ${error.cause.message}`)))),
+  );
+  const development = Option.contains(found.DSTACK_ENV, "development");
+  const testAuth = Option.contains(found.DSTACK_TEST_AUTH, "1");
   if (testAuth && !development) {
     throw new Error("DSTACK_TEST_AUTH lets a header choose the user, so it needs DSTACK_ENV=development");
   }
-  const port = Number(env.PORT ?? "3000");
   return {
-    databaseUrl: env.DATABASE_URL,
-    // IPv4, because some container hosts have no IPv6. Set HOST to "::" for an IPv6-only network.
-    host: env.HOST ?? "0.0.0.0",
-    port,
-    authSecret: readAuthSecret(env.BETTER_AUTH_SECRET, development),
-    authUrl: env.BETTER_AUTH_URL ?? `http://localhost:${port}`,
+    databaseUrl: found.DATABASE_URL,
+    host: found.HOST,
+    port: found.PORT,
+    authSecret: readAuthSecret(Option.getOrUndefined(found.BETTER_AUTH_SECRET), development),
+    authUrl: Option.getOrElse(found.BETTER_AUTH_URL, () => `http://localhost:${found.PORT}`),
     testAuth,
     // dstack:single-tenant
-    // adminEmail: env.ADMIN_EMAIL || undefined,
+    // adminEmail: Option.getOrUndefined(found.ADMIN_EMAIL),
     // dstack:end single-tenant
   };
 }
