@@ -17,6 +17,8 @@
     "effect:check": "effect-tsgo diagnostics --project tsconfig.json --strict"
   },
   "dependencies": {
+    "@better-auth/oauth-provider": "1.7.31",
+    "@better-auth/passkey": "1.7.31",
     "@effect/opentelemetry": "4.2.1",
     "@effect/platform-bun": "4.2.1",
     "@effect/platform-node": "4.2.1",

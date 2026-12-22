@@ -76,13 +76,17 @@ export const features: Feature[] = [
     name: "mcp",
     summary: "An MCP endpoint at /mcp with a tool for every action",
     onByDefault: true,
-    files: ({ manifest }) => [server(manifest, "src/surfaces/mcp.ts")],
+    files: ({ manifest }) =>
+      ["src/surfaces/mcp.ts", "src/surfaces/mcp-auth.ts", "tests/integration/mcp-oauth.test.ts"].map((path) =>
+        server(manifest, path),
+      ),
     regions: ({ manifest }) => [
       server(manifest, "src/server.ts"),
+      server(manifest, "src/auth.ts"),
       server(manifest, "tests/integration/server.test.ts"),
     ],
     serverPackages: () => ({
-      dependencies: ["@modelcontextprotocol/server"],
+      dependencies: ["@better-auth/oauth-provider", "@modelcontextprotocol/server"],
       devDependencies: ["@modelcontextprotocol/client"],
     }),
   },
@@ -95,6 +99,18 @@ export const features: Feature[] = [
       server(manifest, "src/surfaces/http.ts"),
       server(manifest, "tests/integration/server.test.ts"),
     ],
+  },
+  {
+    name: "passkeys",
+    summary: "Sign-in with passkeys (WebAuthn) alongside email and password",
+    onByDefault: false,
+    files: ({ manifest }) =>
+      ["tests/integration/passkeys.test.ts", "tests/support/webauthn.ts"].map((path) => server(manifest, path)),
+    regions: ({ manifest }) => [
+      server(manifest, "src/auth.ts"),
+      { to: ".env.example", text: envExample(manifest.backend) },
+    ],
+    serverPackages: () => ({ dependencies: ["@better-auth/passkey"] }),
   },
   {
     name: "workflows",

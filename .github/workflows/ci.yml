@@ -82,14 +82,14 @@ jobs:
               backend: classic,
               web: tanstack,
               runtime: node,
-              extra: "--with workflows --round-trip mcp,docs,workflows",
+              extra: "--with workflows,passkeys --round-trip mcp,docs,workflows,passkeys",
             }
           - { backend: classic, web: next, runtime: bun, extra: "--without docs --with otel" }
           - {
               backend: effect,
               web: none,
               runtime: node,
-              extra: "--with workflows,otel --round-trip mcp,docs,workflows,otel",
+              extra: "--with workflows,otel,passkeys --round-trip mcp,docs,workflows,otel,passkeys",
             }
           - { backend: effect, web: tanstack, runtime: bun, extra: "--without mcp" }
     services:

@@ -6,7 +6,8 @@ import { findAction } from "../core/action.js";
 import { runAction } from "../core/runner.js";
 import type { Database } from "../db/client.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
-import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
+import { type ActorOptions, callerDetails } from "./actor.js";
+import { mcpAuthRoutes, mcpUnauthorized, resolveMcpActor } from "./mcp-auth.js";
 
 // The type TypeScript infers from the JSON file changes with every action, so it is not used.
 const tools: Tool[] = JSON.parse(JSON.stringify(manifest.tools));
@@ -21,13 +22,19 @@ function splitKey(name: string, args: Record<string, unknown>) {
 export function createMcpApp(options: ActorOptions & { db: Database }): Hono {
   const app = new Hono();
 
+  // Discovery metadata and the sign-in and consent pages for OAuth.
+  app.get("/.well-known/*", async (c) => (await mcpAuthRoutes(options.auth, c.req.raw)) ?? c.notFound());
+  app.get("/oauth/*", async (c) => (await mcpAuthRoutes(options.auth, c.req.raw)) ?? c.notFound());
+
   app.all("/mcp", async (c) => {
+    const actorId = await resolveMcpActor(c.req.raw.headers, options);
+    if (!actorId) return mcpUnauthorized(options.auth);
     const server = new Server({ name: APP_NAME, version: APPLICATION_VERSION }, { capabilities: { tools: {} } });
     server.setRequestHandler("tools/list", () => ({ tools }));
     server.setRequestHandler("tools/call", async (request) => {
       const { name, arguments: args = {} } = request.params;
       const result = await runAction(options.db, actions, name, splitKey(name, args).input, {
-        actorId: await resolveActor(c.req.raw.headers, options),
+        actorId,
         requestId: crypto.randomUUID(),
         idempotencyKey: splitKey(name, args).idempotencyKey,
         via: "mcp",

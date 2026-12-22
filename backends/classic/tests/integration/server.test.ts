@@ -11,6 +11,7 @@ describe("the running server", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let server: RunningServer;
   let pool: pg.Pool;
+  let signedIn = "";
   const grant = (userId: string, permission: string) =>
     pool.query("INSERT INTO dstack.permission_grants VALUES ($1, $2)", [userId, permission]);
 
@@ -18,6 +19,7 @@ describe("the running server", () => {
     database = await temporaryDatabase();
     server = await bootServer({ DATABASE_URL: database.url });
     pool = new pg.Pool({ connectionString: database.url });
+    signedIn = (await signUp(server.url)).authorization;
   }, 60_000);
   afterAll(async () => {
     await pool.end();
@@ -89,17 +91,32 @@ describe("the running server", () => {
     expect(JSON.stringify(result)).toContain("groups");
     await client.close();
   });
+
+  it("asks an MCP client without a sign-in to sign in", async () => {
+    const response = await fetch(`${server.url}/mcp`, { method: "POST", body: "{}" });
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toMatch(/^Bearer resource_metadata=".+\/mcp"$/);
+  });
   // dstack:end mcp
 
   // dstack:feature mcp
-  it("works with a standard MCP client", async () => {
+  it("works with a standard MCP client signed in with a session token", async () => {
+    const { authorization } = await signUp(server.url);
     const client = new Client({ name: "test", version: "1.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`)));
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), { requestInit: { headers: { authorization } } }),
+    );
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toContain("health.get");
     const result = await client.callTool({ name: "health.get", arguments: { ping: "mcp" } });
     expect(JSON.stringify(result)).toContain("mcp");
     await client.close();
+  });
+
+  it("asks an MCP client without a sign-in to sign in", async () => {
+    const response = await fetch(`${server.url}/mcp`, { method: "POST", body: "{}" });
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toMatch(/^Bearer resource_metadata=".+\/mcp"$/);
   });
   // dstack:end mcp
 
@@ -133,7 +150,8 @@ describe("the running server", () => {
       new Promise<{ status: number | "closed"; body: unknown }>((resolve) => {
         const request = httpRequest(`${server.url}${path}`, {
           method: "POST",
-          headers: { "content-type": "application/json", connection: "close" },
+          // Signed in, so /mcp reads the body rather than asking for a sign-in.
+          headers: { "content-type": "application/json", connection: "close", authorization: signedIn },
           agent: false,
         });
         const chunk = Buffer.alloc(64 * 1024, "x");

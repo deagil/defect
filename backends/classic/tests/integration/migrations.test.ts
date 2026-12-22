@@ -30,7 +30,11 @@ describe("migrations", () => {
   it("produces exactly the columns the Drizzle schema describes", async () => {
     const { rows } = await pool.query<{ column: string }>(
       `SELECT table_schema || '.' || table_name || '.' || column_name || ' ' || is_nullable || ' ' ||
-              CASE data_type WHEN 'timestamp with time zone' THEN 'timestamptz' ELSE data_type END AS column
+              CASE data_type
+                WHEN 'timestamp with time zone' THEN 'timestamptz'
+                WHEN 'ARRAY' THEN ltrim(udt_name, '_') || '[]'
+                ELSE data_type
+              END AS column
          FROM information_schema.columns
         WHERE table_schema IN ('public', 'auth', 'dstack')
           AND (table_schema, table_name) NOT IN (SELECT table_schema, table_name FROM information_schema.views)
@@ -38,7 +42,8 @@ describe("migrations", () => {
     );
     const described = tables.flatMap((table) =>
       Object.values(getTableColumns(table)).map((column) => {
-        const type = column.getSQLType().replace("timestamp with time zone", "timestamptz");
+        const base = column.getSQLType().replace("timestamp with time zone", "timestamptz");
+        const type = "dimensions" in column && column.dimensions ? `${base}[]` : base;
         const config = getTableConfig(table);
         const name = `${config.schema ?? "public"}.${config.name}`;
         return `${name}.${column.name} ${column.notNull || column.primary ? "NO" : "YES"} ${type}`;

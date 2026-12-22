@@ -60,12 +60,16 @@ const sharedByBackends = [
   "src/integrations",
   "src/surfaces/actor.ts",
   "src/surfaces/docs-page.ts",
+  "src/surfaces/mcp-auth.ts",
   "src/surfaces/webhook-source.ts",
   "src/surfaces/webhook-sources.ts",
+  "tests/integration/mcp-oauth.test.ts",
+  "tests/integration/passkeys.test.ts",
   "tests/integration/migrations.test.ts",
   "tests/integration/server.test.ts",
   "tests/support/database.ts",
   "tests/support/server.ts",
+  "tests/support/webauthn.ts",
   "tests/unit/env.test.ts",
   "tests/unit/generate-client.test.ts",
   "vitest.config.ts",
@@ -91,7 +95,7 @@ const invoiceFiles = [
 
 function syncExample(example: string, backend: Backend, name: string, skill: string): void {
   // Examples keep every server feature, so they test all of the backend's code.
-  const features = ["docs", "mcp", "otel", "workflows"];
+  const features = ["docs", "mcp", "otel", "passkeys", "workflows"];
   const owned = invoiceFiles.map((path) => `${example}/apps/server/${path}`);
   for (const path of ["src", "tests", "tsconfig.json", "vitest.config.ts"]) {
     mirror(`backends/${backend}/${path}`, `${example}/apps/server/${path}`, owned);

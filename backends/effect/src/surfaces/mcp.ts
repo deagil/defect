@@ -6,7 +6,8 @@ import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import { findAction } from "../core/action.js";
 import { runAction } from "../core/runner.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
-import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
+import { type ActorOptions, callerDetails } from "./actor.js";
+import { mcpAuthRoutes, mcpUnauthorized, resolveMcpActor } from "./mcp-auth.js";
 import { fromLimitedWebHandler } from "./body-limit.js";
 
 // The type TypeScript infers from the JSON file changes with every action, so it is not used.
@@ -26,12 +27,13 @@ export function mcpRoutes(options: ActorOptions) {
       const runPromise = Effect.runPromiseWith(yield* Effect.context<Effect.Services<ReturnType<typeof runAction>>>());
 
       const handle = async (request: Request): Promise<Response> => {
+        const actorId = await resolveMcpActor(request.headers, options);
+        if (!actorId) return mcpUnauthorized(options.auth);
         const server = new Server({ name: APP_NAME, version: APPLICATION_VERSION }, { capabilities: { tools: {} } });
         server.setRequestHandler("tools/list", () => ({ tools }));
         server.setRequestHandler("tools/call", async (call) => {
           const { name, arguments: args = {} } = call.params;
           const { input, idempotencyKey } = splitKey(name, args);
-          const actorId = await resolveActor(request.headers, options);
           const result = await runPromise(
             runAction(actions, name, input, {
               actorId,
@@ -49,7 +51,15 @@ export function mcpRoutes(options: ActorOptions) {
         await server.connect(transport);
         return transport.handleRequest(request);
       };
-      return HttpRouter.add("*", "/mcp", fromLimitedWebHandler(handle));
+      // Discovery metadata and the sign-in and consent pages for OAuth.
+      const authRoutes = fromLimitedWebHandler(
+        async (request) => (await mcpAuthRoutes(options.auth, request)) ?? new Response("Not found", { status: 404 }),
+      );
+      return Layer.mergeAll(
+        HttpRouter.add("*", "/mcp", fromLimitedWebHandler(handle)),
+        HttpRouter.add("GET", "/.well-known/*", authRoutes),
+        HttpRouter.add("GET", "/oauth/*", authRoutes),
+      );
     }),
   );
 }
