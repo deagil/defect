@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { actionStep, defineWorkflow, step } from "../core/workflow.js";
-import { CardDeclined, Charge, payments, Refund } from "../integrations/payments.js";
+import { CardDeclined, Charge, Payments, Refund } from "../integrations/payments.js";
 
 type Problem = { invoiceId: string; outcome: "failed" | "unknown"; note: string };
 
@@ -9,7 +9,7 @@ const recordProblem = (input: Problem) => actionStep({ name: "invoices.recordPro
 
 /** Gives the money back for an invoice that could no longer be paid. */
 const refund = (invoiceId: string, chargeId: string, why: string) =>
-  step({ name: "refund", success: Refund, execute: payments.refund({ chargeId }) }).pipe(
+  step({ name: "refund", success: Refund, execute: Payments.refund({ chargeId }) }).pipe(
     Effect.matchEffect({
       onSuccess: ({ id }) =>
         recordProblem({ invoiceId, outcome: "failed", note: `Charge ${chargeId} refunded as ${id}: ${why}` }),
@@ -25,7 +25,7 @@ export const invoicePayout = defineWorkflow({
   permissions: ["invoices.mark-paid", "invoices.record-problem"],
   handler: function* (input) {
     const { invoiceId } = input;
-    const charging = step({ name: "charge", success: Charge, failure: CardDeclined, execute: payments.charge(input) });
+    const charging = step({ name: "charge", success: Charge, failure: CardDeclined, execute: Payments.charge(input) });
     yield* charging.pipe(
       Effect.flatMap(({ id }) =>
         actionStep({ name: "invoices.markPaid", input: { invoiceId, chargeId: id } }).pipe(

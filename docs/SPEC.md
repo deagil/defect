@@ -231,7 +231,7 @@ Unexpected errors go to `dstack.error_log` through `reportError` (`core/errors.t
 
 - **Where errors are captured:** an action that throws or dies (`source: action`); a failing workflow step (`workflow_step`, with `source_ref` `<run>:<step>`; a refusal from an action is not an error); a failing integration call (`integration`, `<name>.<method>`); a webhook source that throws while verifying (`webhook`); the cleanup timer (`schedule`); and anything nothing else caught (`process`).
 - **Linking:** an error links to its action call through `request_id`, and to its trace through `trace_id`. There are no foreign keys, because some errors have no action call. Link instead of copying: `context` holds extra detail, such as a vendor status code, never an action's input.
-- **Grouping:** `fingerprint` is the error type plus the file and line it was thrown from, so repeats group together in `dstack.error_groups`.
+- **Grouping:** `fingerprint` is the error type plus the file and line it was thrown from, and for a failing integration call the method too, so repeats group together in `dstack.error_groups`.
 - **Scrubbing:** values of an action's `redact` fields, and of sensitive columns written through `Db`, are replaced with `"[redacted]"` in `message`, `stack` and `context`, even when the write itself was what failed.
 - **Reading:** `errors.list` is a read action behind the `errors.read` permission, so it is on HTTP and MCP. It returns the groups, or the latest occurrences of one fingerprint.
 
@@ -269,12 +269,43 @@ Forbidden:
 
 ## 5. Integrations
 
-An integration is declared with `defineIntegration(name, { method: method({ deadline, key, run }) })` and called as `payments.charge(input)`. Each call runs through `callPort` as `<name>.<method>`. A method must supply:
+An integration is a service of the app, declared with `defineIntegration` and called from a workflow step as `Payments.charge(input)`.
+
+```ts
+const settings = Config.all({ url: Config.URL("PAYMENTS_URL") });
+
+export const Payments = defineIntegration("payments", settings, {
+  charge: method({
+    deadline: "5 seconds",
+    key: (invoice: Invoice) => `invoice:${invoice.invoiceId}:charge`,
+    run: (invoice, { idempotencyKey, settings }) => …,
+  }),
+});
+```
+
+Each call runs through `callPort` as `<name>.<method>`. A method must supply:
 
 - `deadline`, which holds even if the adapter ignores the abort signal
 - `key`, a function from the input to an idempotency key built from the business record, such as `invoice:<id>:charge`. A random key defeats the purpose, because a retry would look like a new operation. `run` receives the key to send to the vendor.
 
 A call that times out may still have succeeded. Retries are safe only because they send the same key.
+
+### The vendor call
+
+`run` returns an Effect and makes its requests with Effect's `HttpClient`. For a vendor's SDK, use `attempt((signal) => sdk.charge(…))`.
+
+- **Replies are checked.** Pass each through `HttpClientResponse.filterStatusOk` and `schemaBodyJson(schema)`.
+- **Faults** are a failed request, a status or body that did not pass those checks, a rejected `attempt`, and a missed deadline. Callers see `PortFailure` or `DeadlineExceeded`. Each goes to the error log, with the status code if there was one, and the workflow step retries it.
+- **Answers** a caller should act on, such as a declined card, are a `Schema.TaggedError` that `run` fails with. They are not reported or retried, and a caller that ignores one does not compile.
+- **The trace is passed on** in the `traceparent` and `b3` headers while the `otel` feature is exporting traces.
+
+### Settings and layers
+
+- `settings` is an Effect `Config`. It is read once, when the server starts, and a missing or wrong value stops it with a message that names it. Leave the argument out if there are no settings.
+- `Payments.layer` is the real vendor. Merge it into `IntegrationsLive` in `integrations/index.ts`. The server does not compile while an integration that a workflow uses is missing there.
+- `Payments.fake({ charge: (input, { idempotencyKey }) => … })` stands in for it in a test, with no HTTP server and no settings. Each function replaces a method's `run`, so the deadline and the key still apply. Calling a method that was left out ends the run with an error that names it.
+
+### Checks
 
 Checks keep vendor calls on this primitive:
 
@@ -309,9 +340,8 @@ defineWorkflow({
 
 - `defineWorkflow` builds the Effect `Workflow` with `name` as its tag and `key` as its idempotency key, and a `ClusterCron` for the schedule. `workflowLayers(workflows)` registers them all.
 - Side effects run in `step` (a named `Activity` with a schema for its result). Data changes go through `actionStep`, which calls an action with the workflow's permissions and returns its result (typed and checked on replay when given `success`). A step that finished returns its recorded result instead of running again.
-- A step can end in three ways, all recorded. It succeeds. It fails with one of the errors listed in `failure`, which is an answer, such as a declined card, and is never retried. Or it keeps meeting faults, such as an outage, and after four retries over 15 seconds fails with `StepGaveUp`. Then the work may still have happened. An `actionStep` fails with `ActionRefused` when the action says no, for example with `conflict`.
+- A step can end in three ways, all recorded. It succeeds. It fails with one of the errors listed in `failure`, which is an answer, such as a declined card, and is never retried. Or it keeps meeting faults, such as an outage, and after four retries over about 15 seconds fails with `StepGaveUp`. Then the work may still have happened. An `actionStep` fails with `ActionRefused` when the action says no, for example with `conflict`.
 - A workflow must deal with each of these, or it does not compile. Use `Effect.catchTag` to act on one, and `Effect.orDie` where ending the run is right.
-- In an integration, `run` returns an Effect. Make each request with `attempt((signal) => fetch(…))`, whose rejections are faults. Fail with a `Schema.TaggedError` for an answer callers should act on.
 - A step name used again in the same run is recorded as `name#2`, `name#3` and so on, so a step or action can be called in a loop. Steps that may run in parallel cannot share a name, because a replay could give one the other's result. The run stops if they do. Name each after its record, such as `charge:${invoiceId}`, or pass `step` to `actionStep`.
 - Timers use `DurableClock`. External decisions use `DurableDeferred`.
 - State is in Postgres. Any number of servers can run: each one registers in the database and owns a share of the workflows, and when a server stops, the others take over its share.

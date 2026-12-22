@@ -39,11 +39,19 @@ Use this skill when you change `apps/server/`.
 - Deal with every way a step can fail, or the workflow does not compile. `StepGaveUp` means the retries ran out and the work may have happened anyway, so do not treat it as "nothing happened". `ActionRefused` means the action said no. Errors you list in `failure` are answers, and are not retried. Use `Effect.orDie` only where ending the run is right, not to silence the compiler.
 - After a step that moves money, think about what happens if the next one is refused. `examples/effect` refunds a charge when its invoice was cancelled in the meantime.
 - Calling a step or action in a loop is fine: the second use of a name is recorded as `name#2`. The order must depend only on the workflow's input and earlier steps. Steps that run in parallel need a name each, such as `charge:${invoiceId}`, or `step` on an `actionStep`. The run stops if they share one.
-- In an integration, `run` returns an Effect. Wrap each request in `attempt((signal) => …)`. Declare an answer callers must act on as a `Schema.TaggedError`, and never as a rejected promise, which would be retried.
 - In a history, a step that failed has `failure` in place of `output`, such as `{ "_tag": "CardDeclined", "reason": "…" }`. Save one history for each path.
 - `DurableClock` for timers, and `schedule` for cron
 - Start a workflow from an action with `yield* startWorkflow(workflow, input)`. It only starts if the action commits.
 - Add a new workflow to the `workflows` list in `workflows/index.ts`.
+
+## Integrations
+
+- One file per vendor: `export const Payments = defineIntegration("payments", settings, { charge: method({ deadline, key, run }) })` (SPEC section 5). Then add `Payments.layer` to `IntegrationsLive` in `integrations/index.ts`. Copy `examples/effect`'s `integrations/payments.ts`.
+- `settings` is a `Config`, such as `Config.all({ url: Config.URL("PAYMENTS_URL") })`. `run` gets the values in its second argument, with the key. Never read `process.env`. The server does not start without a setting unless it has a `Config.withDefault`.
+- Make requests with `HttpClient` from `effect/http`. Pass each reply through `HttpClientResponse.filterStatusOk` and `schemaBodyJson(…)`. A wrong status or shape is then a fault, and the step retries it. Use `attempt((signal) => …)` only for a vendor's SDK.
+- Check for a status that is an answer before `filterStatusOk`, and fail with a `Schema.TaggedError` of your own, such as `CardDeclined`.
+- Do not add retries to an integration. The workflow step has them.
+- In tests, provide `Payments.fake({ charge: (invoice, { idempotencyKey }) => Effect.succeed({ id: "ch_1" }) })` in place of `IntegrationsLive`. Deadlines and keys still apply. For the integration's own test, provide `Payments.layer` with an `HttpClient.make(…)` that answers without a network. `examples/effect` has both.
 
 ## Changing a deployed workflow
 
