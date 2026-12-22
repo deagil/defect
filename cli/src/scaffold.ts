@@ -10,6 +10,7 @@ import { editPackage } from "./package-json.js";
 import { INSIDE_DSTACK, isInDstack, repoRoot } from "./place.js";
 import type { NewOptions } from "./index.js";
 import { applyTenancy } from "./tenancy.js";
+import { currentVersion } from "./versions.js";
 
 const SKIP = new Set(["node_modules", "dist", ".next", ".output", ".tanstack"]);
 const TEMPLATE_NAME = "dstack-app";
@@ -83,8 +84,10 @@ export function scaffold(options: NewOptions): void {
   // The backend was copied whole, so the app starts with every server feature. Features are then
   // removed and added the way `dstack remove` and `dstack add` do it, so there is one mechanism.
   const serverFeatures = features.filter((feature) => feature.name !== "web").map((feature) => feature.name);
+  const version = currentVersion();
   writeManifest(target, {
     name: options.name,
+    ...(version ? { version } : {}),
     runtime: options.runtime,
     features: Object.fromEntries(serverFeatures.map((name) => [name, {}])),
     ...(options.multiTenant ? { multiTenant: true } : {}),
