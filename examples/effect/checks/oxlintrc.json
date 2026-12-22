@@ -127,6 +127,24 @@
           }
         ]
       }
+    },
+    {
+      "files": [
+        "**/apps/web/**/components/ui/**",
+        "**/apps/web/**/lib/highlighter.tsx",
+        "**/apps/web/**/hooks/use-highlighted-code.ts",
+        "**/apps/web/**/hooks/use-mobile.ts"
+      ],
+      "rules": {
+        "landmines/no-silent-catch": "off",
+        "no-shadow": "off",
+        "no-underscore-dangle": "off",
+        "typescript/consistent-return": "off",
+        "typescript/no-duplicate-type-constituents": "off",
+        "typescript/no-unnecessary-type-assertion": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+        "typescript/restrict-template-expressions": "off"
+      }
     }
   ]
 }

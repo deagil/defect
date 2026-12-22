@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { editPackage } from "../package-json.js";
+import { editPackage, sorted } from "../package-json.js";
 import { type Feature, inPackage } from "./feature.js";
 
 const TEMPLATE_NAME = "dstack-app";
@@ -23,7 +23,7 @@ PORT=3001
     const folder = join(app, "apps/web");
     editPackage(join(folder, "package.json"), (pkg) => {
       pkg.name = `@${manifest.name}/web`;
-      pkg.dependencies = { [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies };
+      pkg.dependencies = sorted({ [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies });
       if (manifest.runtime === "bun") {
         pkg.scripts = { ...pkg.scripts, typecheck: "bun check" };
         delete pkg.devDependencies?.tsrs;
