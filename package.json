@@ -9,7 +9,7 @@
     "sync": "tsx scripts/sync.ts",
     "check:sync": "tsx scripts/sync.ts --check",
     "smoke": "tsx scripts/smoke.ts",
-    "test:cli": "tsx --test cli/tests/*.test.ts",
+    "test:repo": "tsx --test cli/tests/*.test.ts scripts/tests/*.test.ts",
     "prepare": "tsx checks/scripts/install-hooks.ts",
     "format": "oxfmt .",
     "format:check": "oxfmt --check ."

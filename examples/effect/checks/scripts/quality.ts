@@ -29,6 +29,7 @@ const fast: Check[] = [
   { name: "structure", command: script("check-structure") },
   { name: "locked checks", command: script("check-lock") },
   { name: "determinism", command: script("check-determinism") },
+  { name: "primitives", command: script("check-primitives") },
   { name: "migrations", command: script("check-migrations") },
   { name: "contracts", command: script("check-contracts") },
   { name: "imports", command: tool("depcruise", "--config", "checks/dependency-cruiser.mjs", "apps") },

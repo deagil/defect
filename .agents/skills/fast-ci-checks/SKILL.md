@@ -23,7 +23,8 @@ Both run `checks/scripts/quality.ts`, which prints the output of each check that
 5. `migrations`: add a new numbered SQL file. Do not edit one that has been applied.
 6. `unit tests`, on a workflow history: a run in progress would break. Use `ctx.patch()` and keep the old path. Do not edit the history.
 7. `unused code`: delete it, or use it.
-8. `locked checks`: a file in `checks/` was edited. Undo it and fix the code the check flagged. Never run `dstack lock` to make this pass.
+8. `primitives`: move a vendor call or SDK use into `run` of a `defineIntegration` method, or a route into a surface in `surfaces/`. The message names the line.
+9. `locked checks`: a file in `checks/` was edited. Undo it and fix the code the check flagged. Never run `dstack lock` to make this pass.
 
 ## Do not
 
