@@ -1,4 +1,4 @@
-import { Cause, Context, Effect, Logger } from "effect";
+import { Cause, Context, Effect, Logger, References } from "effect";
 import { log, type Level } from "./log.js";
 
 /**
@@ -16,12 +16,16 @@ export const currentTraceId = Effect.gen(function* () {
 
 const levels: Partial<Record<string, Level>> = { Fatal: "error", Error: "error", Warn: "warn" };
 
-/** Effect's own logs, written as the same JSON lines as `log()`. Debug and trace are dropped. */
-const jsonLogger = Logger.make(({ logLevel, message, cause }) => {
+/** Effect's own logs, written as the same JSON lines as `log()`. Debug and trace are dropped.
+ * `Effect.annotateLogs` adds fields, as the runner does with the action and the request id. */
+const jsonLogger = Logger.make(({ logLevel, message, cause, fiber }) => {
   if (logLevel === "Debug" || logLevel === "Trace") return;
   const parts = Array.isArray(message) ? message : [message];
   const text = parts.map((part) => (typeof part === "string" ? part : JSON.stringify(part))).join(" ");
-  log(levels[logLevel] ?? "info", text, cause.reasons.length > 0 ? { cause: Cause.pretty(cause) } : {});
+  log(levels[logLevel] ?? "info", text, {
+    ...fiber.getRef(References.CurrentLogAnnotations),
+    ...(cause.reasons.length > 0 ? { cause: Cause.pretty(cause) } : {}),
+  });
 });
 
 export const JsonLogs = Logger.layer([jsonLogger]);

@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
 import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect";
 import { WorkflowEngine } from "effect/workflow";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { actionRegistry, defineAction, type RunRequest } from "../../src/core/action.js";
 import { CurrentActor, Db, emit, ReadDb } from "../../src/core/context.js";
 import { Conflict, httpStatus, NotFound } from "../../src/core/failures.js";
@@ -15,6 +15,7 @@ import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core
 import { attempt, defineIntegration, method } from "../../src/core/ports.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
+import { JsonLogs } from "../../src/core/trace.js";
 import { recordTableName } from "../../src/core/tracked-db.js";
 // dstack:feature workflows
 import { Fiber } from "effect";
@@ -248,6 +249,16 @@ const actions = actionRegistry([
     },
   }),
   defineAction({
+    name: "items.logs",
+    kind: "read",
+    http: "GET /items/logs",
+    access: "public",
+    description: "Logs a line of its own.",
+    input: Schema.Struct({}),
+    output: Schema.Void,
+    handler: () => Effect.log("looking").pipe(Effect.annotateLogs("shelf", 3)),
+  }),
+  defineAction({
     name: "items.badOutput",
     kind: "read",
     http: "GET /items/badoutput",
@@ -365,6 +376,18 @@ describe("runAction", () => {
     more: Partial<RunRequest> = {},
   ) => runtime.runPromise(runAction(actions, name, input, request(key, actorId, more)));
   const amountOf = async (id: string) => (await db.select().from(items).where(eq(items.id, id)))[0]?.amount;
+
+  it("puts the action and the request id on every line a handler logs", async () => {
+    const written = vi.spyOn(process.stdout, "write");
+    await runtime.runPromise(
+      runAction(actions, "items.logs", {}, request(null, null, { requestId: "req-7" })).pipe(Effect.provide(JsonLogs)),
+    );
+    const entries = written.mock.calls.map(([line]): unknown => JSON.parse(String(line)));
+    written.mockRestore();
+    expect(entries).toContainEqual(
+      expect.objectContaining({ message: "looking", action: "items.logs", requestId: "req-7", shelf: 3 }),
+    );
+  });
 
   it("writes the change log, event and audit row with the change", async () => {
     expect(await run("items.add", { id: "one", secret: "hunter2" })).toEqual(ok({ amount: 2 }));

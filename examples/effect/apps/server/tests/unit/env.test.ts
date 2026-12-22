@@ -17,4 +17,20 @@ describe("readEnv", () => {
   it("refuses header-based test auth outside development", () => {
     expect(() => readEnv({ DATABASE_URL, BETTER_AUTH_SECRET, DSTACK_TEST_AUTH: "1" })).toThrow(/DSTACK_ENV/);
   });
+
+  it.each([
+    [{ PORT: "abc" }, /PORT/],
+    [{ PORT: "70000" }, /PORT/],
+    [{ DATABASE_URL: "" }, /DATABASE_URL/],
+  ])("names a wrong or missing setting: %j", (wrong, name) => {
+    expect(() => readEnv({ DATABASE_URL, BETTER_AUTH_SECRET, ...wrong })).toThrow(name);
+  });
+
+  it("fills in what may be left out", () => {
+    expect(readEnv({ DATABASE_URL, BETTER_AUTH_SECRET, PORT: "", HOST: "" })).toMatchObject({
+      host: "0.0.0.0",
+      port: 3000,
+      authUrl: "http://localhost:3000",
+    });
+  });
 });
