@@ -128,3 +128,21 @@ void describe("features", () => {
     assert.ok(readManifest(app).features.docs);
   });
 });
+
+const settings = (app: string) => readFileSync(join(app, ".env.example"), "utf8");
+const dev = (app: string): string => JSON.parse(readFileSync(join(app, "package.json"), "utf8")).scripts.dev;
+
+void describe("ports", () => {
+  void it("gives port 3000 to the web app if there is one, and to the server if not", () => {
+    const app = make("ports");
+    const before = snapshot(app);
+    assert.doesNotMatch(settings(app), /^PORT=/m);
+    assert.match(dev(app), /apps\/server dev$/);
+    addFeature(app, "web", { template: "tanstack" });
+    assert.match(settings(app), /^PORT=3001$/m);
+    assert.match(settings(app), /^BETTER_AUTH_URL=http:\/\/localhost:3000$/m);
+    assert.match(dev(app), /--parallel/);
+    removeFeature(app, "web");
+    assert.deepEqual(snapshot(app), before);
+  });
+});

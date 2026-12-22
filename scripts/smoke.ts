@@ -2,11 +2,14 @@
 //   tsx scripts/smoke.ts --web none --runtime node [--without docs] [--round-trip mcp]
 // With --round-trip, it then removes each feature named, runs the full gate again, adds them back,
 // and checks every file but the lockfile is exactly as it was.
+// With a web app, it then starts the app and signs in through it, so ports 3000 and 3001 must be free.
 // Needs DATABASE_URL, and a built CLI (pnpm --filter dstack build).
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -23,6 +26,80 @@ function run(command: string, commandArgs: string[], cwd: string): void {
   if (result.status !== 0) {
     console.error(`failed. The app is in ${app}`);
     process.exit(1);
+  }
+}
+
+/**
+ * Starts the whole app with `dev`, and signs up and in from the web app's own address, as a browser
+ * does. The server refuses a sign-in from an address it does not know.
+ */
+async function signInThroughTheWebApp(): Promise<void> {
+  const site = "http://localhost:3000";
+  const url = new URL(process.env.DATABASE_URL ?? "");
+  const database = `dstack_smoke_${Date.now()}`;
+  const sql = (statement: string) => {
+    const script = `const pg = (await import("pg")).default; const c = new pg.Client(process.env.DATABASE_URL); await c.connect(); await c.query(${JSON.stringify(statement)}); await c.end();`;
+    run(
+      tool === "bun" ? "bun" : "node",
+      [...(tool === "bun" ? [] : ["--input-type=module"]), "-e", script],
+      join(app, "apps/server"),
+    );
+  };
+  sql(`CREATE DATABASE ${database}`);
+  url.pathname = `/${database}`;
+  console.log(`> ${tool} run dev`);
+  const dev = spawn(tool, ["run", "dev"], {
+    cwd: app,
+    env: { ...process.env, DATABASE_URL: url.href },
+    stdio: "inherit",
+    detached: true,
+  });
+  try {
+    const send = (path: string, options: { body?: string; cookie?: string } = {}) =>
+      // As the browser would ask, from outside the app.
+      // oxlint-disable-next-line no-restricted-globals
+      fetch(`${site}${path}`, {
+        method: options.body ? "POST" : "GET",
+        headers: { "content-type": "application/json", origin: site, cookie: options.cookie ?? "" },
+        ...(options.body ? { body: options.body } : {}),
+      });
+    const deadline = Date.now() + 60_000;
+    while (
+      !(await send("/api/v1/health?ping=x").then(
+        (answer) => answer.ok,
+        () => false,
+      ))
+    ) {
+      if (Date.now() > deadline) throw new Error("the app did not start within a minute");
+      await delay(500);
+    }
+    const page = await send("/");
+    if (!page.ok || !(await page.text()).includes("<html")) throw new Error("the web app does not answer on port 3000");
+    const person = JSON.stringify({ email: "a@example.com", password: "a-long-password", name: "A" });
+    for (const path of ["/api/auth/sign-up/email", "/api/auth/sign-in/email"]) {
+      const answer = await send(path, { body: person });
+      if (!answer.ok) throw new Error(`${path} answered ${answer.status}: ${await answer.text()}`);
+      const cookie = answer.headers
+        .getSetCookie()
+        .map((each) => each.split(";")[0])
+        .join("; ");
+      const session = await send("/api/auth/get-session", { cookie });
+      if (!(await session.text()).includes("a@example.com")) throw new Error(`${path} did not sign the person in`);
+    }
+    for (const path of ["/docs", "/openapi.json"]) {
+      const expected = args.join(" ").includes("--without docs") && path === "/docs" ? 404 : 200;
+      const { status } = await send(path);
+      if (status !== expected) throw new Error(`${path} answered ${status}, not ${expected}`);
+    }
+    console.log("pass  signing in through the web app");
+  } catch (error) {
+    console.error(`FAIL  signing in through the web app: ${String(error)}\nThe app is in ${app}`);
+    process.exitCode = 1;
+  } finally {
+    // The whole group: the package manager, the web app and the server.
+    if (dev.pid) process.kill(-dev.pid, "SIGTERM");
+    await once(dev, "exit");
+    sql(`DROP DATABASE ${database} WITH (FORCE)`);
   }
 }
 
@@ -52,4 +129,5 @@ if (roundTrip.length > 0) {
   }
   gate();
 }
-rmSync(folder, { recursive: true, force: true });
+if (flag("--web") !== "none") await signInThroughTheWebApp();
+if (process.exitCode !== 1) rmSync(folder, { recursive: true, force: true });
