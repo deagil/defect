@@ -362,7 +362,7 @@ describe("mistakes in access rules", () => {
     // @ts-expect-error The input is called companyId.
     defineAction({ ...common, name: "a", input: One, access: companyAccess.view("id") });
     // @ts-expect-error `access` has no default.
-    defineAction({ ...common, name: "b", input: One });
+    expect(() => defineAction({ ...common, name: "b", input: One })).toThrow();
     expect(companyAccess.abilities).toEqual(["archive"]);
   });
 });

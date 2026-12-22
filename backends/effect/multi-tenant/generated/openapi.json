@@ -3860,6 +3860,11 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "link": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-dstack-link"
       }
     }
   },

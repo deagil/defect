@@ -55,6 +55,7 @@ export function mcpRoutes(options: ActorOptions) {
               // dstack:end multi-tenant
               requestId: crypto.randomUUID(),
               idempotencyKey,
+              credential: "token",
               via: "mcp",
               ...callerDetails(request.headers),
             }),

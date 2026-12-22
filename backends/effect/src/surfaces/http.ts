@@ -65,6 +65,8 @@ const answer = <R>(options: ActorOptions, actions: ActionRegistry<R>) =>
       // dstack:end multi-tenant
       requestId: headers.get("x-request-id") ?? crypto.randomUUID(),
       idempotencyKey: headers.get("idempotency-key"),
+      credential: "session",
+      linkSecret: headers.get("x-dstack-link"),
       via: "http",
       ...callerDetails(headers),
     });

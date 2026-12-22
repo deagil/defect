@@ -1,7 +1,7 @@
 import { and, eq, getTableColumns, inArray, type InferSelectModel, isNull, ne, type SQL, sql } from "drizzle-orm";
 import { alias, getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import { permissionGrants, rolePermission, user, userRole } from "../db/platform-schema.js";
-import { recordTableName } from "./tracked-db.js";
+import { originalName, recordTableName } from "./tracked-db.js";
 
 // How an access rule says who it is for: a path of tables from the person to the record.
 
@@ -35,7 +35,8 @@ export type Who =
   | { kind: "linked"; steps: readonly Step[]; at: readonly string[] }
   | { kind: "member"; table: PgTable; where: object }
   | { kind: "permission"; name: string }
-  | { kind: "signedIn" };
+  | { kind: "signedIn" }
+  | { kind: "linkHolder" };
 
 const list = (keys: string | readonly string[]): readonly string[] => (typeof keys === "string" ? [keys] : keys);
 
@@ -113,10 +114,19 @@ export const memberOf = <T extends PgTable>(table: T, where: Match<T> = {}): Who
  */
 export const signedIn: Who = { kind: "signedIn" };
 
+/**
+ * Whoever has the record's secret link, signed in or not. The rules need `link` as well, which names
+ * the column that holds its hash.
+ * @public Apps call this from their access rules.
+ */
+export const linkHolder: Who = { kind: "linkHolder" };
+
 /** Who is asking. A workflow or webhook is not a person: it has fixed permissions and no links. */
 export type Asker = {
   id: string | null;
   grants: readonly string[] | undefined;
+  /** The record whose secret link they came with. */
+  link?: { table: string; id: string } | undefined;
   // dstack:multi-tenant
   orgId: string | null;
   // dstack:end multi-tenant
@@ -194,6 +204,10 @@ function holds(name: string, asker: Asker): SQL {
 /** The condition on `record` under which this is who is asking. */
 export function reaches(record: PgTable, who: Who, asker: Asker): SQL {
   if (who.kind === "permission") return holds(who.name, asker);
+  if (who.kind === "linkHolder") {
+    const { link: held } = asker;
+    return held && held.table === originalName(record) ? eq(columnOf(record, "id"), held.id) : never;
+  }
   if (asker.grants || asker.id === null) return never;
   if (who.kind === "signedIn") return sql`true`;
   if (who.kind === "member") throw new Error("memberOf is resolved by defineAccess");

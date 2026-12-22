@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { Cause, Context, Data, Effect } from "effect";
 // dstack:feature workflows
 import { Sharding } from "effect/cluster";
@@ -19,13 +19,15 @@ import {
   // dstack:end workflows
 } from "../db/platform-schema.js";
 import { type ActionDef, type ActionRegistry, findAction, type Prepared, type RunRequest } from "./action.js";
-import { CurrentActor, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
+import { CurrentActor, CurrentLink, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
 import { reportError } from "./errors.js";
 import { Conflict, Forbidden, toAppError } from "./failures.js";
 import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
 import { writeGuard } from "./field-access.js";
-import { checkRecord, limitRows } from "./record-access.js";
+import { columnOf } from "./links.js";
+import { type Access, checkRecord, type LinkAccess, limitRows } from "./record-access.js";
+import { hashSecret } from "./secret-link.js";
 import type { Reach } from "./rules.js";
 import { currentTraceId } from "./trace.js";
 import { err, ok, type Result } from "./result.js";
@@ -150,24 +152,72 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
   return rows.length > 0;
 });
 
+/** A request, and the record of the link it came with. */
+type Request = RunRequest & { link?: { table: string; id: string } };
+
+/** The record an action is about, if it is about one. */
+function recordId(access: Access, input: unknown, request: Request): string | null {
+  if (access === "public") return null;
+  if (access.kind === "link") return request.link?.id ?? null;
+  if (access.kind !== "record") return null;
+  return String(typeof input === "object" && input !== null ? Reflect.get(input, access.param) : "");
+}
+
+/** Finds the record a secret link is for. */
+const followLink = Effect.fn("followLink")(function* (access: LinkAccess, request: RunRequest) {
+  const { table, name } = access.rules;
+  // dstack:multi-tenant
+  // The whole database, because the link is what says which organisation the call is in.
+  // dstack:end multi-tenant
+  const db = yield* AppDb;
+  if (!request.linkSecret) return null;
+  const alive = access.expires ? columnOf(table, access.expires) : undefined;
+  const [found] = yield* db
+    .select({
+      id: columnOf(table, "id"),
+      // dstack:multi-tenant
+      orgId: columnOf(table, "orgId"),
+      // dstack:end multi-tenant
+    })
+    .from(table)
+    .where(
+      and(
+        eq(columnOf(table, access.hash), hashSecret(request.linkSecret)),
+        alive && or(isNull(alive), gt(alive, sql`now()`)),
+      ),
+    );
+  if (!found) return null;
+  const id = String(found.id);
+  return {
+    ...request,
+    // dstack:multi-tenant
+    orgId: String(found.orgId),
+    // dstack:end multi-tenant
+    link: { table: name, id },
+    viaRef: `link:${name}:${id}`,
+  };
+});
+
 /** What this call may touch, after checking the caller against the record the action is about. */
-const reachOf = Effect.fn("reachOf")(function* (tx: Executor, action: ActionDef, input: unknown, request: RunRequest) {
+const reachOf = Effect.fn("reachOf")(function* (tx: Executor, action: ActionDef, input: unknown, request: Request) {
   const { access } = action;
   const asker = {
     id: request.actorId,
     grants: request.grants,
+    link: request.link,
     // dstack:multi-tenant
     orgId: request.orgId,
     // dstack:end multi-tenant
   };
   const everyRow = access !== "public" && access.kind === "permission" ? access.everyRow : [];
-  if (access === "public" || access.kind !== "record") return { asker, everyRow };
-  return { asker, everyRow, record: yield* checkRecord(tx, access, input, asker) };
+  const id = recordId(access, input, request);
+  if (id === null || access === "public" || !("ability" in access)) return { asker, everyRow };
+  return { asker, everyRow, record: yield* checkRecord(tx, access.rules, access.ability, id, asker) };
 });
 
 /** The services every handler gets for one call. Writes get `Db` and `Effects` as well. */
 function callContext(
-  request: RunRequest,
+  request: Request,
   raw: Executor,
   reach: Reach,
   idempotencyKey: string | null,
@@ -183,6 +233,7 @@ function callContext(
       idempotencyKey,
     }),
   );
+  if (request.link) return Context.add(base, CurrentLink, { id: request.link.id });
   // dstack:multi-tenant
   if (request.actorId === null || request.orgId === null) return base;
   return Context.add(base, CurrentActor, { id: request.actorId, orgId: request.orgId });
@@ -197,12 +248,12 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
   tx: Executor,
   action: ActionDef<R>,
   prepared: Prepared<R>,
-  request: RunRequest,
+  request: Request,
   key: string,
   startedAt: number,
   secrets: Set<string>,
 ) {
-  const actor = request.actorId ?? "";
+  const actor = request.link ? `link:${request.link.table}:${request.link.id}` : (request.actorId ?? "");
   const inputHash = hashInput(prepared.input);
 
   // Simultaneous calls with the same key queue here, so the handler runs once.
@@ -235,7 +286,7 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
       return yield* new Conflict({ message: "This idempotency key was already used with different input" });
     }
     // Anonymous callers share one key space, so a stored response could belong to someone else.
-    if (request.actorId === null) return yield* new Conflict({ message: "This request was already processed" });
+    if (actor === "") return yield* new Conflict({ message: "This request was already processed" });
     return stored.response;
   }
 
@@ -348,7 +399,7 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
 const perform = Effect.fn("perform")(function* <R>(
   action: ActionDef<R>,
   rawInput: unknown,
-  request: RunRequest,
+  request: Request,
   startedAt: number,
   secrets: Set<string>,
 ) {
@@ -426,12 +477,19 @@ const run = Effect.fnUntraced(function* <R>(
   actions: ActionRegistry<R>,
   name: string,
   rawInput: unknown,
-  request: RunRequest,
+  received: RunRequest,
   startedAt: number,
 ) {
   const action = findAction(actions, name);
   if (!action) return err("not_found", `Unknown action ${name}`);
+  const { access } = action;
+  const request =
+    access !== "public" && access.kind === "link" ? yield* Effect.orDie(followLink(access, received)) : received;
+  if (!request) return err("not_found", "This link does not work. It may have expired or been replaced.");
   if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
+  if (action.sessionOnly && request.credential !== "session") {
+    return err("forbidden", "Only someone signed in to the app itself can do this, not an access token or a workflow");
+  }
   // dstack:multi-tenant
   if (action.auth === "session" && !request.orgId) {
     return err("forbidden", "Choose an organisation you belong to: set it active, or name it in x-dstack-org");

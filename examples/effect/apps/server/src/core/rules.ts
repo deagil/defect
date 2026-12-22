@@ -1,7 +1,7 @@
 import { and, eq, is, or, type SQL } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { type Asker, columnOf, type Key, type Who } from "./links.js";
-import { recordTableName } from "./tracked-db.js";
+import { originalName, recordTableName } from "./tracked-db.js";
 
 // What an access rule is made of, and which rules a table has. `defineAccess` makes them.
 
@@ -51,13 +51,6 @@ export type Rules<A extends string = string> = {
 
 // By name, since an alias of a table is another object.
 const ruled = new Map<string, Rules>();
-
-/** The table's own name, also when `source` is an alias of it. */
-function originalName(source: PgTable): string {
-  const name: unknown = Reflect.get(source, Symbol.for("drizzle:OriginalName"));
-  const schema: unknown = Reflect.get(source, Symbol.for("drizzle:Schema"));
-  return typeof schema === "string" ? `${schema}.${String(name)}` : String(name);
-}
 
 /** Makes the rules known, so that every query on the table applies them. */
 export const register = (rules: Rules): void => void ruled.set(rules.name, rules);
