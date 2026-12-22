@@ -1,5 +1,6 @@
 packages:
   - cli
+  - site
   - backends/*
   - examples/effect
   - examples/effect/apps/server

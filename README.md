@@ -233,14 +233,15 @@ Underneath: Effect 4.2 for HTTP, schemas and workflows, Drizzle on Postgres, and
 
 ## Working on dstack
 
-| Path               | What it is                                                                    |
-| ------------------ | ----------------------------------------------------------------------------- |
-| `backends/effect/` | The server every app starts from                                              |
-| `examples/effect/` | The invoice app, mostly copied from the backend                               |
-| `checks/`          | The checks copied into every app                                              |
-| `cli/`             | `dstack new`, `add`, `remove`, `features` and `update`, and the web templates |
-| `.agents/skills/`  | Instructions for agents: `dstack-core`, `backend-effect`, and others          |
-| `plugins/`         | Written recipes for billing, email, AI chat and docs. Not installable yet     |
+| Path               | What it is                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `backends/effect/` | The server every app starts from                                                                    |
+| `examples/effect/` | The invoice app, mostly copied from the backend                                                     |
+| `checks/`          | The checks copied into every app                                                                    |
+| `cli/`             | `dstack new`, `add`, `remove`, `features` and `update`, and the web templates                       |
+| `site/`            | The page that builds a `dstack new` command. `pnpm site` makes it, and main puts it on GitHub Pages |
+| `.agents/skills/`  | Instructions for agents: `dstack-core`, `backend-effect`, and others                                |
+| `plugins/`         | Written recipes for billing, email, AI chat and docs. Not installable yet                           |
 
 Many files are copies. Change the source, never the copy:
 

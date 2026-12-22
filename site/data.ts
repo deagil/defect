@@ -1,0 +1,44 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import * as shadcn from "shadcn/preset";
+import { features } from "../cli/src/features/index.js";
+import { COMMAND } from "../cli/src/place.js";
+import { STARTING_PRESET } from "../cli/src/style.js";
+
+const css = readFileSync(createRequire(import.meta.url).resolve("tailwindcss/theme.css"), "utf8");
+
+/** Tailwind's colours by these names, at one shade. */
+function shades(names: readonly string[], shade: number): Record<string, string> {
+  const colour = (name: string): string => {
+    const found = new RegExp(`--color-${name}-${shade}: ([^;]+);`).exec(css)?.[1];
+    if (!found) throw new Error(`Tailwind has no ${name}-${shade}`);
+    return found;
+  };
+  return Object.fromEntries(names.map((name) => [name, colour(name)]));
+}
+
+const greys: readonly string[] = shadcn.PRESET_BASE_COLORS;
+const starting = shadcn.decodePreset(STARTING_PRESET);
+if (!starting) throw new Error(`shadcn does not know ${STARTING_PRESET}`);
+
+/** Everything the page shows that dstack or shadcn decides, so that a change there reaches the page by itself. */
+export const data = {
+  product: "dstack",
+  command: COMMAND,
+  features: features
+    .filter((feature) => feature.name !== "web")
+    .map(({ name, title, summary, onByDefault, requires = [] }) => ({ name, title, summary, onByDefault, requires })),
+  startingPreset: STARTING_PRESET,
+  starting: { ...starting, theme: greys.includes(starting.theme) ? ("grey" as const) : starting.theme },
+  styles: shadcn.PRESET_STYLES,
+  fonts: shadcn.PRESET_FONTS,
+  radii: shadcn.PRESET_RADII,
+  greys,
+  icons: shadcn.PRESET_ICON_LIBRARIES,
+  menus: shadcn.PRESET_MENU_COLORS,
+  colours: shades(
+    shadcn.PRESET_THEMES.filter((name) => !greys.includes(name)),
+    600,
+  ),
+  dark: shades(greys, 800),
+};

@@ -29,6 +29,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm --filter dstack typecheck
       - run: pnpm test:repo
+      - run: pnpm exec tsc -p site/tsconfig.json
+      - run: pnpm site
       - run: pnpm quality:fast
         working-directory: examples/effect
 
