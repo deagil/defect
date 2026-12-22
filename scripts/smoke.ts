@@ -3,10 +3,11 @@
 // With --round-trip, it then removes each feature named, runs the full gate again, adds them back,
 // and checks every file but the lockfile is exactly as it was.
 // With a web app, it then starts the app and signs in through it, so ports 3000 and 3001 must be free.
-// Needs DATABASE_URL, and a built CLI (pnpm --filter dstack build).
+// It uses dstack as npx gets it from GitHub: packed, with only what `files` names, and installed elsewhere.
+// Needs DATABASE_URL.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,7 +19,7 @@ const roundTrip = (flag("--round-trip") ?? "").split(",").filter(Boolean);
 const newArgs = args.filter((arg, index) => arg !== "--round-trip" && args[index - 1] !== "--round-trip");
 const folder = mkdtempSync(join(tmpdir(), "dstack-smoke-"));
 const app = join(folder, "smoke-app");
-const cli = join(import.meta.dirname, "../cli/dist/index.js");
+const cli = join(folder, "dstack/node_modules/dstack-repo/cli/dist/index.js");
 
 function run(command: string, commandArgs: string[], cwd: string): void {
   console.log(`> ${command} ${commandArgs.join(" ")}`);
@@ -106,6 +107,11 @@ async function signInThroughTheWebApp(): Promise<void> {
 const install = () => run(tool, tool === "bun" ? ["install"] : ["install", "--no-frozen-lockfile"], app);
 const gate = () => run(tool, ["run", "quality:full"], app);
 
+const packed = join(folder, "dstack");
+mkdirSync(packed);
+run("npm", ["pack", "--silent", "--pack-destination", packed], join(import.meta.dirname, ".."));
+const archive = readdirSync(packed).find((file) => file.endsWith(".tgz")) ?? "";
+run("npm", ["install", "--silent", "--no-save", "--prefix", packed, join(packed, archive)], packed);
 run("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], folder);
 // A fresh app has no lockfile yet.
 install();

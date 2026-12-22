@@ -1,10 +1,15 @@
 // Run with: pnpm test:repo
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { setImmediate } from "node:timers/promises";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { asCommand, ask, finish, type Given } from "../src/ask.js";
+import { COMMAND, INSIDE_DSTACK, repoRoot, usualPlace } from "../src/place.js";
+import { scaffold } from "../src/scaffold.js";
 
 const ENTER = "\r";
 const DOWN = "\u001B[B";
@@ -41,6 +46,17 @@ async function answer(given: Given, steps: [question: RegExp, ...keys: string[]]
 }
 
 void describe("dstack new, step by step", () => {
+  const start = process.cwd();
+  const folder = mkdtempSync(join(tmpdir(), "dstack-ask-"));
+  before(() => {
+    mkdirSync(join(folder, "taken"));
+    process.chdir(folder);
+  });
+  after(() => {
+    process.chdir(start);
+    rmSync(folder, { recursive: true });
+  });
+
   void it("gives the usual app to someone who only presses enter", async () => {
     const { result } = await answer({}, [
       [/called/, ENTER],
@@ -78,7 +94,7 @@ void describe("dstack new, step by step", () => {
     assert.deepEqual(result.options.features.toSorted(), ["docs", "workflows"]);
     assert.equal(
       asCommand(result.options),
-      "dstack new --name shop --web next --runtime node --with workflows --without mcp --multi-tenant",
+      `${COMMAND} new --name shop --web next --runtime node --with workflows --without mcp --multi-tenant`,
     );
   });
 
@@ -94,16 +110,15 @@ void describe("dstack new, step by step", () => {
   void it("does not accept a name that cannot be used", async () => {
     const { result } = await answer({ web: "none", runtime: "bun", multiTenant: false, features: [] }, [
       [/called/, "My App", ENTER],
-      [/lowercase/, ...Array<string>(6).fill("\u007F"), "cli", ENTER],
-      // There is a folder with this name here, in the dstack repository.
-      [/already something called cli/, "-2", ENTER],
+      [/lowercase/, ...Array<string>(6).fill("\u007F"), "taken", ENTER],
+      [/taken already exists/, "-2", ENTER],
       [/Install/, ENTER],
     ]);
-    assert.equal(result?.options.name, "cli-2");
+    assert.equal(result?.options.name, "taken-2");
   });
 
   void it("says so before asking anything when the folder is taken", async () => {
-    await assert.rejects(ask({ name: "cli" }), /cli already exists/);
+    await assert.rejects(ask({ name: "taken" }), /taken already exists/);
   });
 
   void it("makes nothing when stopped, at the first question or a later one", async () => {
@@ -117,6 +132,19 @@ void describe("dstack new, step by step", () => {
     assert.equal(later.result, null);
   });
 
+  void it("puts an app in this folder, and never inside dstack's own repository", async () => {
+    assert.equal(usualPlace("shop"), "shop");
+    process.chdir(join(repoRoot, "cli"));
+    try {
+      assert.equal(usualPlace("shop"), join("../..", "shop"));
+      const options = { name: "shop", dir: "shop", web: "none", runtime: "bun" } as const;
+      assert.throws(() => scaffold({ ...options, features: [] }), { message: INSIDE_DSTACK });
+      await assert.rejects(ask({ name: "shop", dir: "shop" }), { message: INSIDE_DSTACK });
+    } finally {
+      process.chdir(folder);
+    }
+  });
+
   void it("ends with what to run", async () => {
     const screen = openScreen();
     const options = { name: "a", dir: "a", web: "none", runtime: "node", features: ["mcp", "docs"] } as const;
@@ -124,6 +152,6 @@ void describe("dstack new, step by step", () => {
     await setImmediate();
     assert.match(screen.text, /pnpm install/);
     assert.match(screen.text, /localhost:3000\/docs/);
-    assert.match(screen.text, /dstack new --name a --web none --runtime node/);
+    assert.match(screen.text, /deagil\/stack new --name a --web none --runtime node/);
   });
 });

@@ -27,13 +27,13 @@ It is not published yet, and has not run a real product. Some of the Effect modu
 
 ## Start an app
 
-You need Node, pnpm and Postgres, and Bun if you choose it as the runtime. Build the CLI from this repository:
+In the folder where you keep your projects:
 
 ```sh
-pnpm install
-pnpm build
-pnpm dstack new
+npx --allow-git=root github:deagil/stack new
 ```
+
+That makes a new folder there, with a git repository of its own. You do not need a copy of this repository. You need Node and Postgres, and Bun or pnpm to run the app. The first run takes about 20 seconds, because npm builds dstack from GitHub.
 
 It asks what you want step by step: arrows to move, space to switch a feature on or off, enter to go on. Then it offers to install the packages, and prints the command that makes the same app without asking.
 
@@ -50,7 +50,7 @@ That starts the web app on port 3000, with the server behind it on 3001. People 
 Every answer can be given as a switch, and it asks only for the rest. With a name, a web app and a runtime it asks nothing, which is what a script or an agent needs:
 
 ```sh
-pnpm dstack new --name my-app --web tanstack --runtime bun
+npx --allow-git=root github:deagil/stack new --name my-app --web tanstack --runtime bun
 ```
 
 | Switch           | Values                                                         | Default    |
@@ -63,7 +63,7 @@ pnpm dstack new --name my-app --web tanstack --runtime bun
 | `--dir`          | Where to put it                                                | the name   |
 | `--yes`          | Take the defaults for the rest, and ask nothing                | off        |
 
-Features can change later: `pnpm dstack add workflows --dir my-app`, or `remove`, or `features` for the list.
+Features can change later: run the same command in the app's folder with `add workflows`, `remove workflows`, or `features` for the list.
 
 ## The framework
 
@@ -245,7 +245,7 @@ Before a pull request:
 pnpm format && pnpm check:sync && pnpm lint && pnpm test:repo
 export DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack   # may create databases
 (cd examples/effect && pnpm quality:full)
-pnpm build && pnpm smoke --web none --runtime node                   # makes an app and tests it
+pnpm smoke --web none --runtime node                                 # makes an app and tests it
 ```
 
 Work is tracked in [issues](https://github.com/deagil/stack/issues) and [milestones](https://github.com/deagil/stack/milestones).

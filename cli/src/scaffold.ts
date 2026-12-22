@@ -4,7 +4,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, dirname, join, resolve } from "node:path";
 import { appFiles } from "./app-files.js";
 import { writeLock } from "./checks-lock.js";
-import { addFeature, features, removeFeature, repoRoot, writeManifest } from "./features.js";
+import { addFeature, features, removeFeature, writeManifest } from "./features.js";
+import { INSIDE_DSTACK, isInDstack, repoRoot } from "./place.js";
 import type { NewOptions } from "./index.js";
 import { applyTenancy } from "./tenancy.js";
 
@@ -65,6 +66,7 @@ function writeServer(target: string, options: NewOptions): void {
 
 export function scaffold(options: NewOptions): void {
   const target = resolve(options.dir);
+  if (isInDstack(target)) throw new Error(INSIDE_DSTACK);
   if (existsSync(target)) throw new Error(`${target} already exists`);
 
   writeServer(target, options);

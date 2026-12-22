@@ -1,6 +1,19 @@
 {
   "name": "dstack-repo",
+  "version": "0.1.0",
   "private": true,
+  "bin": {
+    "dstack": "./cli/dist/index.js"
+  },
+  "files": [
+    "cli/dist",
+    "cli/templates",
+    "backends/effect",
+    "checks",
+    "docs/SPEC.md",
+    "AGENTS.md",
+    ".agents"
+  ],
   "type": "module",
   "scripts": {
     "dstack": "node cli/dist/index.js",
@@ -11,9 +24,12 @@
     "check:sync": "tsx scripts/sync.ts --check",
     "smoke": "tsx scripts/smoke.ts",
     "test:repo": "tsx --test cli/tests/*.test.ts scripts/tests/*.test.ts",
-    "prepare": "tsx checks/scripts/install-hooks.ts",
+    "prepare": "tsc -p cli/tsconfig.json && tsx checks/scripts/install-hooks.ts",
     "format": "oxfmt .",
     "format:check": "oxfmt --check ."
+  },
+  "dependencies": {
+    "@clack/prompts": "1.9.0"
   },
   "devDependencies": {
     "@interfere/landmines": "0.4.0",

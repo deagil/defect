@@ -5,7 +5,8 @@ import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmS
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { addFeature, readManifest, removeFeature, repoRoot } from "../src/features.js";
+import { addFeature, readManifest, removeFeature } from "../src/features.js";
+import { repoRoot } from "../src/place.js";
 import { scaffold } from "../src/scaffold.js";
 import { MULTI_TENANT_FILES, resolveTenancy } from "../src/tenancy.js";
 

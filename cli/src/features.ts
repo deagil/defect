@@ -1,11 +1,9 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoRoot } from "./place.js";
 import { envExample, inPackage } from "./app-files.js";
 import type { Runtime } from "./index.js";
 import { applyTenancy, resolveTenancy } from "./tenancy.js";
-
-export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** The app's record of how it was made and which features it has. */
 export const MANIFEST = "dstack.json";

@@ -324,7 +324,7 @@ No surface contains a business rule.
 
 ### Features
 
-`dstack.json` at the app root records the runtime, which is fixed, and the features the app has. `dstack features` lists them, and `dstack add FEATURE` and `dstack remove FEATURE` change them. `dstack new --with` and `--without` choose them at creation, through the same code.
+`dstack.json` at the app root records the runtime, which is fixed, and the features the app has. `dstack` here is short for `npx --allow-git=root github:deagil/stack`, which runs from any folder. `dstack features` lists them, and `dstack add FEATURE` and `dstack remove FEATURE` change them. `dstack new --with` and `--without` choose them at creation, through the same code.
 
 | Feature     | Default | What it adds                                                                                      |
 | ----------- | ------- | ------------------------------------------------------------------------------------------------- |

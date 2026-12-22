@@ -8,6 +8,7 @@ import { log } from "@clack/prompts";
 import { ask, finish, type Given, nameProblem, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
 import { addFeature, features, findFeature, readManifest, removeFeature, type WebTemplate } from "./features.js";
+import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
 
 export type Web = "tanstack" | "next" | "none";
@@ -77,7 +78,7 @@ async function newApp(args: string[]): Promise<void> {
   const asking = !complete && !args.includes("--yes") && stdin.isTTY && stdout.isTTY;
   if (!asking) {
     const name = given.name ?? "app";
-    const { dir = name, web = "tanstack", runtime = "bun", multiTenant = false } = given;
+    const { dir = usualPlace(name), web = "tanstack", runtime = "bun", multiTenant = false } = given;
     const options = { name, dir, web, runtime, multiTenant, features: given.features ?? usualFeatures };
     scaffold(options);
     const tool = runtime === "bun" ? "bun" : "pnpm";
@@ -114,6 +115,9 @@ const USAGE = [
   "  dstack lock [--dir DIR]   record the current checks/ files as the locked ones",
   "",
   "`new` asks for what the flags leave out. With --yes, or with --name, --web and --runtime, it asks nothing.",
+  "To run it from any folder, without a copy of its repository:",
+  `  ${COMMAND} new`,
+  "",
   "The runtime and --multi-tenant are fixed when the app is made. Features can be added or removed later.",
   "With --multi-tenant, the app serves many organisations from one database and keeps their rows apart.",
 ].join("\n");
