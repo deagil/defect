@@ -64,6 +64,7 @@ const invoiceFiles = [
   "src/db/migrations/0003_",
   "src/db/migrations/0004_",
   "src/generated/",
+  "src/integrations/index.ts",
   "src/integrations/payments.ts",
   "src/services/",
   "src/workflows/index.ts",
@@ -73,6 +74,7 @@ const invoiceFiles = [
   "tests/support/payments-provider.ts",
   "tests/support/payout-steps.ts",
   "tests/support/until.ts",
+  "tests/unit/payments.test.ts",
 ];
 
 function syncExample(example: string, name: string): void {

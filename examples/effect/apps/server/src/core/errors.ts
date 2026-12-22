@@ -68,8 +68,10 @@ export async function reportError(report: ErrorReport): Promise<void> {
   const message = scrub(described.message, secrets);
   const stack = described.stack === undefined ? null : scrub(described.stack, secrets);
   const context = report.context ? JSON.parse(scrub(JSON.stringify(report.context), secrets)) : null;
+  // Faults of every vendor come from the same line of the HTTP client, so the method tells them apart.
+  const port = report.source === "integration" ? `\n${report.sourceRef ?? ""}` : "";
   const fingerprint = createHash("sha256")
-    .update(`${described.type}\n${location(described.stack)}`)
+    .update(`${described.type}\n${location(described.stack)}${port}`)
     .digest("hex")
     .slice(0, 16);
   const entry = {
