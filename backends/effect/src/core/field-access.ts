@@ -26,6 +26,7 @@ import {
   rulesFor,
   unlimited,
 } from "./rules.js";
+import type { Page } from "./paging.js";
 import type { Reader, WriteGuard } from "./tracked-db.js";
 
 // Which fields of a record a caller may see and change. Rows are in record-access.ts.
@@ -136,14 +137,14 @@ const shownKeys = (rules: Rules, held: Row): string[] =>
   );
 
 /** Rows of a table with access rules, each without the fields this caller may not see. */
-export const selectSeen = Effect.fn("selectSeen")(function* (rules: Rules, options: SelectOptions) {
+export const selectSeen = Effect.fn("selectSeen")(function* (rules: Rules, options: SelectOptions, page?: Page) {
   const { raw, reach } = yield* Sight;
   const { table } = rules;
   const whole = options.everyField === true || rules.hideable.length === 0 || unlimited(rules, reach);
-  const order = [options.orderBy ?? asc(columnOf(table, "id"))].flat();
+  const order = page?.orderBy ?? [options.orderBy ?? asc(columnOf(table, "id"))].flat();
 
   // Filtering or sorting by a field says something about it, so rows where it is hidden drop out.
-  const conditions: (SQL | undefined)[] = [rowFilter(table, "view", reach), options.where];
+  const conditions: (SQL | undefined)[] = [rowFilter(table, "view", reach), options.where, page?.after];
   if (!whole) {
     for (const part of [options.where, order]) {
       for (const each of named(part)) {
@@ -155,17 +156,24 @@ export const selectSeen = Effect.fn("selectSeen")(function* (rules: Rules, optio
   }
 
   let query = raw
-    .select({ row: getTableColumns(table), held: whole ? { r0: sql<boolean>`true` } : holding(rules, reach.asker) })
+    .select({
+      row: getTableColumns(table),
+      held: whole ? { r0: sql<boolean>`true` } : holding(rules, reach.asker),
+      key: page?.key ?? sql<string>`''`,
+    })
     .from(table)
     .where(and(...conditions))
     .orderBy(...order)
     .$dynamic();
-  if (options.limit !== undefined) query = query.limit(options.limit);
+  const limit = page?.limit ?? options.limit;
+  if (limit !== undefined) query = query.limit(limit);
   if (options.offset !== undefined) query = query.offset(options.offset);
   if (options.lock) query = query.for("update");
-  const found: { row: Row; held: Row }[] = yield* query;
-  if (whole) return found.map(({ row }) => row);
-  return found.map(({ row, held }) => Object.fromEntries(shownKeys(rules, held).map((key) => [key, row[key]])));
+  const found: { row: Row; held: Row; key: string }[] = yield* query;
+  return found.map(({ row, held, key: pageKey }) => ({
+    row: whole ? row : Object.fromEntries(shownKeys(rules, held).map((key) => [key, row[key]])),
+    pageKey,
+  }));
 });
 
 /** Which fields of one record the caller may see, or null if not even the record. For its history. */

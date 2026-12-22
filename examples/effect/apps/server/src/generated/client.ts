@@ -3,8 +3,8 @@
 export type Actions = {
   "errors.list": {
     kind: "read";
-    input: { "fingerprint"?: string; "limit"?: number };
-    output: { "groups": Array<{ "fingerprint": string; "errorType": string; "source": string; "lastMessage": string; "count": number; "firstSeen": string; "lastSeen": string }>; "occurrences": Array<{ "id": string; "createdAt": string; "source": string; "sourceRef": string | null; "requestId": string | null; "traceId": string | null; "message": string; "stack": string | null; "context": unknown }> };
+    input: { "fingerprint"?: string; "cursor"?: string; "limit"?: number };
+    output: { "groups": Array<{ "fingerprint": string; "errorType": string; "source": string; "lastMessage": string; "count": number; "firstSeen": string; "lastSeen": string }>; "occurrences": Array<{ "id": string; "createdAt": string; "source": string; "sourceRef": string | null; "requestId": string | null; "traceId": string | null; "message": string; "stack": string | null; "context": unknown }>; "nextCursor": string | null };
     errors: never;
   };
   "health.get": {
@@ -27,8 +27,8 @@ export type Actions = {
   };
   "invoices.list": {
     kind: "read";
-    input: { "status"?: "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "limit"?: number };
-    output: { "invoices": Array<{ "id": string; "status": "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "amountCents": number; "paymentNote"?: string | null }> };
+    input: { "status"?: "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "cursor"?: string; "limit"?: number };
+    output: { "invoices": Array<{ "id": string; "status": "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "amountCents": number; "paymentNote"?: string | null }>; "nextCursor": string | null };
     errors: never;
   };
   "invoices.markPaid": {
@@ -69,7 +69,7 @@ export type Actions = {
   };
 };
 
-export type ErrorCode = "invalid_input" | "idempotency_required" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "too_large" | "rate_limited" | "internal" | "deadline_exceeded";
+export type ErrorCode = "invalid_input" | "idempotency_required" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "too_large" | "result_too_large" | "rate_limited" | "internal" | "deadline_exceeded";
 
 /** `E` is the errors the action declares. Narrow on `error.code` to read their `details`. */
 export type ActionResult<T, E = never> =

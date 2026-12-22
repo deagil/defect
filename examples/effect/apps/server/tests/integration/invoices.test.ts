@@ -95,6 +95,7 @@ describe("approving and paying an invoice", () => {
       callAction(server.url, "invoices.list", { limit: 200 }, { authorization: user.authorization });
     expect((await list(carol)).body).toEqual({
       invoices: [{ id, status: "open", amountCents: 4200 }],
+      nextCursor: null,
     });
     const all = JSON.stringify((await list(alice)).body);
     expect([all.includes(id), all.includes(other), all.includes("paymentNote")]).toEqual([true, true, true]);

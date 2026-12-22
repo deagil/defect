@@ -6,6 +6,7 @@ export const errorStatus = {
   not_found: 404,
   conflict: 409,
   too_large: 413,
+  result_too_large: 422,
   rate_limited: 429,
   internal: 500,
   deadline_exceeded: 504,
@@ -13,6 +14,12 @@ export const errorStatus = {
 
 /** The largest request body any surface accepts. */
 export const MAX_BODY_BYTES = 1024 * 1024;
+
+/**
+ * The largest result of a read, as JSON. About 25,000 tokens, which is as much as many agents take in
+ * from one call. An action can set its own with `maxResultBytes`.
+ */
+export const MAX_RESULT_BYTES = 100 * 1024;
 
 export type ErrorCode = keyof typeof errorStatus;
 
