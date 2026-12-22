@@ -1,12 +1,16 @@
 // Run with: pnpm test:repo
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { after, describe, it } from "node:test";
-import { addFeature, readManifest, removeFeature, switchOff, switchOn } from "../src/features.js";
+import { after, before as beforeAll, describe, it } from "node:test";
+import { addFeature, readManifest, removeFeature } from "../src/change-feature.js";
+import type { Feature } from "../src/features/feature.js";
+import { choose, features, withRequired } from "../src/features/index.js";
+import { switchOff, switchOn } from "../src/regions.js";
 import { scaffold } from "../src/scaffold.js";
+import { markNotes, notesFeature } from "./notes-feature.js";
 
 const folder = mkdtempSync(join(tmpdir(), "dstack-cli-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -147,5 +151,110 @@ void describe("ports", () => {
     assert.deepEqual(programs(app), ["dev:server", "dev:studio", "dev:web"]);
     removeFeature(app, "web");
     assert.deepEqual(snapshot(app), before);
+  });
+});
+
+const read = (app: string, path: string) => readFileSync(join(app, path), "utf8");
+
+void describe("a feature that brings everything a feature can", () => {
+  const notes = notesFeature(join(folder, "notes"));
+  /** Needs notes, and has a file in a folder and a region in a file that workflows owns. */
+  const reminders: Feature = {
+    ...notes,
+    name: "reminders",
+    requires: ["notes", "workflows"],
+    files: () => [{ from: "README.md", to: "apps/server/src/workflows/reminders.md" }],
+    regions: () => [],
+    env: () => "REMINDERS=\n",
+    service: () => "  reminders:\n    image: nginx:1-alpine\n",
+    scripts: () => ({}),
+  };
+  beforeAll(() => features.push(notes, reminders));
+  after(() => features.splice(features.indexOf(notes), 2));
+
+  for (const multiTenant of [false, true]) {
+    void it(`can be added and removed${multiTenant ? " in a multi-tenant app" : ""}`, () => {
+      const app = make(`notes-${multiTenant}`, { multiTenant });
+      markNotes(app);
+      const before = snapshot(app);
+      assert.match(addFeature(app, "notes").message, /Copy them to \.env/);
+      const added = snapshot(app);
+
+      const port = /^NOTES_URL=http:\/\/127\.0\.0\.1:(\d+)$/m.exec(settings(app))?.[1];
+      assert.ok(port);
+      assert.match(
+        read(app, "compose.yaml"),
+        new RegExp(`^  notes:\\n.*\\n.*\\n      - 127\\.0\\.0\\.1:${port}:80$`, "m"),
+      );
+      assert.match(read(app, "apps/server/src/actions/index.ts"), /^ {2}notesAdd,$/m);
+      assert.match(read(app, "apps/server/src/env.ts"), /NOTES_URL: Config/);
+      assert.match(read(app, "apps/server/src/db/schema.ts"), /notes-schema/);
+      assert.equal(/org_id/.test(read(app, "apps/server/src/db/migrations/notes/0001_notes.sql")), multiTenant);
+      assert.ok(programs(app).includes("dev:notes"));
+
+      assert.match(removeFeature(app, "notes").message, /tables stay/);
+      assert.deepEqual(snapshot(app), before);
+      addFeature(app, "notes");
+      assert.deepEqual(snapshot(app), added);
+    });
+  }
+
+  void it("finds its place in the settings and services of an app older than the feature", () => {
+    const app = make("older");
+    markNotes(app);
+    for (const file of [".env.example", "compose.yaml"]) {
+      const text = read(app, file).replaceAll(/^ *# dstack:feature (notes|reminders) \(off\)\n/gm, "");
+      assert.doesNotMatch(text, /notes/);
+      writeFileSync(join(app, file), text);
+    }
+    addFeature(app, "notes");
+    const services = read(app, "compose.yaml");
+    assert.ok(services.indexOf("  notes:") > services.indexOf("  postgres:"));
+    assert.ok(services.indexOf("  notes:") < services.indexOf("\nvolumes:"));
+    assert.match(settings(app), /^NOTES_URL=/m);
+    const added = snapshot(app);
+    removeFeature(app, "notes");
+    addFeature(app, "notes");
+    assert.deepEqual(snapshot(app), added);
+  });
+
+  void it("comes along with a feature that requires it, and cannot be removed before it", () => {
+    const app = make("requires");
+    markNotes(app);
+    const before = snapshot(app);
+    assert.match(addFeature(app, "reminders").message, /added reminders, and notes and workflows, which it requires/);
+    assert.deepEqual(Object.keys(readManifest(app).features), ["docs", "mcp", "notes", "reminders", "workflows"]);
+    assert.throws(() => removeFeature(app, "notes"), /required by reminders/);
+    for (const name of ["reminders", "workflows", "notes"]) removeFeature(app, name);
+    assert.deepEqual(snapshot(app), before);
+  });
+
+  void it("comes along at creation too", () => {
+    assert.deepEqual(withRequired(["reminders"]), ["notes", "workflows", "reminders"]);
+    assert.deepEqual(choose(["docs", "mcp", "reminders"], ["docs"]), ["mcp", "notes", "workflows", "reminders"]);
+    assert.throws(() => choose(["reminders"], ["workflows"]), /--without workflows: reminders requires it/);
+  });
+
+  void it("stays out when it has files in a folder of another feature, until it is added itself", () => {
+    const histories = "apps/server/src/workflows/histories";
+    const saved: Feature = {
+      name: "saved",
+      title: "Saved",
+      summary: "Owns a folder inside the folder of workflows",
+      onByDefault: false,
+      requires: ["workflows"],
+      files: () => [{ from: "backends/effect/src/workflows/histories", to: histories }],
+    };
+    features.push(saved);
+    try {
+      const app = make("nested");
+      addFeature(app, "workflows");
+      assert.ok(existsSync(join(app, "apps/server/src/workflows/index.ts")));
+      assert.ok(!existsSync(join(app, histories)));
+      addFeature(app, "saved");
+      assert.ok(existsSync(join(app, histories)));
+    } finally {
+      features.splice(features.indexOf(saved), 1);
+    }
   });
 });

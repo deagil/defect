@@ -208,9 +208,22 @@ dstack's tables live in the `dstack` Postgres schema and better-auth's (`user`, 
 | `dstack.role_permission`   | Which role holds which permission                                                                                                                                                                           |
 | `dstack.user_role`         | Which person holds which role                                                                                                                                                                               |
 | `dstack.permission_grants` | A permission given to one person directly, for exceptions                                                                                                                                                   |
-| `dstack.migrations`        | Applied migrations                                                                                                                                                                                          |
+| `dstack.migrations`        | Applied migrations, by path                                                                                                                                                                                 |
 
 Every platform table that records a time calls it `created_at`.
+
+### Migrations
+
+Migrations are SQL files in `db/migrations/`. The server runs the ones a database does not have yet when it starts, each in a transaction of its own.
+
+| Where                      | Whose                          |
+| -------------------------- | ------------------------------ |
+| `migrations/NNNN_name.sql` | The app's                      |
+| `migrations/dstack/`       | dstack's                       |
+| `migrations/<feature>/`    | Those of a feature with tables |
+
+- Each place is numbered by itself, from `0001` without gaps, so a new migration from dstack never takes a number of the app's. An app made when dstack's first one was among its own starts at `0002`, and keeps the names it has.
+- dstack's run first, then the features', then the app's. So the app's may refer to the others, and never the other way round. A feature's may refer to dstack's, but not to another feature's.
 
 ### Errors
 
@@ -362,6 +375,7 @@ No surface contains a business rule.
 | `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                    |
 | `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                     |
 | `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                 |
+| `otel`      | off     | OpenTelemetry traces: see Observability below                                                     |
 | `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill   |
 
 A feature owns whole files, plus regions of shared files marked like this:
@@ -373,6 +387,14 @@ import { createMcpApp } from "./surfaces/mcp.js";
 ```
 
 Removing the feature deletes its files and packages and leaves `// dstack:feature mcp (off)` where each region was. Adding it puts the regions back from dstack at those markers. So an app without a feature has none of its files, packages or boot steps. Keep the markers, and keep your own code outside the regions: a region is replaced whole. `dstack remove` refuses while code outside the feature still imports its files.
+
+Besides code and packages, a feature can bring:
+
+- **Settings**, in its region of `.env.example`. `dstack add` leaves `.env` alone, so copy them over.
+- **Actions**, in its regions of `actions/index.ts`. `generated/` follows: `dstack add` and `dstack remove` run `spec:generate` if the packages are installed, and otherwise say to.
+- **Tables**, with a migration folder of its own. Removing the feature removes the folder but no table, so no data is lost. Adding it again uses what is there.
+- **A service** in `compose.yaml`, such as a mail catcher, and **a `dev:` script**. `dev` starts both. If `DATABASE_URL` is a Postgres of your own, it starts every service but Postgres.
+- **Other features** that it requires. Adding it adds them, and they cannot be removed before it.
 
 ### Observability
 
@@ -397,7 +419,7 @@ Actions declare permissions. Roles hold permissions, and people hold roles. Ever
 - Roles change only through the `roles.list`, `roles.save`, `roles.assign` and `roles.unassign` actions, so every change is in `action_log` and `change_log`. Nobody can grant a permission they do not hold: `roles.save` with one, or `roles.assign` or `roles.unassign` of a role holding one, is `forbidden`. The last holder of `admin` cannot lose it.
 - Direct grants in `dstack.permission_grants` are for exceptions, written by hand. Roles are the usual way.
 - Action handlers cannot write the `dstack` or `auth` schemas, except the four tables above, for the roles actions.
-- The auth tables live in the `auth` schema of `0001_init.sql`, including those for passkeys and OAuth, so adding or removing either feature needs no migration.
+- The auth tables live in the `auth` schema of `migrations/dstack/0001_init.sql`, including those for passkeys and OAuth, so adding or removing either feature needs no migration.
 
 <!-- dstack:single-tenant -->
 

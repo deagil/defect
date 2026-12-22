@@ -113,7 +113,8 @@ describe("the second lock between organisations", () => {
     await pool.query("CREATE TABLE later (id text PRIMARY KEY, org_id text NOT NULL)");
     await guardOrganisations(pool);
     const { rows } = await pool.query(
-      "SELECT tablename FROM pg_policies WHERE policyname = 'dstack_org' ORDER BY tablename",
+      // The app has tables of its own too.
+      "SELECT tablename FROM pg_policies WHERE policyname = 'dstack_org' AND tablename IN ('later', 'memo') ORDER BY 1",
     );
     expect(rows).toEqual([{ tablename: "later" }, { tablename: "memo" }]);
   });
