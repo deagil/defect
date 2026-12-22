@@ -24,6 +24,8 @@ Do not hand-edit `apps/server/src/generated/`. Do not edit a migration that has 
 
 Code between `// dstack:feature NAME` and `// dstack:end NAME` belongs to a feature, and `dstack add` or `dstack remove` replaces it whole. Put your own code outside these regions, and keep the `// dstack:feature NAME (off)` markers. `dstack.json` lists the app's features.
 
+To bring in dstack's own fixes, commit everything and run `npx --allow-git=root github:deagil/stack update`. Settle the conflicts it names, keeping both sides where they do not contradict each other. SPEC section 7 has the rules.
+
 ## Commands
 
 From the app root:
