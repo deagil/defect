@@ -1,5 +1,8 @@
 import { Effect, Layer, Schema } from "effect";
 import { describe, expect, it } from "vitest";
+// dstack:feature email
+import { Outbox } from "../../src/core/outbox.js";
+// dstack:end email
 import { replayHistory, savedHistories } from "../../src/core/replay.js";
 import { defineWorkflow, step } from "../../src/core/workflow.js";
 import { ServicesLive } from "../../src/services/index.js";
@@ -20,9 +23,13 @@ describe("workflow histories", () => {
   it.each(histories.map(({ file, history }) => [file, history] as const))(
     "%s still replays on the current code",
     async (_file, history) => {
-      await expect(
-        Effect.runPromise(replayHistory(WorkflowsLive.pipe(Layer.provide(ServicesLive)), history)),
-      ).resolves.toBeUndefined();
+      const live = WorkflowsLive.pipe(
+        // dstack:feature email
+        Layer.provide(Outbox.layer("a secret for tests", "http://localhost")),
+        // dstack:end email
+        Layer.provide(ServicesLive),
+      );
+      await expect(Effect.runPromise(replayHistory(live, history))).resolves.toBeUndefined();
     },
   );
 });

@@ -11,6 +11,7 @@ import { accessReference } from "./describe-access.js";
 import { type ErrorClass, ownErrors } from "./failures.js";
 import { API_PREFIX, toHttpApi } from "./http-api.js";
 import { jsonSchema } from "./json-schema.js";
+import { describeTool, toTools } from "./mcp-tools.js";
 import type { Access } from "./record-access.js";
 import { parseRoute } from "./route.js";
 import { errorStatus } from "./result.js";
@@ -28,26 +29,6 @@ const describeErrors = (declared: readonly ErrorClass[]): OwnError[] =>
     status,
     details: details && jsonSchema(details, "output"),
   }));
-
-/** Tools list no errors in MCP, so the description says which ones to expect. */
-function toolDescription(description: string, own: OwnError[]): string {
-  return own.length > 0 ? `${description} Can fail with: ${own.map((error) => error.code).join(", ")}.` : description;
-}
-
-function toolInput(input: JsonSchema, isWrite: boolean): JsonSchema {
-  if (!isWrite) return input;
-  return {
-    ...input,
-    properties: {
-      ...input.properties,
-      idempotencyKey: {
-        type: "string",
-        description: "Identifies this operation. Send the same value when retrying, and a new one otherwise.",
-      },
-    },
-    required: [...(input.required ?? []), "idempotencyKey"],
-  };
-}
 
 const security: Record<ActionDef["auth"], Record<string, string[]>[]> = {
   public: [],
@@ -96,19 +77,10 @@ function write(name: string, contents: string): void {
 export function generate(): void {
   mkdirSync(outDir, { recursive: true });
 
-  const tools: unknown[] = [];
   const events = new Set<string>();
 
   for (const action of actionList) {
-    const own = describeErrors(action.errors);
     for (const event of action.events) events.add(event);
-    // MCP clients act with a token, and have no link.
-    if (action.sessionOnly || action.auth === "link") continue;
-    tools.push({
-      name: action.name,
-      description: toolDescription(action.description, own),
-      inputSchema: toolInput(jsonSchema(action.input, "input"), action.kind === "write"),
-    });
   }
 
   const openapi = describeApi();
@@ -126,6 +98,7 @@ export function generate(): void {
       `- route: ${action.http.replace(" ", ` ${API_PREFIX}`)}`,
       `- kind: ${action.kind}`,
       `- access: ${describeAccess(action.access)}${action.sessionOnly ? ", signed in to the app itself" : ""}`,
+      `- mcp: ${describeTool(action)}`,
       `- errors: ${
         describeErrors(action.errors)
           .map((error) => `${error.code} (${error.status})`)
@@ -146,7 +119,7 @@ export function generate(): void {
   ].join("\n");
 
   write("openapi.json", `${JSON.stringify(openapi, null, 2)}\n`);
-  write("mcp-tools.json", `${JSON.stringify({ tools }, null, 2)}\n`);
+  write("mcp-tools.json", `${JSON.stringify({ tools: toTools(actionList) }, null, 2)}\n`);
   write("events.json", `${JSON.stringify({ events: [...events].toSorted() }, null, 2)}\n`);
   write("reference.md", reference);
   write("access.md", accessReference(accessRules));

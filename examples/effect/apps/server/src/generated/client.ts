@@ -3,8 +3,56 @@
 export type Actions = {
   "errors.list": {
     kind: "read";
-    input: { "fingerprint"?: string; "limit"?: number };
-    output: { "groups": Array<{ "fingerprint": string; "errorType": string; "source": string; "lastMessage": string; "count": number; "firstSeen": string; "lastSeen": string }>; "occurrences": Array<{ "id": string; "createdAt": string; "source": string; "sourceRef": string | null; "requestId": string | null; "traceId": string | null; "message": string; "stack": string | null; "context": unknown }> };
+    input: { "fingerprint"?: string; "cursor"?: string; "limit"?: number };
+    output: { "groups": Array<{ "fingerprint": string; "errorType": string; "source": string; "lastMessage": string; "count": number; "firstSeen": string; "lastSeen": string }>; "occurrences": Array<{ "id": string; "createdAt": string; "source": string; "sourceRef": string | null; "requestId": string | null; "traceId": string | null; "message": string; "stack": string | null; "context": unknown }>; "nextCursor": string | null };
+    errors: never;
+  };
+  "files.create": {
+    kind: "write";
+    input: { "name": string; "contentType"?: string; "sizeBytes": number };
+    output: { "fileId": string };
+    errors: never;
+  };
+  "files.delete": {
+    kind: "write";
+    input: { "fileId": string };
+    output: { "fileId": string };
+    errors: never;
+  };
+  "files.downloadLink": {
+    kind: "read";
+    input: { "fileId": string };
+    output: { "url": string; "expiresAt": string };
+    errors: never;
+  };
+  "files.finish": {
+    kind: "write";
+    input: { "fileId": string };
+    output: { "fileId": string };
+    errors: never;
+  };
+  "files.forget": {
+    kind: "write";
+    input: { "fileId": string };
+    output: { "fileId": string };
+    errors: never;
+  };
+  "files.leftovers": {
+    kind: "read";
+    input: Record<string, unknown>;
+    output: { "files": Array<{ "fileId": string; "key": string }> };
+    errors: never;
+  };
+  "files.list": {
+    kind: "read";
+    input: { "cursor"?: string; "limit"?: number };
+    output: { "files": Array<{ "fileId": string; "name": string; "contentType": string; "sizeBytes": number; "uploadedBy": string; "createdAt": string }>; "nextCursor": string | null };
+    errors: never;
+  };
+  "files.uploadLink": {
+    kind: "read";
+    input: { "fileId": string };
+    output: { "url": string; "headers": Record<string, string>; "expiresAt": string };
     errors: never;
   };
   "health.get": {
@@ -27,8 +75,8 @@ export type Actions = {
   };
   "invoices.list": {
     kind: "read";
-    input: { "status"?: "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "limit"?: number };
-    output: { "invoices": Array<{ "id": string; "status": "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "amountCents": number; "paymentNote"?: string | null }> };
+    input: { "status"?: "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "cursor"?: string; "limit"?: number };
+    output: { "invoices": Array<{ "id": string; "status": "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "amountCents": number; "paymentNote"?: string | null }>; "nextCursor": string | null };
     errors: never;
   };
   "invoices.markPaid": {
@@ -69,7 +117,7 @@ export type Actions = {
   };
 };
 
-export type ErrorCode = "invalid_input" | "idempotency_required" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "too_large" | "rate_limited" | "internal" | "deadline_exceeded";
+export type ErrorCode = "invalid_input" | "idempotency_required" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "too_large" | "result_too_large" | "rate_limited" | "internal" | "deadline_exceeded";
 
 /** `E` is the errors the action declares. Narrow on `error.code` to read their `details`. */
 export type ActionResult<T, E = never> =
@@ -88,6 +136,14 @@ type Arguments<K extends keyof Actions> = Actions[K]["kind"] extends "write"
 /** Where each action lives. Inputs that are not in the path go in the query or the body. */
 const routes: Record<keyof Actions, string> = {
   "errors.list": "GET /errors",
+  "files.create": "POST /files",
+  "files.delete": "DELETE /files/:fileId",
+  "files.downloadLink": "GET /files/:fileId/download-link",
+  "files.finish": "POST /files/:fileId/finish",
+  "files.forget": "POST /files/:fileId/forget",
+  "files.leftovers": "GET /files/leftovers",
+  "files.list": "GET /files",
+  "files.uploadLink": "GET /files/:fileId/upload-link",
   "health.get": "GET /health",
   "invoices.approve": "POST /invoices/:invoiceId/approve",
   "invoices.cancel": "POST /invoices/:invoiceId/cancel",

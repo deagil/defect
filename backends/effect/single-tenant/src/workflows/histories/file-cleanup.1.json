@@ -1,0 +1,40 @@
+{
+  "workflow": "file-cleanup",
+  "payload": {
+    "due": "2026-12-22T03:40:00.000Z"
+  },
+  "steps": [
+    {
+      "name": "action:files.leftovers",
+      "output": {
+        "files": [
+          {
+            "fileId": "file_1",
+            "key": "file_1"
+          },
+          {
+            "fileId": "file_2",
+            "key": "file_2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "remove"
+    },
+    {
+      "name": "action:files.forget",
+      "output": {
+        "fileId": "file_1"
+      }
+    },
+    {
+      "name": "remove#2",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "remove#2",
+        "message": "storage.remove did not answer in time"
+      }
+    }
+  ]
+}

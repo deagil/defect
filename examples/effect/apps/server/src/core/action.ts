@@ -5,9 +5,10 @@ import type { Via } from "../db/platform-schema.js";
 import type { CallServices, CurrentActor, CurrentLink, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
 import { assertDistinct, type ErrorClass, type Forbidden, InvalidInput } from "./failures.js";
 import { toJson } from "./json.js";
-import { checkRoute, checkRoutes, type PathParams, type Route } from "./route.js";
+import { checkRoute, checkRoutes, parseRoute, type PathParams, type Route } from "./route.js";
 import { checkRateLimit, type RateLimit } from "./rate-limit.js";
 import type { Access, RecordAccess } from "./record-access.js";
+import { MAX_RESULT_BYTES } from "./result.js";
 
 type Kind = "read" | "write";
 type Auth = "public" | "session" | "link";
@@ -89,6 +90,16 @@ export type ActionSpec<
    * For things a person should do by hand, such as deleting their account.
    */
   sessionOnly?: boolean;
+  /**
+   * `"hidden"` keeps it from MCP clients: it is not in their list of tools, and calling it is refused.
+   * For administration, such as roles, that an agent should not do for someone. HTTP still has it.
+   */
+  mcp?: "hidden";
+  /**
+   * Whether it deletes or undoes something that cannot easily be brought back. MCP clients are told, and
+   * may ask the person first. Without it, only a write with a `DELETE` route is.
+   */
+  destructive?: K extends "write" ? boolean : never;
   description: string;
   input: I;
   output: O;
@@ -107,6 +118,11 @@ export type ActionSpec<
    * `src/rate-limit.ts`. `false` means no limit.
    */
   rateLimit?: RateLimit | false;
+  /**
+   * Refuses a larger result, as JSON, with `result_too_large`. Without it, a read may return 100 KB
+   * (`MAX_RESULT_BYTES`). Only for reads, since a write has already happened by then.
+   */
+  maxResultBytes?: K extends "read" ? number : never;
   /** Reads are not audited unless this is true. Writes are always audited. */
   auditRead?: boolean;
   handler: Handler<I, O, E["Type"], Y, S>;
@@ -125,6 +141,8 @@ export type ActionDef<R = unknown> = {
   auth: Auth;
   access: Access;
   sessionOnly: boolean;
+  mcp: "hidden" | undefined;
+  destructive: boolean;
   http: string;
   description: string;
   input: InputCodec;
@@ -134,6 +152,8 @@ export type ActionDef<R = unknown> = {
   redact: readonly string[];
   /** Undefined for the default. */
   rateLimit: RateLimit | false | undefined;
+  /** Null for a write, which has no limit. */
+  maxResultBytes: number | null;
   auditRead: boolean;
   prepare: (raw: unknown) => Effect.Effect<Prepared<R>, InvalidInput>;
 };
@@ -194,6 +214,8 @@ export function defineAction<
     auth: authOf(spec.access),
     access: spec.access,
     sessionOnly,
+    mcp: spec.mcp,
+    destructive: spec.destructive ?? parseRoute(http).method === "DELETE",
     http,
     description: spec.description,
     input: spec.input,
@@ -202,6 +224,7 @@ export function defineAction<
     events: spec.events ?? [],
     redact,
     rateLimit: spec.rateLimit,
+    maxResultBytes: spec.kind === "read" ? (spec.maxResultBytes ?? MAX_RESULT_BYTES) : null,
     auditRead: spec.auditRead ?? false,
     prepare: (raw) =>
       decode(raw).pipe(

@@ -18,7 +18,7 @@ It is built for code that agents write and people do not read line by line. So t
 | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | [M1](https://github.com/deagil/stack/milestone/1) Core            | Done. Actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing    |
 | [M2](https://github.com/deagil/stack/milestone/2) On plain Effect | Nearly done. Services, declared errors, access rules and REST. Internal tidying is left |
-| [M3](https://github.com/deagil/stack/milestone/3) Batteries       | Email, account screens, file storage, rate limiting, more ways to sign in               |
+| [M3](https://github.com/deagil/stack/milestone/3) Batteries       | Email is done. Account screens, file storage, rate limiting, more ways to sign in       |
 | [M4](https://github.com/deagil/stack/milestone/4) First real app  | Build something real, deploy it, and update apps already made                           |
 | [M5](https://github.com/deagil/stack/milestone/5) More features   | Billing, AI chat, live updates                                                          |
 | [M6](https://github.com/deagil/stack/milestone/6) Later           | Deeper testing, and publishing                                                          |
@@ -60,7 +60,7 @@ npx --allow-git=root github:deagil/stack new --name my-app --web tanstack --runt
 | `--web`          | `tanstack`, `next` or `none`                                                                                                               | `tanstack` |
 | `--runtime`      | `bun` or `node`. Fixed once the app exists                                                                                                 | `bun`      |
 | `--multi-tenant` | One database for many organisations. Fixed once the app exists                                                                             | off        |
-| `--with`         | Features to add: `workflows`, `passkeys`, `otel`                                                                                           |            |
+| `--with`         | Features to add: `email`, `workflows`, `passkeys`, `otel`, `storage`                                                                       |            |
 | `--without`      | Features to leave out: `mcp`, `docs`                                                                                                       |            |
 | `--preset`       | A look for the web app, from [shadcn/create](https://ui.shadcn.com/create): its code, or a style such as `nova`. Installs the packages too |            |
 | `--dir`          | Where to put it                                                                                                                            | the name   |
@@ -241,7 +241,7 @@ Underneath: Effect 4.2 for HTTP, schemas and workflows, Drizzle on Postgres, and
 | `cli/`             | `dstack new`, `add`, `remove`, `features` and `update`, and the web templates                       |
 | `site/`            | The page that builds a `dstack new` command. `pnpm site` makes it, and main puts it on GitHub Pages |
 | `.agents/skills/`  | Instructions for agents: `dstack-core`, `backend-effect`, and others                                |
-| `plugins/`         | Written recipes for billing, email, AI chat and docs. Not installable yet                           |
+| `plugins/`         | Written recipes for billing, AI chat and docs. Not installable yet                                  |
 
 Many files are copies. Change the source, never the copy:
 

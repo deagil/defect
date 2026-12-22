@@ -31,11 +31,12 @@ An action declares:
 - `http`: its address, such as `POST /invoices/:invoiceId/approve`
 - `access`: who may run it. `"public"`, `permission("invoices.export")`, or a rule of the record it is about
 - `sessionOnly`, for things a person must do by hand
+- `mcp: "hidden"`, to keep it from MCP clients, and `destructive` (section 7)
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the errors it may fail with, beyond the usual ones
 - the events it may emit
 - fields to `redact` from the action log
-- `rateLimit`, if the default does not suit it (section 3)
+- `rateLimit` and `maxResultBytes`, if the defaults do not suit it (section 3 and Lists below)
 - a handler: a generator function that `defineAction` wraps in `Effect.fn(name)`. A handler that yields nothing may return an Effect instead.
 
 The handler is ordinary Effect code. It receives the input and asks for the rest:
@@ -88,7 +89,7 @@ export class InvoiceInWrongStatus extends Schema.TaggedError<InvoiceInWrongStatu
 
 Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `llms.txt` are projections of that list. Adding a capability means adding an action. Adding a surface means calling the action runner.
 
-Law: two surfaces that invoke the same action with the same input and actor produce equivalent results.
+Law: two surfaces that invoke the same action with the same input and actor produce equivalent results. A surface may refuse an action altogether, as MCP does with hidden ones.
 
 ### Over HTTP
 
@@ -100,6 +101,32 @@ Each action has one route under `/api/v1`, made by Effect's `HttpApi` from its `
 - The answer is the output itself with a 200, or a 204 if there is none. A failure is `{ "error": { "code", "message", "details"? } }` with its own status.
 - Writes need an `Idempotency-Key` header.
 - These do not compile or stop the server: two actions with one route, a path parameter that is not an input, and a `redact` field in the URL, where proxies and browsers would keep it.
+
+### Lists
+
+An action that lists things gives them in pages, the same way on every surface. Spread `pageInput` and `pageOutput` (`core/paging.ts`) into its schemas:
+
+```ts
+input: Schema.Struct({ status: Schema.optionalKey(Status), ...pageInput }), // cursor and limit
+output: Schema.Struct({ invoices: Schema.Array(Invoice), ...pageOutput }), // nextCursor
+handler: function* ({ status, ...page }) {
+  const { rows, nextCursor } = yield* invoiceAccess.page({
+    ...page,
+    where: status && eq(invoices.status, status),
+    by: descending(invoices.createdAt, invoices.id),
+  });
+  return { invoices: rows, nextCursor };
+},
+```
+
+- A caller passes `nextCursor` as `cursor`, with the same filters, until it is null. `limit` is 50 unless they say otherwise, and 200 at most.
+- For a table without access rules, use `paged(page, by, (parts) => query)`, which gives the parts of the query to put in.
+- A cursor holds the sort values of the last row, not a count. So a row that arrives or goes between two pages makes no other row appear twice or not at all. A row whose own sort value changes can move past the reader, so sort by something that stays the same where that matters.
+- End `by` with the id, so that no two rows are equal. A column that can be null is refused. All columns go in one direction. Give a large table an index on them.
+- The caller can read a cursor, so do not sort by something they may not see. `page` of access rules leaves out rows where they may not, as `select` does. A cursor from another list, or a made-up one, is `invalid_input`.
+- Each page is a call of its own: access, rate limits and logs apply to every one.
+
+**A read returns 100 KB at most** (`MAX_RESULT_BYTES`), as JSON, because more would flood an agent's context. A larger result is refused with `result_too_large` (422), and the message names the inputs that make it smaller. It is never cut short without a word. `maxResultBytes` gives an action a limit of its own. Writes have none, since they have already happened.
 
 ### Who can see and change a record
 
@@ -246,7 +273,7 @@ Unexpected errors go to `dstack.error_log` through `reportError` (`core/errors.t
 - **Linking:** an error links to its action call through `request_id`, and to its trace through `trace_id`. There are no foreign keys, because some errors have no action call. Link instead of copying: `context` holds extra detail, such as a vendor status code, never an action's input.
 - **Grouping:** `fingerprint` is the error type plus the file and line it was thrown from, and for a failing integration call the method too, so repeats group together in `dstack.error_groups`.
 - **Scrubbing:** values of an action's `redact` fields, and of sensitive columns written through `Db`, are replaced with `"[redacted]"` in `message`, `stack` and `context`, even when the write itself was what failed.
-- **Reading:** `errors.list` is a read action behind the `errors.read` permission, so it is on HTTP and MCP. It returns the groups, or the latest occurrences of one fingerprint.
+- **Reading:** `errors.list` is a read action behind the `errors.read` permission, so it is on HTTP and MCP. It returns the groups, or the occurrences of one fingerprint, in pages.
 
 ### Reading and keeping the logs
 
@@ -373,6 +400,9 @@ Surfaces parse the protocol, call the runner, and encode the result.
 - Every surface refuses a body over 1 MB (`MAX_BODY_BYTES`) with `too_large` (413).
 - `/docs` loads the Scalar script from a CDN, pinned to one version and checked against its sha384 hash. Upgrading means changing both in `surfaces/docs-page.ts`.
 - `mcp` (the `mcp` feature, on by default) is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument. Every call is signed in: see §8.
+  - Each tool has hints: `readOnlyHint` for a read, and `idempotentHint` and `destructiveHint` for a write. A client may use them to decide when to ask the person first. They are advice, and permissions still decide.
+  - A write is destructive if its route is a `DELETE` or it says `destructive: true`, as cancelling an invoice does.
+  - An action with `mcp: "hidden"` is not in the list of tools, and calling it by name is `forbidden`. HTTP and chat still have it. The actions that change members and roles are hidden, so an agent cannot give out access. Delete that line from an action to let agents run it.
 - `chat` accepts a message and may only invoke actions.
 - `webhooks` accepts only the sources listed in `webhook-sources.ts`. Each verifies its own signature and runs one fixed action, with the delivery id as the idempotency key.
 
@@ -382,14 +412,16 @@ No surface contains a business rule.
 
 `dstack.json` at the app root records the runtime, which is fixed, and the features the app has. `dstack` here is short for `npx --allow-git=root github:deagil/stack`, which runs from any folder. `dstack features` lists them, and `dstack add FEATURE` and `dstack remove FEATURE` change them. `dstack new --with` and `--without` choose them at creation, through the same code.
 
-| Feature     | Default | What it adds                                                                                      |
-| ----------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it |
-| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                    |
-| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                     |
-| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                 |
-| `otel`      | off     | OpenTelemetry traces: see Observability below                                                     |
-| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill   |
+| Feature     | Default | What it adds                                                                                                  |
+| ----------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it             |
+| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                                |
+| `email`     | off     | Email through Resend, with password reset, address verification and invitations: see §8. Requires `workflows` |
+| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                                 |
+| `storage`   | off     | Uploads and downloads with S3 or a service like it: see File storage below. Requires `workflows`              |
+| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                             |
+| `otel`      | off     | OpenTelemetry traces: see Observability below                                                                 |
+| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill               |
 
 A feature owns whole files, plus regions of shared files marked like this:
 
@@ -408,6 +440,31 @@ Besides code and packages, a feature can bring:
 - **Tables**, with a migration folder of its own. Removing the feature removes the folder but no table, so no data is lost. Adding it again uses what is there.
 - **A service** in `compose.yaml`, such as a mail catcher, and **a `dev:` script**. `dev` starts both. If `DATABASE_URL` is a Postgres of your own, it starts every service but Postgres.
 - **Other features** that it requires. Adding it adds them, and they cannot be removed before it.
+
+### File storage
+
+With the `storage` feature, people upload and download files. The files go straight between the browser and a bucket, by links the server signs, so the 1 MB limit on a request does not apply to them. Any service with S3's API works. `stored_files` has a row for each file.
+
+```ts
+const { fileId } = value(await api.call("files.create", { name, contentType: file.type, sizeBytes: file.size }, key));
+const { url, headers } = value(await api.call("files.uploadLink", { fileId }));
+const sent = await fetch(url, { method: "PUT", headers, body: file });
+if (sent.ok) await api.call("files.finish", { fileId }, `${key}:finish`);
+```
+
+- **Links** work for 15 minutes, for anyone who has them. They are given by reads, so no log or stored response holds one. An upload link takes a file of the type and size that `files.create` was told, and nothing else, so `STORAGE_MAX_FILE_MB` holds. It can be used again until it expires, even after `files.finish`.
+- **A file is visible** to others once its uploader calls `files.finish`. The server takes their word that it was sent.
+- **Permissions** are `files.upload`, `files.read` and `files.delete`, each for every file. To let people reach only some, such as the receipts of their own invoices, write an action with the right `access` that calls the `Files` service (`services/files.ts`).
+- **Downloads** are saved under the file's own name, and never open as a page.
+- **Deleting** hides the file at once. The `file-removal` workflow then removes it from the bucket, and its row last. Every night `file-cleanup` does the same for uploads not finished within a day, and for files the bucket did not remove the first time.
+- **In development** `dev` runs `integrations/storage-folder.ts`, which answers as a bucket does and keeps the files in `apps/server/.storage`. Nothing else is needed.
+- **Elsewhere** the server does not start without `STORAGE_URL`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY`. Keep the bucket private, and give it a CORS rule that lets the web app's address send `PUT` with a `content-type` header.
+
+<!-- dstack:multi-tenant -->
+
+Each file belongs to one organisation, and the permissions reach no further. In the bucket its files are under `<org id>/`. Deleting an organisation deletes the rows but not the files, so delete that part of the bucket too.
+
+<!-- dstack:end multi-tenant -->
 
 ### Updates
 
@@ -490,7 +547,7 @@ orgId: text("org_id").notNull().references(() => organisation.id, { onDelete: "c
 - A workflow started by an action stays in that action's organisation, and two organisations with the same `key` get a run each.
 - A scheduled workflow acts for no organisation until it names one. Go through `yield* orgIds` and pass `orgId` to `actionStep`.
 
-**Members and roles.** better-auth's organization plugin holds organisations, members, invitations and the active organisation. Anyone signed in can create an organisation, and becomes its `admin`. After that, membership changes only through actions, which check permissions and log: `org.invite`, `org.removeMember` and `org.setRole`. better-auth's own routes for these are closed, and its `member.role` is unused. The person invited accepts with `POST /api/auth/organization/accept-invitation`, signed in with the invited address, and gets the role in the invitation. The app sends no email: `org.invite` returns the invitation id for the inviter to pass on. Leaving takes away every role and grant.
+**Members and roles.** better-auth's organization plugin holds organisations, members, invitations and the active organisation. Anyone signed in can create an organisation, and becomes its `admin`. After that, membership changes only through actions, which check permissions and log: `org.invite`, `org.removeMember` and `org.setRole`. better-auth's own routes for these are closed, and its `member.role` is unused. The person invited accepts with `POST /api/auth/organization/accept-invitation`, signed in with the invited address, and gets the role in the invitation. With the `email` feature they are sent a link. Without it, `org.invite` returns the invitation id for the inviter to pass on. Leaving takes away every role and grant.
 
 Roles, direct grants, idempotency keys and all four logs are kept per organisation. An error outside any organisation has no `org_id`, and only operators with database access see it. For an organisation that has lost its admins, run `pnpm grant you@example.com <slug> [role]`.
 
@@ -506,6 +563,40 @@ Roles, direct grants, idempotency keys and all four logs are kept per organisati
 4. It calls `/mcp` with `Authorization: Bearer <access token>`. The server checks the signature, issuer and audience and runs the action as the token's subject, with that person's grants. The token adds no permission of its own.
 
 `/mcp` also takes a session cookie or session bearer token, which scripts and tests use. `surfaces/mcp-auth.ts` holds the metadata routes, the two pages and `resolveMcpActor`. The pages are plain HTML, to be replaced by the web app's own.
+
+### Email
+
+The `email` feature sends email through Resend, and turns on what needs it. Asking for each goes to better-auth's own routes:
+
+| What                 | Asked for with                                          | The link opens                                                 |
+| -------------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
+| Password reset       | `POST /api/auth/request-password-reset`                 | The web app's `/reset-password#token=…`                        |
+| Address verification | Signing up, or `POST /api/auth/send-verification-email` | `/api/auth/verify-email`, which sends the person on to the app |
+
+<!-- dstack:multi-tenant -->
+
+An invitation is sent by the `org.invite` action, and its link opens the web app's `/accept-invitation#id=…`. Accepting it needs a verified address, because the invitation's id is in the logs.
+
+<!-- dstack:end multi-tenant -->
+
+- **The app makes the pages that links open.** `/reset-password` reads `token` from `location.hash` and posts it with `newPassword` to `/api/auth/reset-password`. The paths are in `emails/templates.ts`, and `redirectTo` is not used. What is after the `#` is never sent to a server, so it is in no log on the way.
+- **A reset signs the person out everywhere**, and its link works once, for an hour.
+- **One address gets at most five of each in an hour**, whoever asks (`auth-email.ts`). Past that nothing is sent, and the answer is the same.
+- **Verifying is not required to sign in.** Add `requireEmailVerification: true` in `auth.ts` to change that. People who signed up before then have to verify too.
+- **How emails look** is in `emails/layout.ts`, and what they say in `emails/templates.ts`.
+
+An email of the app's own is sent from an action, and only if the action commits:
+
+```ts
+yield * queueEmail(`invoice:${invoiceId}:reminder`, { to, ...invoiceReminder({ site, invoiceId }) });
+```
+
+- The first argument says which email it is, from the business record. The same one is never sent twice. It is stored and logged, so it holds no secret.
+- Each email is a run of the `send-email` workflow. It is tried again for about six minutes. Every try has the same idempotency key, so one whose answer was lost is not sent again.
+- A workflow's input is stored, so the email in it is sealed with a key made from `BETTER_AUTH_SECRET` (`core/outbox.ts`). After changing that secret, emails still waiting are not sent.
+- An email the provider refuses, or never takes, is logged as `an email was not sent`, with its id and no address.
+
+With `DSTACK_ENV=development`, email goes to Mailpit, at the address in `.env.example`, or to the log if `MAILPIT_URL` is not set. Anywhere else the server does not start without `RESEND_API_KEY` and `EMAIL_FROM`. In tests, `tests/support/email-provider.ts` stands in for Resend: `linkFor(address, subject)` waits for an email and gives the link in it.
 
 ### Passkeys
 

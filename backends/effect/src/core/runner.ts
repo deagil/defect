@@ -426,7 +426,7 @@ const perform = Effect.fn("perform")(function* <R>(
     // dstack:single-tenant
     // const work = within;
     // dstack:end single-tenant
-    return yield* db.transaction(work, { accessMode: "read only" });
+    return yield* refuseLarge(action, yield* db.transaction(work, { accessMode: "read only" }));
   }
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;
@@ -447,6 +447,29 @@ const perform = Effect.fn("perform")(function* <R>(
   // dstack:end workflows
   return value;
 });
+
+/** How a caller can get less out of a read, going by its inputs. */
+function howToNarrow({ input: { fields } }: ActionDef): string {
+  if ("limit" in fields)
+    return `Ask for fewer with limit${"cursor" in fields ? ", then for the rest with cursor" : ""}.`;
+  const names = Object.keys(fields);
+  return names.length > 0 ? `Ask for less with ${names.join(", ")}.` : "This action has no input to ask for less with.";
+}
+
+const kb = (bytes: number) => `${Math.ceil(bytes / 1024)} KB`;
+
+/** Too much would flood an agent's context. It is refused, because a result cut short looks complete. */
+const refuseLarge = Effect.fnUntraced(function* (action: ActionDef, value: unknown) {
+  const limit = action.maxResultBytes;
+  const size = Buffer.byteLength(JSON.stringify(value) ?? "");
+  if (limit === null || size <= limit) return value;
+  return yield* new ResultTooLarge({
+    message: `The result is ${kb(size)}, and ${action.name} returns ${kb(limit)} at most. ${howToNarrow(action)}`,
+  });
+});
+
+/** A read found more than it may return. */
+class ResultTooLarge extends Data.TaggedError("ResultTooLarge")<{ message: string }> {}
 
 /** A write came without an idempotency key. */
 class KeyRequired extends Data.TaggedError("KeyRequired")<{}> {}
@@ -521,6 +544,7 @@ const run = Effect.fnUntraced(function* <R>(
       if (error instanceof KeyRequired) {
         return Effect.succeed(err("idempotency_required", "Writes require an idempotency key"));
       }
+      if (error instanceof ResultTooLarge) return Effect.succeed(err("result_too_large", error.message));
       const refusal = toAppError(error, action.errors);
       // Not declared, such as a failed query. Below, it is reported and becomes "internal".
       return refusal ? Effect.succeed({ ok: false as const, error: refusal }) : Effect.fail(error);

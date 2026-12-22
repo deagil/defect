@@ -88,8 +88,8 @@ void describe("dstack new, step by step", () => {
       [/web app/, DOWN, ENTER],
       [/runs it/, DOWN, ENTER],
       [/for\?/, DOWN, ENTER],
-      // Past the docs, off with MCP, past traces and passkeys, on with workflows.
-      [/should it have/, DOWN, SPACE, DOWN, DOWN, DOWN, SPACE, ENTER],
+      // Past the docs and email, off with MCP, past traces, passkeys and storage, on with workflows.
+      [/should it have/, DOWN, DOWN, SPACE, DOWN, DOWN, DOWN, DOWN, SPACE, ENTER],
       [/Install.*pnpm/, "n"],
     ]);
     assert.ok(result);

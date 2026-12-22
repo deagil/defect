@@ -14,6 +14,7 @@ import {
 } from "./field-access.js";
 import { ALWAYS_SHOWN, covers, type Fields, type Reach, register, rowFilter, type Rules } from "./rules.js";
 import { Forbidden, notFound } from "./failures.js";
+import { paged, type PageOrder, type PageRequest } from "./paging.js";
 import {
   type Asker,
   beside,
@@ -141,8 +142,15 @@ export function defineAccess<T extends PgTable, const R extends Record<string, R
   function select(query: SelectOptions & { everyField: true }): Rows<InferSelectModel<T>>;
   function select(query?: SelectOptions): Rows<Seen<T, Hideable<T, R>>>;
   function select(query: SelectOptions = {}): unknown {
-    return selectSeen(access, query);
+    return Effect.map(selectSeen(access, query), (found) => found.map(({ row }) => row));
   }
+
+  const page = Effect.fnUntraced(function* ({ by, where, ...request }: PageOptions) {
+    const { rows, nextCursor } = yield* paged(request, by, (parts) => selectSeen(access, { where }, parts));
+    // Without the fields that `selectSeen` left out, which is what `Seen` says.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return { rows: rows.map(({ row }) => row) as Seen<T, Hideable<T, R>>[], nextCursor };
+  });
 
   return {
     ...access,
@@ -167,9 +175,15 @@ export function defineAccess<T extends PgTable, const R extends Record<string, R
      * is optional in the type. Filtering or sorting by such a field leaves out rows where it is hidden.
      */
     select,
+    /**
+     * One page of the same rows: `page({ ...input, where, by: descending(invoices.id) })`, for an action
+     * with `pageInput` and `pageOutput`.
+     */
+    page,
   };
 }
 
+type PageOptions = PageRequest & { by: PageOrder; where?: SQL | undefined };
 type Rows<A> = Effect.Effect<A[], EffectDrizzleQueryError, Sight>;
 
 /**

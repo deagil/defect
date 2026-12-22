@@ -25,22 +25,22 @@ Ask of any piece of work: **would the next project otherwise build this again, s
 
 When choosing what to do next, a missing battery comes before a better guardrail, and a guardrail that would have caught a real mistake comes before one that might.
 
-| Every app needs                                       | Today                                                               |
-| ----------------------------------------------------- | ------------------------------------------------------------------- |
-| Sign-in and accounts                                  | Email and password, passkeys, MCP sign-in. No reset or verification |
-| Roles and permissions                                 | Yes                                                                 |
-| Rules for who can see and change which records        | Yes, for records and single fields                                  |
-| Organisations that cannot see each other's data       | Yes, chosen at creation                                             |
-| A record of who did what, what changed and what broke | Yes                                                                 |
-| Background and scheduled work that survives a crash   | Yes                                                                 |
-| A typed API, MCP tools and documentation              | Yes                                                                 |
-| Email                                                 | Not yet                                                             |
-| Sign-in and account screens                           | Not yet                                                             |
-| File storage                                          | Not yet                                                             |
-| Rate limiting                                         | Not yet                                                             |
-| Billing                                               | A written recipe                                                    |
-| Somewhere to deploy                                   | Not yet                                                             |
-| Updates for apps already made                         | Not yet                                                             |
+| Every app needs                                       | Today                                                             |
+| ----------------------------------------------------- | ----------------------------------------------------------------- |
+| Sign-in and accounts                                  | Email and password, reset and verification, passkeys, MCP sign-in |
+| Roles and permissions                                 | Yes                                                               |
+| Rules for who can see and change which records        | Yes, for records and single fields                                |
+| Organisations that cannot see each other's data       | Yes, chosen at creation                                           |
+| A record of who did what, what changed and what broke | Yes                                                               |
+| Background and scheduled work that survives a crash   | Yes                                                               |
+| A typed API, MCP tools and documentation              | Yes                                                               |
+| Email                                                 | Through Resend, sent by workflows. Mailpit in development         |
+| Sign-in and account screens                           | Not yet                                                           |
+| File storage                                          | Not yet                                                           |
+| Rate limiting                                         | Not yet                                                           |
+| Billing                                               | A written recipe                                                  |
+| Somewhere to deploy                                   | Not yet                                                           |
+| Updates for apps already made                         | Not yet                                                           |
 
 Not planned: a hosted service, a visual database editor, or support for databases other than Postgres.
 

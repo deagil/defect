@@ -210,6 +210,10 @@ function rootPackage(options: NewOptions): string {
   const isBun = options.runtime === "bun";
   const runner = isBun ? "bun" : "tsx";
   const api = (script: string) => inPackage(options.runtime, "server", script);
+  const { name, runtime, multiTenant = false } = options;
+  const context = { app: options.dir, manifest: { name, runtime, multiTenant, features: {} }, options: {} };
+  // Those of every server feature, as with their files. Making the app then removes the ones it leaves out.
+  const featureScripts = features.filter((feature) => feature.name !== "web").map((each) => each.scripts?.(context));
   const manifest = {
     name: options.name,
     private: true,
@@ -228,6 +232,7 @@ function rootPackage(options: NewOptions): string {
       "quality:fast": `${runner} checks/scripts/quality.ts fast`,
       "quality:full": `${runner} checks/scripts/quality.ts full`,
       prepare: `${runner} checks/scripts/install-hooks.ts`,
+      ...Object.assign({}, ...featureScripts),
     },
     devDependencies: {
       "@interfere/landmines": "0.4.0",

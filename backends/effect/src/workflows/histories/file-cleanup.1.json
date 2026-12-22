@@ -1,0 +1,50 @@
+{
+  "workflow": "file-cleanup",
+  "payload": {
+    "due": "2026-12-22T03:40:00.000Z"
+  },
+  "steps": [
+    {
+      "name": "org-ids",
+      "output": ["org_1", "org_2"]
+    },
+    {
+      "name": "action:files.leftovers:org_1",
+      "output": {
+        "files": [
+          {
+            "fileId": "file_1",
+            "key": "org_1/file_1"
+          },
+          {
+            "fileId": "file_2",
+            "key": "org_1/file_2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "remove"
+    },
+    {
+      "name": "action:files.forget:org_1",
+      "output": {
+        "fileId": "file_1"
+      }
+    },
+    {
+      "name": "remove#2",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "remove#2",
+        "message": "storage.remove did not answer in time"
+      }
+    },
+    {
+      "name": "action:files.leftovers:org_2",
+      "output": {
+        "files": []
+      }
+    }
+  ]
+}

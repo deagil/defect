@@ -2,20 +2,181 @@
   "tools": [
     {
       "name": "errors.list",
-      "description": "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.",
+      "description": "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace. A group whose error happens again moves to the first page.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "fingerprint": {
             "type": "string"
           },
+          "cursor": {
+            "type": "string",
+            "description": "The nextCursor of the page before. Leave it out for the first page."
+          },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 200
+            "maximum": 200,
+            "description": "How many to return at most."
           }
         },
         "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "files.create",
+      "description": "Start an upload. Then get a link from files.uploadLink, send the file itself there, and call files.finish. An upload that is not finished within a day is removed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^\\P{Cc}{1,255}$"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "name",
+          "sizeBytes",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      }
+    },
+    {
+      "name": "files.delete",
+      "description": "Delete a file for good. Nobody can see it from now on, and storage removes it shortly after.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "fileId",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      }
+    },
+    {
+      "name": "files.downloadLink",
+      "description": "A link to fetch a file with. It works for 15 minutes, for anyone who has it, and a browser saves the file under its own name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "files.finish",
+      "description": "Say that a file has been sent, so that others can see it. Only for whoever started the upload.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "fileId",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      }
+    },
+    {
+      "name": "files.list",
+      "description": "The files, newest first. Leaves out uploads that are not finished.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "description": "The nextCursor of the page before. Leave it out for the first page."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "How many to return at most."
+          }
+        },
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "files.uploadLink",
+      "description": "Where to send a file made with files.create: a PUT to `url` with exactly these `headers` and the file as the body. The link works for 15 minutes. Ask again for a new one. Only for whoever started the upload.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
       }
     },
     {
@@ -32,6 +193,9 @@
           "ping"
         ],
         "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
       }
     },
     {
@@ -54,6 +218,11 @@
           "idempotencyKey"
         ],
         "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
       }
     },
     {
@@ -76,6 +245,11 @@
           "idempotencyKey"
         ],
         "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
       }
     },
     {
@@ -95,13 +269,21 @@
               "payment_unknown"
             ]
           },
+          "cursor": {
+            "type": "string",
+            "description": "The nextCursor of the page before. Leave it out for the first page."
+          },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 200
+            "maximum": 200,
+            "description": "How many to return at most."
           }
         },
         "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
       }
     },
     {
@@ -129,6 +311,11 @@
           "idempotencyKey"
         ],
         "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
       }
     },
     {
@@ -164,33 +351,11 @@
           "idempotencyKey"
         ],
         "additionalProperties": true
-      }
-    },
-    {
-      "name": "roles.assign",
-      "description": "Give a person a role. You can only give a role whose permissions you all hold.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "role": {
-            "type": "string",
-            "minLength": 1
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
-          }
-        },
-        "required": [
-          "userId",
-          "role",
-          "idempotencyKey"
-        ],
-        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
       }
     },
     {
@@ -199,66 +364,9 @@
       "inputSchema": {
         "type": "object",
         "properties": {}
-      }
-    },
-    {
-      "name": "roles.save",
-      "description": "Create a role, or replace an existing role's permissions. You can only include permissions you hold. Managed roles follow the code and cannot be changed here.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 1000
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
-          }
-        },
-        "required": [
-          "name",
-          "permissions",
-          "idempotencyKey"
-        ],
-        "additionalProperties": true
-      }
-    },
-    {
-      "name": "roles.unassign",
-      "description": "Take a role from a person. You can only take a role whose permissions you all hold, and not the managed admin role from its last holder.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "role": {
-            "type": "string",
-            "minLength": 1
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
-          }
-        },
-        "required": [
-          "userId",
-          "role",
-          "idempotencyKey"
-        ],
-        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
       }
     }
   ]
