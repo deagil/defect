@@ -1,5 +1,4 @@
-# Postgres for development: docker compose up -d --wait
-# Not needed if you have one already. Then set DATABASE_URL in .env.
+# What the app needs besides itself, for development. The dev script starts everything here.
 services:
   postgres:
     image: postgres:16
@@ -8,11 +7,12 @@ services:
       POSTGRES_PASSWORD: dstack
       POSTGRES_DB: dstack-effect
     ports:
-      - 127.0.0.1:5432:5432
+      - 127.0.0.1:15546:5432
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dstack -d dstack-effect"]
+      # Over the network, because the first start runs a temporary server that only answers inside.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dstack", "-d", "dstack-effect"]
       interval: 1s
       retries: 30
 volumes:

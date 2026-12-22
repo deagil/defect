@@ -1,5 +1,7 @@
-import { composeUrl } from "./database.js";
-import { COMMAND } from "./place.js";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { COMMAND, repoRoot } from "./place.js";
 import type { NewOptions, Runtime } from "./index.js";
 
 const POSTGRES = `    services:
@@ -101,9 +103,20 @@ pre-push:
 `;
 }
 
+/**
+ * The port of the app's own Postgres. It comes from the name, so that apps running at the same time
+ * have different ones, and everyone working on an app has the same.
+ */
+const postgresPort = (name: string): number =>
+  15_432 + (createHash("sha256").update(name).digest().readUInt16BE() % 1000);
+
+const USUAL_URL = "postgres://dstack:dstack@127.0.0.1:5432/dstack";
+const databaseUrl = (name: string): string => `postgres://dstack:dstack@127.0.0.1:${postgresPort(name)}/${name}`;
+
 /** A Postgres for development, at the address .env.example has. */
-const compose = (name: string): string => `# Postgres for development: docker compose up -d --wait
-# Not needed if you have one already. Then set DATABASE_URL in .env.
+const compose = (
+  name: string,
+): string => `# What the app needs besides itself, for development. The dev script starts everything here.
 services:
   postgres:
     image: postgres:16
@@ -112,11 +125,12 @@ services:
       POSTGRES_PASSWORD: dstack
       POSTGRES_DB: ${name}
     ports:
-      - 127.0.0.1:5432:5432
+      - 127.0.0.1:${postgresPort(name)}:5432
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dstack -d ${name}"]
+      # Over the network, because the first start runs a temporary server that only answers inside.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dstack", "-d", "${name}"]
       interval: 1s
       retries: 30
 volumes:
@@ -196,7 +210,10 @@ function rootPackage(options: NewOptions): string {
     ...(isBun ? { workspaces: ["apps/*"] } : {}),
     type: "module",
     scripts: {
-      dev: api("dev"),
+      dev: `${runner} scripts/dev.ts`,
+      "dev:server": api("dev"),
+      "dev:studio": api("db:studio"),
+      services: `${runner} scripts/dev.ts --services`,
       start: api("start"),
       "db:migrate": api("db:migrate"),
       grant: api("grant"),
@@ -226,7 +243,7 @@ function rootPackage(options: NewOptions): string {
 }
 
 function readme(options: NewOptions): string {
-  const run = options.runtime === "bun" ? "bun run" : "pnpm";
+  const run = options.runtime === "bun" ? "bun" : "pnpm";
   const access = options.multiTenant
     ? `This app is multi-tenant: every row belongs to one organisation, and organisations never see each other's.
 Signed-in users can do nothing until they belong to one. Create one with
@@ -252,9 +269,12 @@ HTTP, SQL and workflows are still marked unstable. Upgrade them deliberately.
 
 ## Start
 
-1. Have the Postgres at \`DATABASE_URL\` in \`.env\` running. \`docker compose up -d --wait\` starts one at the usual address.
-2. Run \`${options.runtime === "bun" ? "bun" : "pnpm"} install\`.
-3. Run \`${run} dev\`, and open http://localhost:3000${options.features.includes("docs") ? ". The API reference is at /docs" : ""}.
+1. Run \`${options.runtime === "bun" ? "bun" : "pnpm"} install\`.
+2. Open Docker, and run \`${run} dev\`, and open http://localhost:3000${options.features.includes("docs") ? ". The API reference is at /docs" : ""}.
+
+\`dev\` starts everything: the services in \`compose.yaml\`, which is the database, then the app and
+[Drizzle Studio](https://local.drizzle.studio) to look at the data. The services keep running after it stops, until
+\`docker compose stop\`. To use a Postgres of your own instead, set \`DATABASE_URL\` in \`.env\`.
 
 In this folder, this adds a feature. \`remove\` takes one out, and \`features\` lists them:
 
@@ -269,7 +289,7 @@ ${access}
 ## Check your work
 
 - \`${run} quality:fast\` runs before every push. It needs no database.
-- \`${run} quality:full\` adds the integration tests, which need Postgres. CI runs both.
+- \`${run} quality:full\` adds the integration tests, which need Postgres. \`${run} services\` starts it if \`dev\` is not running. CI runs both.
 
 Make the \`required\` CI job a required check on \`main\`.
 `;
@@ -294,12 +314,12 @@ export function appFiles(options: NewOptions): Record<string, string> {
   return {
     ".oxfmtrc.json": FORMAT_CONFIG,
     ".prettierignore": FORMAT_IGNORE,
-    // Each app has a database of its own name, so two on one machine do not share one.
-    ".env.example": envExample(options.multiTenant).replace(composeUrl("dstack"), composeUrl(options.name)),
+    ".env.example": envExample(options.multiTenant).replace(USUAL_URL, databaseUrl(options.name)),
     ".github/workflows/ci.yml": ciWorkflow(isBun),
     ".gitignore": GITIGNORE,
     "README.md": readme(options),
     "compose.yaml": compose(options.name),
+    "scripts/dev.ts": readFileSync(join(repoRoot, "cli/templates/app/dev.ts"), "utf8"),
     "lefthook.yml": lefthook(isBun),
     "package.json": rootPackage(options),
     ...(isBun ? {} : { "pnpm-workspace.yaml": "packages:\n  - apps/*\n" }),

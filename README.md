@@ -33,20 +33,21 @@ In the folder where you keep your projects:
 npx --allow-git=root github:deagil/stack new
 ```
 
-That makes a new folder there, with a git repository of its own. You do not need a copy of this repository. You need Node, and Bun 1.5 or pnpm to run the app. The first run takes about 20 seconds, because npm builds dstack from GitHub.
+That makes a new folder there, with a git repository of its own. You do not need a copy of this repository. You need Node, Docker, and Bun 1.5 or pnpm. The first run takes about 20 seconds, because npm builds dstack from GitHub.
 
 It asks what you want step by step: arrows to move, space to switch a feature on or off, enter to go on. Then it offers to install the packages, and prints the command that makes the same app without asking.
 
-The app needs a Postgres. If one is running on your machine, `new` offers to make a database in it and puts the address in `.env`. Otherwise the app comes with a `compose.yaml` that starts one at the address already in `.env`:
+Then, with [Docker](https://docker.com) open:
 
 ```sh
 cd my-app
-docker compose up -d --wait   # only without a Postgres of your own
 bun install     # pnpm install with --runtime node
-bun run dev     # then open http://localhost:3000
+bun dev         # pnpm dev. Then open http://localhost:3000
 ```
 
-That starts the web app on port 3000, with the server behind it on 3001. People only ever use the first: `/api`, `/mcp` and `/docs` are passed on. Without a web app, the server has port 3000 itself.
+`dev` starts everything the app needs: its database in Docker, the server, which makes its tables, the web app, and [Drizzle Studio](https://local.drizzle.studio) to look at the data. There is nothing to set up or fill in. Each app has a database and a port of its own, so several can run on one machine. To use a Postgres of your own, set `DATABASE_URL` in `.env`, and `dev` leaves Docker alone.
+
+The web app is on port 3000, with the server behind it on 3001. People only ever use the first: `/api`, `/mcp` and `/docs` are passed on. Without a web app, the server has port 3000 itself.
 
 Every answer can be given as a switch, and it asks only for the rest. With a name, a web app and a runtime it asks nothing, which is what a script or an agent needs:
 

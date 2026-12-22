@@ -1,9 +1,10 @@
 // Makes an app the way a person would, then runs its full gate:
-//   tsx scripts/smoke.ts --web none --runtime node [--without docs] [--round-trip mcp]
+//   tsx scripts/smoke.ts --web none --runtime node [--without docs] [--round-trip mcp] [--docker]
 // With --round-trip, it then removes each feature named, runs the full gate again, adds them back,
 // and checks every file but the lockfile is exactly as it was.
 // With a web app, it then starts the app and signs in through it, so ports 3000 and 3001 must be free.
 // It uses dstack as npx gets it from GitHub: packed, with only what `files` names, and installed elsewhere.
+// With --docker, the app starts its own database, as on a computer. Without, it gets one at DATABASE_URL.
 // Needs DATABASE_URL.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -16,7 +17,10 @@ const args = process.argv.slice(2);
 const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const tool = flag("--runtime") === "bun" ? "bun" : "pnpm";
 const roundTrip = (flag("--round-trip") ?? "").split(",").filter(Boolean);
-const newArgs = args.filter((arg, index) => arg !== "--round-trip" && args[index - 1] !== "--round-trip");
+const docker = args.includes("--docker");
+const newArgs = args.filter(
+  (arg, index) => arg !== "--docker" && arg !== "--round-trip" && args[index - 1] !== "--round-trip",
+);
 const folder = mkdtempSync(join(tmpdir(), "dstack-smoke-"));
 const app = join(folder, "smoke-app");
 const cli = join(folder, "dstack/node_modules/dstack-repo/cli/dist/index.js");
@@ -46,12 +50,13 @@ async function signInThroughTheWebApp(): Promise<void> {
       join(app, "apps/server"),
     );
   };
-  sql(`CREATE DATABASE ${database}`);
+  if (!docker) sql(`CREATE DATABASE ${database}`);
   url.pathname = `/${database}`;
-  console.log(`> ${tool} run dev`);
-  const dev = spawn(tool, ["run", "dev"], {
+  const { DATABASE_URL: _shared, ...env } = process.env;
+  console.log(`> ${tool} dev`);
+  const dev = spawn(tool, ["dev"], {
     cwd: app,
-    env: { ...process.env, DATABASE_URL: url.href },
+    env: docker ? env : { ...env, DATABASE_URL: url.href },
     stdio: "inherit",
     detached: true,
   });
@@ -64,14 +69,15 @@ async function signInThroughTheWebApp(): Promise<void> {
         headers: { "content-type": "application/json", origin: site, cookie: options.cookie ?? "" },
         ...(options.body ? { body: options.body } : {}),
       });
-    const deadline = Date.now() + 60_000;
+    const deadline = Date.now() + 120_000;
     while (
       !(await send("/api/v1/health?ping=x").then(
         (answer) => answer.ok,
         () => false,
       ))
     ) {
-      if (Date.now() > deadline) throw new Error("the app did not start within a minute");
+      if (dev.exitCode !== null) throw new Error("`dev` stopped by itself");
+      if (Date.now() > deadline) throw new Error("the app did not start within two minutes");
       await delay(500);
     }
     const page = await send("/");
@@ -92,15 +98,22 @@ async function signInThroughTheWebApp(): Promise<void> {
       const { status } = await send(path);
       if (status !== expected) throw new Error(`${path} answered ${status}, not ${expected}`);
     }
+    // oxlint-disable-next-line no-restricted-globals -- Drizzle Studio is a program of its own, on its own port.
+    await fetch("http://127.0.0.1:4983").catch(() => {
+      throw new Error("Drizzle Studio does not answer on port 4983");
+    });
     console.log("pass  signing in through the web app");
   } catch (error) {
     console.error(`FAIL  signing in through the web app: ${String(error)}\nThe app is in ${app}`);
     process.exitCode = 1;
   } finally {
     // The whole group: the package manager, the web app and the server.
-    if (dev.pid) process.kill(-dev.pid, "SIGTERM");
-    await once(dev, "exit");
-    sql(`DROP DATABASE ${database} WITH (FORCE)`);
+    if (dev.pid && dev.exitCode === null) {
+      process.kill(-dev.pid, "SIGTERM");
+      await once(dev, "exit");
+    }
+    if (docker) run("docker", ["compose", "down", "--volumes"], app);
+    else sql(`DROP DATABASE ${database} WITH (FORCE)`);
   }
 }
 

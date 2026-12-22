@@ -9,7 +9,6 @@ import { after, before, describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { asCommand, ask, finish, type Given } from "../src/ask.js";
 import { bunVersionProblem } from "../src/bun-version.js";
-import type { LocalPostgres } from "../src/database.js";
 import { COMMAND, INSIDE_DSTACK, repoRoot, usualPlace } from "../src/place.js";
 import { scaffold } from "../src/scaffold.js";
 
@@ -31,14 +30,10 @@ function openScreen() {
 }
 
 /** Answers each question once it is on the screen, with the keys a person would press. */
-async function answer(
-  given: Given,
-  steps: [question: RegExp, ...keys: string[]][],
-  found: LocalPostgres = { kind: "none" },
-) {
+async function answer(given: Given, steps: [question: RegExp, ...keys: string[]][]) {
   const input = new PassThrough();
   const screen = openScreen();
-  const result = ask(given, { input, output: screen.output }, () => Promise.resolve(found));
+  const result = ask(given, { input, output: screen.output });
   for (const [question, ...keys] of steps) {
     while (!question.test(screen.text)) await screen.changed.promise;
     screen.text = "";
@@ -84,7 +79,6 @@ void describe("dstack new, step by step", () => {
         features: ["mcp", "docs"],
       },
       install: true,
-      database: { found: "none", create: false },
     });
   });
 
@@ -154,64 +148,19 @@ void describe("dstack new, step by step", () => {
     }
   });
 
-  const given: Given = { name: "shop", web: "none", runtime: "node", multiTenant: false, features: [] };
-  const url = "postgres://me@127.0.0.1:5432/shop";
-
-  void it("offers to make the database in a Postgres it found", async () => {
-    const found = { kind: "ready", url, taken: false } as const;
-    const yes = await answer(
-      given,
-      [
-        [/Make a database called shop/, ENTER],
-        [/Install/, ENTER],
-      ],
-      found,
-    );
-    assert.equal(yes.result?.options.databaseUrl, url);
-    assert.deepEqual(yes.result.database, { found: "ready", create: true });
-    const no = await answer(
-      given,
-      [
-        [/Make a database/, "n"],
-        [/Install/, ENTER],
-      ],
-      found,
-    );
-    assert.equal(no.result?.options.databaseUrl, undefined);
-    assert.equal(no.result?.database.create, false);
-  });
-
-  void it("uses a database that is there already only when told to", async () => {
-    const found = { kind: "ready", url, taken: true } as const;
-    const usual = await answer(
-      given,
-      [
-        [/already has a database called shop/, ENTER],
-        [/Install/, ENTER],
-      ],
-      found,
-    );
-    assert.equal(usual.result?.options.databaseUrl, undefined);
-    const told = await answer(
-      given,
-      [
-        [/already has/, "y"],
-        [/Install/, ENTER],
-      ],
-      found,
-    );
-    assert.equal(told.result?.options.databaseUrl, url);
-    assert.equal(told.result.database.create, false);
-  });
-
-  void it("puts the same address in .env.example and compose.yaml, and the one found in .env", () => {
-    const options = { name: "shop", web: "none", runtime: "node", features: [] } as const;
-    scaffold({ ...options, dir: "usual", features: [] });
-    assert.match(read("usual", ".env"), /^DATABASE_URL=postgres:\/\/dstack:dstack@127\.0\.0\.1:5432\/shop$/m);
-    assert.match(read("usual", "compose.yaml"), /POSTGRES_DB: shop/);
-    scaffold({ ...options, dir: "found", features: [], databaseUrl: url });
-    assert.ok(read("found", ".env").startsWith(`DATABASE_URL=${url}\n`));
-    assert.equal(read("found", ".env.example"), read("usual", ".env.example"));
+  void it("gives each app a database of its own, at the same address everywhere", () => {
+    const options = { web: "none", runtime: "node" } as const;
+    const addresses = ["one", "two"].map((name) => {
+      scaffold({ ...options, name, dir: name, features: [] });
+      const address = /^DATABASE_URL=(.*)$/m.exec(read(name, ".env"))?.[1] ?? "";
+      assert.ok(read(name, ".env.example").includes(address));
+      const { port, pathname } = new URL(address);
+      assert.equal(pathname, `/${name}`);
+      assert.ok(read(name, "compose.yaml").includes(`127.0.0.1:${port}:5432`));
+      assert.ok(read(name, "compose.yaml").includes(`POSTGRES_DB: ${name}`));
+      return port;
+    });
+    assert.notEqual(addresses[0], addresses[1]);
   });
 
   void it("says when Bun is missing or too old", () => {
@@ -223,10 +172,10 @@ void describe("dstack new, step by step", () => {
   void it("ends with what to run", async () => {
     const screen = openScreen();
     const options = { name: "a", dir: "a", web: "none", runtime: "node", features: ["mcp", "docs"] } as const;
-    finish({ ...options, features: ["mcp", "docs"] }, { installed: false, found: "none" }, screen);
+    finish({ ...options, features: ["mcp", "docs"] }, false, screen);
     await setImmediate();
     assert.match(screen.text, /pnpm install/);
-    assert.match(screen.text, /docker compose up/);
+    assert.match(screen.text, /Open Docker/);
     assert.match(screen.text, /localhost:3000\/docs/);
     assert.match(screen.text, /deagil\/stack new --name a --web none --runtime node/);
   });

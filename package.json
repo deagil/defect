@@ -18,7 +18,7 @@
   "scripts": {
     "dstack": "node cli/dist/index.js",
     "build": "pnpm --filter dstack build",
-    "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src cli/tests scripts checks",
+    "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src cli/tests cli/templates/app scripts checks",
     "sync": "tsx scripts/sync.ts",
     "generate": "tsx scripts/generate.ts",
     "check:sync": "tsx scripts/sync.ts --check",
@@ -29,13 +29,11 @@
     "format:check": "oxfmt --check ."
   },
   "dependencies": {
-    "@clack/prompts": "1.9.0",
-    "pg": "8.23.1"
+    "@clack/prompts": "1.9.0"
   },
   "devDependencies": {
     "@interfere/landmines": "0.4.0",
     "@types/node": "22.19.1",
-    "@types/pg": "8.16.0",
     "lefthook": "2.3.3",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",

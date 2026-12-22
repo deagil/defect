@@ -40,8 +40,6 @@ export type Feature = {
   serverPackages?: (context: Context) => { dependencies?: string[]; devDependencies?: string[] };
   /** Scripts in the root package.json. */
   scripts?: (context: Context) => Record<string, string>;
-  /** Those of its scripts that the app has without it too, and what they are then. */
-  scriptsWithout?: (context: Context) => Record<string, string>;
   skills?: string[];
   /** Work after the files are copied, such as naming a template's package after the app. */
   afterAdd?: (context: Context) => void;
@@ -163,13 +161,8 @@ export const features: Feature[] = [
     files: ({ options }) => [{ from: `cli/templates/web-${options.template ?? "tanstack"}`, to: "apps/web" }],
     regions: ({ manifest }) => [{ to: ".env.example", text: envExample(manifest.multiTenant, true) }],
     scripts: ({ manifest: { runtime } }) => ({
-      // Both at once, so that one command gives the whole app on port 3000. Not with bun's --filter:
-      // the web app depends on the server, so bun would wait for the server to end first.
-      dev: runtime === "bun" ? "bun run --parallel dev:server dev:web" : "pnpm --parallel --filter './apps/*' dev",
-      "dev:server": inPackage(runtime, "server", "dev"),
       "dev:web": inPackage(runtime, "web", "dev"),
     }),
-    scriptsWithout: ({ manifest: { runtime } }) => ({ dev: inPackage(runtime, "server", "dev") }),
     skills: ["frontend-web"],
     afterAdd: ({ app, manifest }) => {
       const web = join(app, "apps/web");
@@ -333,12 +326,10 @@ function editScripts(app: string, context: Context, feature: Feature, add: boole
   const scripts = feature.scripts?.(context);
   if (!scripts) return;
   editPackage(join(app, "package.json"), (pkg) => {
-    const without = feature.scriptsWithout?.(context) ?? {};
     const current = { ...pkg.scripts };
     for (const [name, command] of Object.entries(scripts)) {
-      const wanted = add ? command : without[name];
-      if (wanted === undefined) delete current[name];
-      else current[name] = wanted;
+      if (add) current[name] = command;
+      else delete current[name];
     }
     pkg.scripts = current;
   });
