@@ -9,7 +9,14 @@ import { AppActions } from "./workflow.js";
 const WorkflowHistory = Schema.Struct({
   workflow: Schema.String,
   payload: Schema.Record(Schema.String, Schema.Unknown),
-  steps: Schema.Array(Schema.Struct({ name: Schema.String, output: Schema.optionalKey(Schema.Unknown) })),
+  steps: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      output: Schema.optionalKey(Schema.Unknown),
+      /** For a step that failed, in place of its output, such as `{ "_tag": "CardDeclined", … }`. */
+      failure: Schema.optionalKey(Schema.Unknown),
+    }),
+  ),
 });
 export type WorkflowHistory = typeof WorkflowHistory.Type;
 
@@ -51,7 +58,8 @@ function replayEngine(history: WorkflowHistory, length: number) {
           return Effect.die(new ReplayMismatch({ message }));
         }
         position += 1;
-        return Effect.succeed(new Workflow.Complete({ exit: Exit.succeed(next.output) }));
+        const exit = "failure" in next ? Exit.fail(next.failure) : Exit.succeed(next.output);
+        return Effect.succeed(new Workflow.Complete({ exit }));
       }),
     execute: () => unsupported,
     poll: () => Effect.succeedNone,

@@ -1,0 +1,26 @@
+{
+  "workflow": "invoice-payout",
+  "payload": {
+    "invoiceId": "inv_1",
+    "amountCents": 4200
+  },
+  "steps": [
+    {
+      "name": "charge",
+      "output": {
+        "id": "ch_1"
+      }
+    },
+    {
+      "name": "action:invoices.markPaid",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "action:invoices.markPaid",
+        "message": "payments did not answer in time"
+      }
+    },
+    {
+      "name": "action:invoices.recordProblem"
+    }
+  ]
+}

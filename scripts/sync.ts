@@ -103,6 +103,7 @@ const invoiceFiles = [
   "src/actions/invoices.",
   "src/db/schema.ts",
   "src/db/migrations/0002_",
+  "src/db/migrations/0003_",
   "src/generated/",
   "src/integrations/payments.ts",
   "src/workflows/index.ts",
@@ -139,15 +140,11 @@ function syncExample(example: string, backend: Backend, name: string, skill: str
 syncExample("examples/minimal", "classic", "dstack-minimal", "backend-classic-dbos");
 syncExample("examples/effect", "effect", "dstack-effect", "backend-effect");
 
-// Both examples must behave the same, so they share the database and the tests.
-for (const path of [
-  "src/actions/index.ts",
-  "src/db/schema.ts",
-  "src/db/migrations/0002_invoices.sql",
-  "tests/integration/invoices.test.ts",
-  "tests/support/payments-provider.ts",
-  "tests/support/until.ts",
-]) {
+// Both examples must behave the same, so they share the database and the tests. For now the Effect
+// example handles more payment problems. When the classic one does too, share these again:
+// src/actions/index.ts, src/db/schema.ts, src/db/migrations/0003_invoice_problems.sql,
+// tests/integration/invoices.test.ts and tests/support/payments-provider.ts.
+for (const path of ["src/db/migrations/0002_invoices.sql", "tests/support/until.ts"]) {
   mirror(`examples/minimal/apps/server/${path}`, `examples/effect/apps/server/${path}`);
 }
 

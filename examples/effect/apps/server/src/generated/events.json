@@ -1,6 +1,8 @@
 {
   "events": [
     "invoices.approved",
-    "invoices.paid"
+    "invoices.cancelled",
+    "invoices.paid",
+    "invoices.payment_problem"
   ]
 }

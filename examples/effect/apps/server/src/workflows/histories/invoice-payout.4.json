@@ -1,0 +1,33 @@
+{
+  "workflow": "invoice-payout",
+  "payload": {
+    "invoiceId": "inv_1",
+    "amountCents": 4200
+  },
+  "steps": [
+    {
+      "name": "charge",
+      "output": {
+        "id": "ch_1"
+      }
+    },
+    {
+      "name": "action:invoices.markPaid",
+      "failure": {
+        "_tag": "ActionRefused",
+        "action": "invoices.markPaid",
+        "code": "conflict",
+        "message": "Invoice inv_1 is not waiting for payment"
+      }
+    },
+    {
+      "name": "refund",
+      "output": {
+        "id": "re_1"
+      }
+    },
+    {
+      "name": "action:invoices.recordProblem"
+    }
+  ]
+}

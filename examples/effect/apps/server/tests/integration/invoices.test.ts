@@ -16,7 +16,9 @@ describe("approving and paying an invoice", () => {
 
   const boot = () => bootServer({ DATABASE_URL: database.url, PAYMENTS_URL: provider.url });
   const grant = (userId: string) =>
-    pool.query("INSERT INTO dstack.permission_grants VALUES ($1, 'invoices.approve')", [userId]);
+    pool.query("INSERT INTO dstack.permission_grants SELECT $1, unnest(ARRAY['invoices.approve', 'invoices.cancel'])", [
+      userId,
+    ]);
   const approve = (invoiceId: string, user = alice, key = `approve-${invoiceId}`) =>
     post(
       `${server.url}/actions/invoices.approve`,
@@ -89,6 +91,50 @@ describe("approving and paying an invoice", () => {
     expect(answers.map((answer) => answer.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
     await waitUntilPaid(id);
     expect(provider.charges() - chargesBefore).toBe(1);
+  });
+
+  const problemOf = async (id: string) => {
+    const { rows } = await pool.query<{ status: string; payment_note: string | null }>(
+      "SELECT status, payment_note FROM invoices WHERE id = $1",
+      [id],
+    );
+    return rows[0];
+  };
+
+  it("records a declined card at once, without trying it again", async () => {
+    provider.script("decline");
+    const id = await addInvoice();
+    const requests = provider.requests();
+    await approve(id);
+    await until(async () => (await statusOf(id)) !== "approved");
+    expect(await problemOf(id)).toEqual({ status: "payment_failed", payment_note: "Declined: insufficient funds" });
+    expect(provider.requests() - requests).toBe(1);
+    expect(provider.charges() - chargesBefore).toBe(0);
+    expect(await stepsOf(pool, id)).toEqual(["charge", "action:invoices.recordProblem"]);
+    // A decline is the provider's answer, not an error of the app.
+    const errors = await pool.query("SELECT 1 FROM dstack.error_log");
+    expect(errors.rowCount).toBe(0);
+  });
+
+  it("refunds the charge if the invoice is cancelled while it is being taken", async () => {
+    provider.script("hold");
+    const id = await addInvoice();
+    const refundsBefore = provider.refunds();
+    await approve(id);
+    await provider.nextRequest();
+    const cancelled = await post(
+      `${server.url}/actions/invoices.cancel`,
+      { invoiceId: id },
+      { authorization: alice.authorization, "idempotency-key": `cancel-${id}` },
+    );
+    expect(cancelled.status).toBe(200);
+    provider.release();
+    await until(async () => Boolean((await problemOf(id))?.payment_note));
+    expect(await problemOf(id)).toEqual({
+      status: "cancelled",
+      payment_note: expect.stringMatching(/^Charge ch_\d+ refunded as re_\d+: Invoice .* is not waiting for payment$/),
+    });
+    expect(provider.refunds() - refundsBefore).toBe(1);
   });
 
   describe("when the provider's response is lost twice", () => {

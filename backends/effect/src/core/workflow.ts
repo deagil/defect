@@ -9,6 +9,7 @@ import { organisation } from "../db/platform-schema.js";
 import { workflowRuns } from "../db/platform-schema.js";
 import type { ActionRegistry, WorkflowRef } from "./action.js";
 import { reportError } from "./errors.js";
+import type { PortFault } from "./ports.js";
 import { runAction } from "./runner.js";
 
 /** The app's actions, for workflow steps. A service, so that workflows need not import actions. */
@@ -19,13 +20,28 @@ class WorkflowGrants extends Context.Service<WorkflowGrants, { permissions: read
   "dstack/WorkflowGrants",
 ) {}
 
+/** How often each step name has been used in this pass over the workflow's body. */
+class StepNames extends Context.Service<StepNames, Map<string, number>>()("dstack/StepNames") {}
+
+/**
+ * The engine tells steps apart by name, and answers a name it has seen from storage. So the second
+ * use of a name in one run becomes `name#2`, or it would be skipped and given the first one's output.
+ */
+const uniqueName = Effect.fnUntraced(function* (name: string) {
+  const names = yield* StepNames;
+  const uses = (names.get(name) ?? 0) + 1;
+  names.set(name, uses);
+  return uses === 1 ? name : `${name}#${uses}`;
+});
+
 /** What a workflow body may use. */
 export type WorkflowServices =
   | AppActions
   | AppDb
   | WorkflowEngine.WorkflowEngine
   | WorkflowEngine.WorkflowInstance
-  | WorkflowGrants;
+  | WorkflowGrants
+  | StepNames;
 
 type PlainStruct = Workflow.AnyStructSchema & { EncodingServices: never; DecodingServices: never };
 
@@ -42,7 +58,10 @@ type Common<I extends PlainStruct> = {
   input: I;
   /** Permissions granted to the actions this workflow runs. */
   permissions?: string[];
-  /** The body. Wrapped in `Effect.fn(name)`, so write the generator directly. */
+  /**
+   * The body. Wrapped in `Effect.fn(name)`, so write the generator directly. Nothing may be left to
+   * fail: deal with each step's failures, or say with `Effect.orDie` that one should end the run.
+   */
   handler: (input: I["Type"]) => Generator<Effect.Effect<unknown, never, WorkflowServices>, void, unknown>;
 };
 
@@ -64,7 +83,11 @@ export type WorkflowDef<I extends PlainStruct = PlainStruct> = WorkflowRef<I["Ty
     typeof Schema.Never
   >;
   /** Registers the body with the engine. */
-  layer: Layer.Layer<never, never, Exclude<WorkflowServices, WorkflowEngine.WorkflowInstance | WorkflowGrants>>;
+  layer: Layer.Layer<
+    never,
+    never,
+    Exclude<WorkflowServices, WorkflowEngine.WorkflowInstance | WorkflowGrants | StepNames>
+  >;
   /** Starts runs on the cron schedule, if there is one. */
   schedule: Layer.Layer<never, never, WorkflowEngine.WorkflowEngine | Sharding.Sharding> | null;
 };
@@ -76,7 +99,16 @@ export function defineWorkflow<I extends PlainStruct>(spec: Common<I> & Keyed<I>
   const workflow = Workflow.make(spec.name, { payload: spec.input, idempotencyKey: spec.key ?? inputKey });
   const body = Effect.fn(spec.name)(spec.handler);
   const grants = { permissions: spec.permissions ?? [] };
-  const layer = workflow.toLayer((input) => body(input).pipe(Effect.provideService(WorkflowGrants, grants)));
+  const layer = workflow.toLayer((input) =>
+    body(input).pipe(
+      Effect.provideService(WorkflowGrants, grants),
+      // New for each pass, so that a replay counts the same way as the first time.
+      Effect.provideServiceEffect(
+        StepNames,
+        Effect.sync(() => new Map<string, number>()),
+      ),
+    ),
+  );
   const { schedule } = spec;
   return {
     name: spec.name,
@@ -125,40 +157,86 @@ export function workflowLayers(list: readonly Pick<WorkflowDef<never>, "layer" |
   };
 }
 
-class ActionRefused extends Data.TaggedError("ActionRefused")<{ message: string }> {}
-class StepFailed extends Data.TaggedError("StepFailed")<{ message: string }> {}
+/** An action said no, for a reason such as `conflict`. Asking again would give the same answer. */
+export class ActionRefused extends Schema.TaggedError<ActionRefused, { readonly brand: unique symbol }>()(
+  "ActionRefused",
+  {
+    action: Schema.String,
+    code: Schema.String,
+    message: Schema.String,
+  },
+) {}
+
+/**
+ * A step kept going wrong until its retries ran out. The work may or may not have happened: a vendor
+ * that never answered can still have taken the payment.
+ */
+export class StepGaveUp extends Schema.TaggedError<StepGaveUp, { readonly brand: unique symbol }>()("StepGaveUp", {
+  step: Schema.String,
+  message: Schema.String,
+}) {}
+
+/** Something went wrong inside a step that trying again may put right. */
+export class StepFault extends Data.TaggedError("StepFault")<{ message: string }> {}
+
+type Fault = StepFault | PortFault;
+const FAULTS = new Set<unknown>(["StepFault", "PortFailure", "DeadlineExceeded"] satisfies Fault["_tag"][]);
+
+function isFault(error: unknown): error is Fault {
+  return typeof error === "object" && error !== null && "_tag" in error && FAULTS.has(error._tag);
+}
 
 const retries = { schedule: Schedule.exponential("1 second"), times: 4 };
 
+/** Retries faults, then gives up. Any other failure is an answer, and passes straight through. */
+const settle = <A, E, R>(name: string, execute: Effect.Effect<A, E | Fault, R>) =>
+  execute.pipe(
+    Effect.retry({ ...retries, while: isFault }),
+    Effect.catchIf(isFault, (fault) => Effect.fail(new StepGaveUp({ step: name, message: fault.message }))),
+  );
+
 /**
- * One durable step. Its output is stored, so a finished step never runs twice, but a crash can
- * repeat one that was in progress. Failures are retried, then end the workflow.
+ * One durable step. How it ended is stored, whether output or failure, so a finished step never runs
+ * twice, but a crash can repeat one that was in progress.
+ *
+ * Faults, such as a vendor outage, are retried and then become `StepGaveUp`. List the failures the
+ * workflow should act on, such as a declined card, in `failure`: they are never retried. `execute`
+ * may fail in no other way. Turn anything else into one of these, or into a `StepFault`.
  */
-export function step<S extends Schema.Constraint, E, R>(options: {
+export function step<S extends Schema.Constraint, R, F extends Schema.Constraint = typeof Schema.Never>(options: {
   name: string;
   success: S;
-  execute: Effect.Effect<S["Type"], E, R>;
+  failure?: F;
+  execute: Effect.Effect<S["Type"], NoInfer<F["Type"]> | Fault, R>;
 }) {
-  return Activity.make({
-    name: options.name,
-    success: options.success,
-    execute: options.execute.pipe(
+  // Without `failure`, F is Never, so this is an F either way.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const failure = (options.failure ?? Schema.Never) as F;
+  return Effect.gen(function* () {
+    const name = yield* uniqueName(options.name);
+    const reported = options.execute.pipe(
       Effect.tapError((error) =>
-        Effect.gen(function* () {
-          const { executionId } = yield* WorkflowEngine.WorkflowInstance;
-          yield* Effect.promise(() =>
-            reportError({
-              source: "workflow_step",
-              sourceRef: `${executionId}:${options.name}`,
-              requestId: executionId,
-              error,
-            }),
-          );
-        }),
+        isFault(error)
+          ? Effect.gen(function* () {
+              const { executionId } = yield* WorkflowEngine.WorkflowInstance;
+              yield* Effect.promise(() =>
+                reportError({
+                  source: "workflow_step",
+                  sourceRef: `${executionId}:${name}`,
+                  requestId: executionId,
+                  error,
+                }),
+              );
+            })
+          : Effect.void,
       ),
-      Effect.retry(retries),
-      Effect.orDie,
-    ),
+    );
+    return yield* Activity.make({
+      name,
+      success: options.success,
+      error: Schema.Union([failure, StepGaveUp]),
+      execute: settle(name, reported),
+    });
   });
 }
 
@@ -173,6 +251,7 @@ type ActionStepOptions = {
 
 function makeActionStep<S extends Schema.Constraint>(
   options: ActionStepOptions,
+  name: string,
   success: S,
   grants: WorkflowGrants["Service"],
 ) {
@@ -190,11 +269,12 @@ function makeActionStep<S extends Schema.Constraint>(
       })
       .from(workflowRuns)
       .where(eq(workflowRuns.runId, executionId))
-      .pipe(Effect.mapError((error) => new StepFailed({ message: error.message })));
+      .pipe(Effect.mapError((error) => new StepFault({ message: error.message })));
     const result = yield* runAction(actions, options.name, options.input, {
       actorId: `workflow:${workflow._tag}`,
       requestId: executionId,
-      idempotencyKey: `${executionId}:${options.name}`,
+      // By the step's own name, so that a second call of one action is not taken for a repeat of the first.
+      idempotencyKey: `${executionId}:${name}`,
       grants: grants.permissions,
       via: started ? "workflow" : "schedule",
       viaRef: executionId,
@@ -205,36 +285,32 @@ function makeActionStep<S extends Schema.Constraint>(
       // dstack:end multi-tenant
     });
     if (result.ok) return result.value;
-    const message = `${options.name} failed: ${result.error.code}: ${result.error.message}`;
-    // A refusal would give the same answer again, so only unexpected failures are retried.
-    return yield* result.error.code === "internal" ? new StepFailed({ message }) : new ActionRefused({ message });
+    const { code, message } = result.error;
+    return yield* code === "internal"
+      ? new StepFault({ message: `${options.name}: ${message}` })
+      : new ActionRefused({ action: options.name, code, message });
   });
   return Activity.make({
-    // dstack:multi-tenant
-    name: options.orgId ? `action:${options.name}:${options.orgId}` : `action:${options.name}`,
-    // dstack:end multi-tenant
-    // dstack:single-tenant
-    // name: `action:${options.name}`,
-    // dstack:end single-tenant
+    name,
     success,
-    execute: attempt.pipe(
-      Effect.flatMap((value) => Schema.decodeUnknownEffect(success)(value)),
-      Effect.retry({ ...retries, while: (error) => error._tag === "StepFailed" }),
-      Effect.orDie,
+    error: Schema.Union([ActionRefused, StepGaveUp]),
+    execute: settle(name, attempt).pipe(
+      Effect.flatMap((value) => Effect.orDie(Schema.decodeUnknownEffect(success)(value))),
     ),
   });
 }
 
 type ActionStep<S extends Schema.Constraint> = Effect.Effect<
-  Effect.Success<ReturnType<typeof makeActionStep<S>>>,
-  never,
-  Effect.Services<ReturnType<typeof makeActionStep<S>>> | WorkflowGrants
+  S["Type"],
+  ActionRefused | StepGaveUp,
+  Effect.Services<ReturnType<typeof makeActionStep<S>>> | WorkflowGrants | StepNames
 >;
 
 /**
  * Runs an action as a step, with an idempotency key derived from the workflow run and the
  * workflow's permissions, and returns what the action returned. Pass `success` to type the
- * result and check it when it is replayed.
+ * result and check it when it is replayed. Fails with `ActionRefused` if the action says no, and
+ * with `StepGaveUp` if it kept going wrong.
  * @public Apps call this from their workflows.
  */
 export function actionStep(options: ActionStepOptions): ActionStep<typeof Schema.Unknown>;
@@ -242,7 +318,13 @@ export function actionStep<S extends Schema.Constraint>(options: ActionStepOptio
 export function actionStep(options: ActionStepOptions & { success?: Schema.Constraint }): unknown {
   return Effect.gen(function* () {
     const grants = yield* WorkflowGrants;
-    return yield* makeActionStep(options, options.success ?? Schema.Unknown, grants);
+    // dstack:multi-tenant
+    const name = yield* uniqueName(`action:${options.name}${options.orgId ? `:${options.orgId}` : ""}`);
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // const name = yield* uniqueName(`action:${options.name}`);
+    // dstack:end single-tenant
+    return yield* makeActionStep(options, name, options.success ?? Schema.Unknown, grants);
   });
 }
 // dstack:multi-tenant
@@ -258,6 +340,6 @@ export const orgIds = step({
     const db = yield* AppDb;
     const rows = yield* db.select({ id: organisation.id }).from(organisation).orderBy(organisation.id);
     return rows.map((row) => row.id);
-  }),
-});
+  }).pipe(Effect.mapError((error) => new StepFault({ message: error.message }))),
+}).pipe(Effect.orDie);
 // dstack:end multi-tenant

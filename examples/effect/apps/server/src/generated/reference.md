@@ -29,6 +29,15 @@ Approve an open invoice and start its payout.
 - permission: invoices.approve
 - events: invoices.approved
 
+## invoices.cancel
+
+Cancel an invoice that has not been paid. A payment already being taken is refunded.
+
+- kind: write
+- auth: session
+- permission: invoices.cancel
+- events: invoices.cancelled
+
 ## invoices.markPaid
 
 Record that an approved invoice was paid.
@@ -37,6 +46,15 @@ Record that an approved invoice was paid.
 - auth: session
 - permission: invoices.mark-paid
 - events: invoices.paid
+
+## invoices.recordProblem
+
+Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.
+
+- kind: write
+- auth: session
+- permission: invoices.record-problem
+- events: invoices.payment_problem
 
 ## roles.assign
 

@@ -57,6 +57,28 @@
       }
     },
     {
+      "name": "invoices.cancel",
+      "description": "Cancel an invoice that has not been paid. A payment already being taken is refunded.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "invoiceId",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
       "name": "invoices.markPaid",
       "description": "Record that an approved invoice was paid.",
       "inputSchema": {
@@ -78,6 +100,41 @@
         "required": [
           "invoiceId",
           "chargeId",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "invoices.recordProblem",
+      "description": "Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "unknown"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "invoiceId",
+          "outcome",
+          "note",
           "idempotencyKey"
         ],
         "additionalProperties": true

@@ -1,8 +1,7 @@
 import { Effect, Schema } from "effect";
-import { Workflow } from "effect/workflow";
 import { describe, expect, it } from "vitest";
 import { replayHistory, savedHistories } from "../../src/core/replay.js";
-import { step } from "../../src/core/workflow.js";
+import { defineWorkflow, step } from "../../src/core/workflow.js";
 import { workflows, WorkflowsLive } from "../../src/workflows/index.js";
 
 const histories = savedHistories();
@@ -34,13 +33,16 @@ describe("replay", () => {
       { name: "b", output: 2 },
     ],
   };
-  const W = Workflow.make("W", { payload: { id: Schema.String }, idempotencyKey: ({ id }) => id });
+  const W = { name: "W", input: Schema.Struct({ id: Schema.String }), key: ({ id }: { id: string }) => id };
   const doing = (...names: string[]) =>
-    W.toLayer(() =>
-      Effect.forEach(names, (name) => step({ name, success: Schema.Finite, execute: Effect.succeed(0) }), {
-        discard: true,
-      }),
-    );
+    defineWorkflow({
+      ...W,
+      handler: function* () {
+        for (const name of names) {
+          yield* step({ name, success: Schema.Finite, execute: Effect.succeed(0) }).pipe(Effect.orDie);
+        }
+      },
+    }).layer;
   const replay = (...names: string[]) => Effect.runPromise(replayHistory(doing(...names), history));
 
   it("accepts the same steps", async () => {
@@ -61,13 +63,39 @@ describe("replay", () => {
   });
 
   it("rejects an output the step can no longer read", async () => {
-    const changed = W.toLayer(() =>
-      step({ name: "a", success: Schema.String, execute: Effect.succeed("") }).pipe(
-        Effect.andThen(step({ name: "b", success: Schema.Finite, execute: Effect.succeed(0) })),
-        Effect.asVoid,
-      ),
-    );
-    await expect(Effect.runPromise(replayHistory(changed, history))).rejects.toThrow(/replay failed/);
+    const changed = defineWorkflow({
+      ...W,
+      handler: function* () {
+        yield* step({ name: "a", success: Schema.String, execute: Effect.succeed("") }).pipe(Effect.orDie);
+        yield* step({ name: "b", success: Schema.Finite, execute: Effect.succeed(0) }).pipe(Effect.orDie);
+      },
+    });
+    await expect(Effect.runPromise(replayHistory(changed.layer, history))).rejects.toThrow(/replay failed/);
+  });
+
+  it("follows the path a failed step took", async () => {
+    class Declined extends Schema.TaggedError<Declined, { readonly brand: unique symbol }>()("Declined", {
+      reason: Schema.String,
+    }) {}
+    const seen: string[] = [];
+    const paying = defineWorkflow({
+      ...W,
+      handler: function* () {
+        yield* step({ name: "a", success: Schema.Finite, failure: Declined, execute: Effect.succeed(0) }).pipe(
+          Effect.catchTags({
+            Declined: ({ reason }) => Effect.sync(() => void seen.push(reason)),
+            StepGaveUp: ({ message }) => Effect.sync(() => void seen.push(message)),
+          }),
+        );
+      },
+    });
+    for (const failure of [
+      { _tag: "Declined", reason: "no funds" },
+      { _tag: "StepGaveUp", step: "a", message: "vendor is down" },
+    ]) {
+      await Effect.runPromise(replayHistory(paying.layer, { ...history, steps: [{ name: "a", failure }] }));
+    }
+    expect(seen).toEqual(["no funds", "vendor is down"]);
   });
 
   it("rejects a saved run whose workflow was deleted", async () => {

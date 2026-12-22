@@ -187,6 +187,10 @@ defineWorkflow({
 
 - `defineWorkflow` builds the Effect `Workflow` with `name` as its tag and `key` as its idempotency key, and a `ClusterCron` for the schedule. `workflowLayers(workflows)` registers them all.
 - Side effects run in `step` (a named `Activity` with a schema for its result). Data changes go through `actionStep`, which calls an action with the workflow's permissions and returns its result (typed and checked on replay when given `success`). A step that finished returns its recorded result instead of running again.
+- A step can end in three ways, all recorded. It succeeds. It fails with one of the errors listed in `failure`, which is an answer, such as a declined card, and is never retried. Or it keeps meeting faults, such as an outage, and after four retries over 15 seconds fails with `StepGaveUp`. Then the work may still have happened. An `actionStep` fails with `ActionRefused` when the action says no, for example with `conflict`.
+- A workflow must deal with each of these, or it does not compile. Use `Effect.catchTag` to act on one, and `Effect.orDie` where ending the run is right.
+- In an integration, `run` returns an Effect. Make each request with `attempt((signal) => fetch(…))`, whose rejections are faults. Fail with a `Schema.TaggedError` for an answer callers should act on.
+- A step name used again in the same run is recorded as `name#2`, `name#3` and so on, so a step or action can be called in a loop.
 - Timers use `DurableClock`. External decisions use `DurableDeferred`.
 - State is in Postgres. Any number of servers can run: each one registers in the database and owns a share of the workflows, and when a server stops, the others take over its share.
 - Servers reach each other over HTTP on `CLUSTER_HOST:CLUSTER_PORT` (default `127.0.0.1` and a free port). Every request carries `CLUSTER_SECRET`, and the engine refuses any request without it, because a message on that port reaches workflows without going through the action runner.
