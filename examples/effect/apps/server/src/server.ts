@@ -18,6 +18,7 @@ import { clusterSecret, workflowEngineLayer } from "./core/workflow-engine.js";
 import { createPool, databaseLayer } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
+import { IntegrationsLive } from "./integrations/index.js";
 import { retention } from "./retention.js";
 import { roles } from "./roles.js";
 import { ServicesLive } from "./services/index.js";
@@ -95,6 +96,7 @@ export const AppLive = Layer.unwrap(
       // dstack:end workflows
       Layer.provideMerge(cleanupLayer(retention)),
       Layer.provide(ServicesLive),
+      Layer.provide(IntegrationsLive),
       Layer.provide(databaseLayer(env.databaseUrl)),
       // dstack:feature otel
       Layer.provide(tracing),

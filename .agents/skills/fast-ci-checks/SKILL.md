@@ -20,7 +20,7 @@ Both run `checks/scripts/quality.ts`, which prints the output of each check that
 2. `format`: run `pnpm format` (or `bun fmt .`). Do not change `.oxfmtrc.json` to make a diff go away.
 3. `contracts`: run `spec:generate`, and read the diff to confirm the API change is intended.
 4. `imports`: move the code. The rule's comment says where. Do not add an exception.
-5. `migrations`: add a new numbered SQL file. Do not edit one that has been applied.
+5. `migrations`: add a new numbered SQL file, outside the folders. Do not edit one that has been applied.
 6. `unit tests`, on a workflow history: a run in progress would break. Leave the workflow as it was, and make the change in a copy under a new name. Do not edit the history.
 7. `unused code`: delete it, or use it.
 8. `primitives`: move a vendor call or SDK use into `run` of a `defineIntegration` method, or a route into a surface in `surfaces/`. The message names the line.

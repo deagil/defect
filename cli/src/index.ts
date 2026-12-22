@@ -5,10 +5,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "@clack/prompts";
-import { ask, finish, type Given, nameProblem, usualFeatures } from "./ask.js";
+import { ask, finish, type Given, nameProblem, specIsStale, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
 import { bunProblem } from "./bun-version.js";
-import { addFeature, features, findFeature, readManifest, removeFeature, type WebTemplate } from "./features.js";
+import { addFeature, readManifest, removeFeature } from "./change-feature.js";
+import type { WebTemplate } from "./features/feature.js";
+import { choose, features, findFeature } from "./features/index.js";
 import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
 
@@ -51,7 +53,7 @@ function readFeatures(args: string[]): string[] | undefined {
   const chosen = new Set([...usualFeatures, ...list("--with")]);
   for (const feature of [...chosen, ...without]) findFeature(feature);
   if (chosen.has("web") || without.includes("web")) throw new Error("Choose the web app with --web, not --with");
-  return [...chosen].filter((feature) => !without.includes(feature));
+  return choose([...chosen], without);
 }
 
 function readGiven(args: string[]): Given {
@@ -85,8 +87,9 @@ async function newApp(args: string[]): Promise<void> {
     const tool = runtime === "bun" ? "bun" : "pnpm";
     const problem = runtime === "bun" ? bunProblem() : undefined;
     if (problem) console.warn(problem);
+    const generate = specIsStale(options) ? `  ${tool} spec:generate\n` : "";
     console.log(
-      `created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} install\n  ${tool} dev   # needs Docker, for the database`,
+      `created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} install\n${generate}  ${tool} dev   # needs Docker, for the database`,
     );
     return;
   }
@@ -108,6 +111,7 @@ function installPackages(options: NewOptions): boolean {
   log.step(`${tool} install`);
   const { status } = spawnSync(tool, ["install"], { cwd: resolve(options.dir), stdio: "inherit" });
   if (status !== 0) log.warn(`${tool} install did not finish. The app is there, so you can run it again.`);
+  else if (specIsStale(options)) regenerate(resolve(options.dir));
   return status === 0;
 }
 
@@ -159,9 +163,11 @@ function changeFeature(args: string[], add: boolean): void {
 function listFeatures(args: string[]): void {
   const app = resolve(readFlag(args, "--dir") ?? ".");
   const installed = existsSync(join(app, "dstack.json")) ? readManifest(app).features : {};
+  const width = Math.max(...features.map((feature) => feature.name.length));
   for (const feature of features) {
     const mark = feature.name in installed ? "*" : " ";
-    console.log(`${mark} ${feature.name.padEnd(6)} ${feature.summary}`);
+    const needs = feature.requires ? ` (requires ${feature.requires.join(" and ")})` : "";
+    console.log(`${mark} ${feature.name.padEnd(width)} ${feature.summary}${needs}`);
   }
 }
 

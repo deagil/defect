@@ -45,7 +45,7 @@ bun install     # pnpm install with --runtime node
 bun dev         # pnpm dev. Then open http://localhost:3000
 ```
 
-`dev` starts everything the app needs: its database in Docker, the server, which makes its tables, the web app, and [Drizzle Studio](https://local.drizzle.studio) to look at the data. There is nothing to set up or fill in. Each app has a database and a port of its own, so several can run on one machine. To use a Postgres of your own, set `DATABASE_URL` in `.env`, and `dev` leaves Docker alone.
+`dev` starts everything the app needs: its database in Docker, the server, which makes its tables, the web app, and [Drizzle Studio](https://local.drizzle.studio) to look at the data. There is nothing to set up or fill in. Each app has a database and a port of its own, so several can run on one machine. To use a Postgres of your own, set `DATABASE_URL` in `.env`. `dev` then needs Docker only if a feature has a service of its own.
 
 The web app is on port 3000, with the server behind it on 3001. People only ever use the first: `/api`, `/mcp` and `/docs` are passed on. Without a web app, the server has port 3000 itself.
 
@@ -157,7 +157,7 @@ export const invoicePayout = defineWorkflow({
   key: ({ invoiceId }) => invoiceId, // the same invoice never starts a second payout
   permissions: ["invoices.mark-paid"],
   handler: function* (invoice) {
-    const charge = yield* step({ name: "charge", success: Charge, execute: payments.charge(invoice) }).pipe(
+    const charge = yield* step({ name: "charge", success: Charge, execute: Payments.charge(invoice) }).pipe(
       Effect.orDie,
     );
     yield* actionStep({
@@ -174,19 +174,28 @@ This version gives up if a step fails. The [real one](examples/effect/apps/serve
 
 ### `defineIntegration`: how to call a vendor
 
-The only place a vendor's SDK, or `fetch`, may be used.
+The only place a vendor may be called.
 
 ```ts
-export const payments = defineIntegration("payments", {
+const settings = Config.all({ url: Config.URL("PAYMENTS_URL") });
+
+export const Payments = defineIntegration("payments", settings, {
   charge: method({
     deadline: "5 seconds",
     key: (invoice: { invoiceId: string; amountCents: number }) => `invoice:${invoice.invoiceId}:charge`,
-    run: (invoice, { idempotencyKey }) => attempt((signal) => chargeCard(invoice, idempotencyKey, signal)),
+    run: ({ amountCents }, { idempotencyKey, settings: { url } }) =>
+      HttpClient.post(new URL("/charges", url), {
+        headers: { "idempotency-key": idempotencyKey },
+        body: HttpBody.jsonUnsafe({ amountCents }),
+      }).pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(Charge)),
+      ),
   }),
 });
 ```
 
-The key comes from the record, so a retry is the same charge to the provider and not a second one. Integrations are called from workflow steps and never from actions, because an action can be undone and a charge cannot.
+The key comes from the record, so a retry is the same charge to the provider and not a second one. The server does not start with a missing or wrong setting. A test swaps the vendor for `Payments.fake({ charge: … })`, with no HTTP server. Integrations are called from workflow steps and never from actions, because an action can be undone and a charge cannot.
 
 ### Services: logic you share
 

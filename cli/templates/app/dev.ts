@@ -1,4 +1,5 @@
 // Runs the whole app for development: the services in compose.yaml, then every `dev:` script.
+// Postgres is left out if DATABASE_URL is someone's own. The other services start all the same.
 // With --services it starts only the services, for the integration tests.
 // To add a service, such as a mail catcher, add it to compose.yaml. To add a program, add a dev: script.
 import { spawn, spawnSync } from "node:child_process";
@@ -22,16 +23,32 @@ function usesComposePostgres(): boolean {
   return ["127.0.0.1", "localhost"].includes(hostname) && read("compose.yaml").includes(`127.0.0.1:${port}:5432`);
 }
 
+/** The services in compose.yaml, read without Docker, so that nobody needs it to start none. */
+function namedServices(): string[] {
+  const [, services = ""] = read("compose.yaml").split(/^services:$/m);
+  const [section = ""] = services.split(/^[^\s#]/m);
+  return [...section.matchAll(/^ {2}([\w.-]+):/gm)].map((match) => match[1] ?? "");
+}
+
 const docker = (args: string[], quiet = false) =>
   spawnSync("docker", args, { cwd: root, stdio: quiet ? "ignore" : "inherit" });
 
 function startServices(): void {
-  const own = "Or set DATABASE_URL in .env to a Postgres of your own.";
+  const ownPostgres = !usesComposePostgres();
+  if (ownPostgres) console.log("Using the database at DATABASE_URL, so the Postgres in compose.yaml is not started.");
+  const names = namedServices().filter((name) => !(ownPostgres && name === "postgres"));
+  if (names.length === 0) return;
+  const what = `This app needs Docker for ${names.join(" and ")}. It is`;
+  const own = ownPostgres
+    ? "Or take what you do not need out of compose.yaml."
+    : "Or set DATABASE_URL in .env to a Postgres of your own.";
   if (docker(["compose", "version"], true).status !== 0) {
-    stop(`The database runs in Docker, which is not installed. Get it from https://docker.com. ${own}`);
+    stop(`${what} not installed. Get it from https://docker.com. ${own}`);
   }
-  if (docker(["info"], true).status !== 0) stop(`Docker is not running. Open it, and run this again. ${own}`);
-  if (docker(["compose", "up", "--detach", "--wait"]).status !== 0) {
+  if (docker(["info"], true).status !== 0) stop(`${what} not running. Open it, and run this again. ${own}`);
+  // Scaled to none, and not left unnamed: naming the others would also start those behind a profile.
+  const without = ownPostgres ? ["--scale", "postgres=0"] : [];
+  if (docker(["compose", "up", "--detach", "--wait", ...without]).status !== 0) {
     stop("The services did not start. Docker says why above. If a port is taken, change it in compose.yaml and .env.");
   }
 }
@@ -41,8 +58,7 @@ if (!existsSync(join(root, ".env"))) copyFileSync(join(root, ".env.example"), jo
 // Variables that are already set win.
 loadEnvFile(join(root, ".env"));
 
-if (usesComposePostgres()) startServices();
-else console.log("Using the database at DATABASE_URL, so the services in compose.yaml are not started.");
+startServices();
 
 if (!process.argv.includes("--services")) {
   const { scripts }: { scripts: Record<string, string> } = JSON.parse(read("package.json"));

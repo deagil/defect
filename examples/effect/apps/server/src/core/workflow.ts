@@ -220,7 +220,8 @@ function isFault(error: unknown): error is Fault {
   return typeof error === "object" && error !== null && "_tag" in error && FAULTS.has(error._tag);
 }
 
-const retries = { schedule: Schedule.exponential("1 second"), times: 4 };
+/** About 1, 2, 4 and 8 seconds, each up to a fifth off, so runs that failed together do not all return at once. */
+const retries = { schedule: Schedule.exponential("1 second").pipe(Schedule.jittered), times: 4 };
 
 /** Retries faults, then gives up. Any other failure is an answer, and passes straight through. */
 const settle = <A, E, R>(name: string, execute: Effect.Effect<A, E | Fault, R>) =>
