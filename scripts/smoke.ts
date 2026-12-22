@@ -1,10 +1,12 @@
 // Makes an app the way a person would, then runs its full gate:
-//   tsx scripts/smoke.ts --web none --runtime node [--without docs] [--round-trip mcp] [--docker]
+//   tsx scripts/smoke.ts --web none --runtime node [--without docs] [--round-trip mcp] [--docker] [--shadcn]
 // With --round-trip, it then removes each feature named, runs the full gate again, adds them back,
 // and checks every file but the lockfile is exactly as it was.
 // With a web app, it then starts the app and signs in through it, so ports 3000 and 3001 must be free.
 // It uses dstack as npx gets it from GitHub: packed, with only what `files` names, and installed elsewhere.
 // With --docker, the app starts its own database, as on a computer. Without, it gets one at DATABASE_URL.
+// With --shadcn, it first adds a few components as a person would, so the gate runs on them too. That needs
+// the internet.
 // Needs DATABASE_URL.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -19,7 +21,8 @@ const tool = flag("--runtime") === "bun" ? "bun" : "pnpm";
 const roundTrip = (flag("--round-trip") ?? "").split(",").filter(Boolean);
 const docker = args.includes("--docker");
 const newArgs = args.filter(
-  (arg, index) => arg !== "--docker" && arg !== "--round-trip" && args[index - 1] !== "--round-trip",
+  (arg, index) =>
+    !["--docker", "--shadcn"].includes(arg) && arg !== "--round-trip" && args[index - 1] !== "--round-trip",
 );
 const folder = mkdtempSync(join(tmpdir(), "dstack-smoke-"));
 const app = join(folder, "smoke-app");
@@ -128,6 +131,14 @@ run("npm", ["install", "--silent", "--no-save", "--prefix", packed, join(packed,
 run("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], folder);
 // A fresh app has no lockfile yet.
 install();
+if (args.includes("--shadcn")) {
+  const web = join(app, "apps/web");
+  const components = ["dialog", "dropdown-menu", "field", "input", "select", "sidebar", "sonner", "table"];
+  const [command, ...runner] = tool === "bun" ? ["bunx", "--bun"] : ["pnpm", "exec"];
+  run(command ?? "", [...runner, "shadcn", "add", ...components, "--yes"], web);
+  // As the pre-commit hook would.
+  run(tool, ["run", "format"], app);
+}
 run("git", ["add", "--all"], app);
 gate();
 

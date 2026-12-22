@@ -392,7 +392,8 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 
 - `--web tanstack`: TanStack Start for private workspace apps.
 - `--web next`: Next.js for public or SEO apps.
-- Tailwind and `components.json` are set up for `shadcn add`.
+- It starts as `shadcn init --preset b27Gcu70 --base ui-sdk --pointer` makes it: the theme, light and dark, and the button. Run `shadcn add dialog` in `apps/web` for more. The colours are in its one CSS file, and dark ones apply inside an element with the class `dark`.
+- Files in `components/ui` are yours to change. The unused code check leaves them alone, since shadcn copies in more parts than a page uses.
 - `@ui-sdk/react` registers WebMCP tools in the browser.
 - TanStack Query calls the generated typed client, `@<app>/api/client`.
 - `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started.

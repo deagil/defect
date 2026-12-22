@@ -12,9 +12,18 @@
       "ignoreDependencies": ["@effect/language-service"]
     },
     "apps/web": {
-      "entry": ["src/routes/**/*.tsx"],
+      "entry": ["src/routes/**/*.tsx", "{src/,}components/ui/*.tsx", "{src/,}lib/utils.ts", "{src/,}hooks/*.ts"],
       "project": ["**/*.{ts,tsx}"],
-      "ignoreDependencies": ["@ui-sdk/core", "tailwindcss"]
+      "ignoreDependencies": [
+        "@ui-sdk/core",
+        "tailwindcss",
+        "@fontsource-variable/geist",
+        "class-variance-authority",
+        "cn",
+        "lucide-react",
+        "shadcn",
+        "tw-animate-css"
+      ]
     }
   },
   "ignoreExportsUsedInFile": true

@@ -168,7 +168,7 @@ export const features: Feature[] = [
       const web = join(app, "apps/web");
       editPackage(join(web, "package.json"), (pkg) => {
         pkg.name = `@${manifest.name}/web`;
-        pkg.dependencies = { [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies };
+        pkg.dependencies = sorted({ [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies });
         if (manifest.runtime === "bun") {
           pkg.scripts = { ...pkg.scripts, typecheck: "bun check" };
           delete pkg.devDependencies?.tsrs;
