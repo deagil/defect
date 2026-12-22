@@ -47,8 +47,10 @@ type Rule<T extends PgTable> = {
 export type RecordAccess<P extends string = string> = { kind: "record"; rules: Rules; ability: string; param: P };
 export type ListAccess = { kind: "list"; rules: Rules };
 export type PermissionAccess = { kind: "permission"; name: string; everyRow: readonly PgTable[] };
+/** An action for whoever has a record's secret link. The record is the link's own. */
+export type LinkAccess = { kind: "link"; rules: Rules; ability: string; hash: string; expires: string | null };
 /** Who may run an action. */
-export type Access = "public" | PermissionAccess | RecordAccess | ListAccess;
+export type Access = "public" | PermissionAccess | RecordAccess | ListAccess | LinkAccess;
 
 /**
  * Whoever holds this permission, through a role or a direct grant. As an action's `access`, tables
@@ -80,6 +82,11 @@ export function defineAccess<T extends PgTable, const R extends Record<string, R
   options: {
     /** Fields no rule names. Only rules with `"all"` or `allExcept` show them. */
     unlisted?: readonly Key<T>[];
+    /**
+     * For rules with `linkHolder`: the column with the hash from `newLink`, and one with the time the
+     * link stops working, if it does.
+     */
+    link?: { hash: Key<T>; expires?: Key<T> };
   } = {},
 ) {
   const name = recordTableName(table);
@@ -121,6 +128,11 @@ export function defineAccess<T extends PgTable, const R extends Record<string, R
     },
   };
   register(access);
+  const { link } = options;
+  const usesLink = each.some(({ who }) => who.some((one) => one.kind === "linkHolder"));
+  if (usesLink !== (link !== undefined)) {
+    throw new Error(`${name}: a rule for \`linkHolder\` and the \`link\` option need each other`);
+  }
   const on =
     (ability: string) =>
     <const P extends string>(param: P): RecordAccess<P> => ({ kind: "record", rules: access, ability, param });
@@ -140,6 +152,14 @@ export function defineAccess<T extends PgTable, const R extends Record<string, R
     edit: on("edit"),
     /** For an action that needs an ability the rules name in `can`. */
     can: <const P extends string>(ability: AbilityOf<R>, param: P): RecordAccess<P> => on(ability)(param),
+    /**
+     * For an action run from a secret link, without signing in. Get the record's id with
+     * `yield* CurrentLink`. The secret comes in the `x-dstack-link` header, so it is in no URL and no log.
+     */
+    byLink: (ability: AbilityOf<R> | "view" | "edit"): LinkAccess => {
+      if (!link) throw new Error(`${name}: byLink needs the \`link\` option`);
+      return { kind: "link", rules: access, ability, hash: link.hash, expires: link.expires ?? null };
+    },
     /** For an action that lists records. Anyone signed in may call it, and sees what the rules show them. */
     list,
     /**
@@ -275,12 +295,11 @@ export function limitRows(tx: Executor, reach: Reach): Executor {
 /** Lets the call go on only if the rules allow it. A record the caller cannot see does not exist to them. */
 export const checkRecord = Effect.fn("checkRecord")(function* (
   tx: Executor,
-  access: RecordAccess,
-  input: unknown,
+  rules: Rules,
+  ability: string,
+  id: string,
   asker: Asker,
 ) {
-  const { rules, ability, param } = access;
-  const id = String(typeof input === "object" && input !== null ? Reflect.get(input, param) : "");
   const { table } = rules;
   const row = () => tx.select({ id: columnOf(table, "id") }).from(table);
   const isIt = eq(columnOf(table, "id"), id);

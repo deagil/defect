@@ -2,15 +2,15 @@ import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { type Context, Effect, type Layer, Schema } from "effect";
 import type { databaseLayer } from "../db/client.js";
 import type { Via } from "../db/platform-schema.js";
-import type { CallServices, CurrentActor, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
+import type { CallServices, CurrentActor, CurrentLink, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
 import { assertDistinct, type ErrorClass, type Forbidden, InvalidInput } from "./failures.js";
 import { toJson } from "./json.js";
 import { checkRoute, checkRoutes, type PathParams, type Route } from "./route.js";
 import type { Access, RecordAccess } from "./record-access.js";
 
 type Kind = "read" | "write";
-type Auth = "public" | "session";
-type AuthOf<X> = X extends "public" ? "public" : "session";
+type Auth = "public" | "session" | "link";
+type AuthOf<X> = X extends "public" ? "public" : X extends { kind: "link" } ? "link" : "session";
 type Codec = Schema.ConstraintCodec<unknown, unknown>;
 /** An input is a struct, because its fields are spread over the path, the query and the body. */
 type InputCodec = Codec & { readonly fields: Schema.Struct.Fields };
@@ -21,7 +21,8 @@ type Provided<K extends Kind, A extends Auth> =
   | CurrentRequest
   | Sight
   | (K extends "write" ? Db | Effects : never)
-  | (A extends "session" ? CurrentActor : never);
+  | (A extends "session" ? CurrentActor : never)
+  | (A extends "link" ? CurrentLink : never);
 
 /** The database without the call's transaction or its change log. Never for handlers. */
 type RawDatabase = Layer.Success<ReturnType<typeof databaseLayer>>;
@@ -82,6 +83,11 @@ export type ActionSpec<
    */
   access: X &
     (X extends RecordAccess<infer P> ? (P extends keyof I["Type"] ? unknown : { "the input has no": P }) : unknown);
+  /**
+   * Only for people signed in to the app itself, and not for access tokens, MCP clients or workflows.
+   * For things a person should do by hand, such as deleting their account.
+   */
+  sessionOnly?: boolean;
   description: string;
   input: I;
   output: O;
@@ -111,6 +117,7 @@ export type ActionDef<R = unknown> = {
   kind: Kind;
   auth: Auth;
   access: Access;
+  sessionOnly: boolean;
   http: string;
   description: string;
   input: InputCodec;
@@ -147,6 +154,11 @@ function wrap<Input, A, E, Y extends Effect.Effect<unknown, E, unknown>, S>(
   return (input) => plain(input).pipe(Effect.withSpan(name));
 }
 
+function authOf(access: Access): Auth {
+  if (access === "public") return "public";
+  return access.kind === "link" ? "link" : "session";
+}
+
 export function defineAction<
   const H extends Route,
   I extends InputCodec,
@@ -159,7 +171,8 @@ export function defineAction<
 >(spec: ActionSpec<H, I, O, K, X, E, Y, S>): ActionDef<Exclude<Effect.Services<Y> | S, CallServices>> {
   type Used = Effect.Services<Y> | S;
   assertDistinct(spec.name, spec.errors ?? []);
-  const { name, http, kind, redact = [] } = spec;
+  const { name, http, kind, redact = [], sessionOnly = false } = spec;
+  if (sessionOnly && authOf(spec.access) !== "session") throw new Error(`${name}: sessionOnly needs someone signed in`);
   checkRoute({ name, http, kind, redact, fields: Object.keys(spec.input.fields) });
   const handler = wrap<I["Type"], O["Type"], E["Type"] | Undeclared, Y, S>(spec.name, spec.handler);
   const decode = Schema.decodeUnknownEffect(spec.input);
@@ -168,8 +181,9 @@ export function defineAction<
   return {
     name: spec.name,
     kind: spec.kind,
-    auth: spec.access === "public" ? "public" : "session",
+    auth: authOf(spec.access),
     access: spec.access,
+    sessionOnly,
     http,
     description: spec.description,
     input: spec.input,
@@ -231,6 +245,10 @@ export type RunRequest = {
   /** The organisation the call acts in. Session actions need one. Checked by the surface, not the runner. */
   orgId: string | null;
   // dstack:end multi-tenant
+  /** How the person proved who they are: by signing in to the app, or with a token given to another program. */
+  credential?: "session" | "token";
+  /** The secret from a link. Only for actions run by one. */
+  linkSecret?: string | null;
   requestId: string;
   idempotencyKey: string | null;
   /**

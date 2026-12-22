@@ -36,6 +36,7 @@ export function chatRoutes(options: ActorOptions) {
         // dstack:end multi-tenant
         requestId: crypto.randomUUID(),
         idempotencyKey: headers.get("idempotency-key"),
+        credential: "session",
         via: "http",
         ...callerDetails(headers),
       });

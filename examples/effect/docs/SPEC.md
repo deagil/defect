@@ -29,7 +29,8 @@ An action declares:
 - a stable name (`invoices.approve`)
 - `kind`: `read` or `write`
 - `http`: its address, such as `POST /invoices/:invoiceId/approve`
-- `access`: who may run it. `"public"`, `permission("invoices.export")`, or a rule of the record it is about (§3)
+- `access`: who may run it. `"public"`, `permission("invoices.export")`, or a rule of the record it is about
+- `sessionOnly`, for things a person must do by hand
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the errors it may fail with, beyond the usual ones
 - the events it may emit
@@ -130,6 +131,23 @@ export const companyAccess = defineAccess(company, {
 - Changing a field the caller may not edit is `forbidden`, and changes nothing. An action that uses a named ability, such as `can("approve", …)`, may change what it needs to.
 - Once one rule names fields, every column must be named in some rule or in `unlisted`. A new column stops the server until someone decides.
 - `recordHistory` leaves out the same fields.
+
+**Secret links** let someone in without signing in, such as "reply to this invitation" in an email.
+
+```ts
+export const guestAccess = defineAccess(
+  guest,
+  { invited: { who: linkHolder, view: ["name", "reply"], can: ["reply"] } },
+  { unlisted: ["linkHash", "linkEndsAt"], link: { hash: "linkHash", expires: "linkEndsAt" } },
+);
+```
+
+- `newLink()` (`core/secret-link.ts`) gives a `secret` for the link and a `hash` for the column. The secret is not stored. Give the column an index. Saving another hash, or none, stops the old link.
+- An action with `access: guestAccess.byLink("reply")` runs for whoever has the link, and gets the record's id from `yield* CurrentLink`. `Db` and `select` show that record and what `linkHolder` rules give, and nothing else.
+- The secret comes in the `x-dstack-link` header, so it is in no URL of the API and no log. In the web app: `createClient("", () => ({ "x-dstack-link": secret }))`. The page the email links to has it in its own address, so put it after a `#`, which browsers do not send.
+- `action_log.via_ref` says which record's link was used. These actions are not MCP tools.
+
+**`sessionOnly: true`** keeps an action for people signed in to the app itself. Access tokens, MCP clients and workflows are refused, and it is not an MCP tool.
 
 `generated/access.md` shows every rule as a table, so a change to who sees what is easy to spot in a pull request. Types refuse a broken rule but not a wrong one: test yours with `compareAccess` (`tests/support/compare-access.ts`), on scrambled data.
 

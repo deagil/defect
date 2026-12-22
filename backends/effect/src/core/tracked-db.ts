@@ -78,6 +78,13 @@ export function recordTableName(table: PgTable): string {
   return schema ? `${schema}.${name}` : name;
 }
 
+/** The table's own name, also when `source` is an alias of it. */
+export function originalName(source: PgTable): string {
+  const name: unknown = Reflect.get(source, Symbol.for("drizzle:OriginalName"));
+  const schema: unknown = Reflect.get(source, Symbol.for("drizzle:Schema"));
+  return typeof schema === "string" ? `${schema}.${String(name)}` : String(name);
+}
+
 function describeTable(table: PgTable) {
   const config = getTableConfig(table);
   const qualified = recordTableName(table);

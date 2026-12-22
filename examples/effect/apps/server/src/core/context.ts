@@ -37,6 +37,12 @@ export class CurrentActor extends Context.Service<
 >()("dstack/CurrentActor") {}
 
 /**
+ * The record whose secret link the caller came with. Only in actions with `access: rules.byLink(…)`.
+ * @effect-leakable-service
+ */
+export class CurrentLink extends Context.Service<CurrentLink, { readonly id: string }>()("dstack/CurrentLink") {}
+
+/**
  * The call itself, in every action. `actorId` is null when an anonymous caller runs a public action.
  * @effect-leakable-service
  */
@@ -94,4 +100,4 @@ export const startWorkflow = <Input>(workflow: WorkflowRef<Input>, input: Input)
 export class Sight extends Context.Service<Sight, { readonly raw: Reader; readonly reach: Reach }>()("dstack/Sight") {}
 
 /** Everything the runner may provide. */
-export type CallServices = Db | ReadDb | CurrentActor | CurrentRequest | Effects | Sight;
+export type CallServices = Db | ReadDb | CurrentActor | CurrentLink | CurrentRequest | Effects | Sight;

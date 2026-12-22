@@ -49,6 +49,7 @@ export function mcpRoutes(options: ActorOptions) {
               actorId,
               requestId: crypto.randomUUID(),
               idempotencyKey,
+              credential: "token",
               via: "mcp",
               ...callerDetails(request.headers),
             }),

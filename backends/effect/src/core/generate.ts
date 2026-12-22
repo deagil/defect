@@ -6,6 +6,7 @@ import { accessRules } from "../access/index.js";
 import { actions } from "../actions/index.js";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import { type JsonSchema, typedClient } from "./generate-client.js";
+import type { ActionDef } from "./action.js";
 import { accessReference } from "./describe-access.js";
 import { type ErrorClass, ownErrors } from "./failures.js";
 import { API_PREFIX, toHttpApi } from "./http-api.js";
@@ -48,6 +49,11 @@ function toolInput(input: JsonSchema, isWrite: boolean): JsonSchema {
   };
 }
 
+const security: Record<ActionDef["auth"], Record<string, string[]>[]> = {
+  public: [],
+  session: [{ session: [] }, { bearer: [] }],
+  link: [{ link: [] }],
+};
 const methods = { GET: "get", POST: "post", PUT: "put", PATCH: "patch", DELETE: "delete" } as const;
 
 /** Effect describes the routes. What the runner adds, sign-in and the summaries, is filled in here. */
@@ -59,7 +65,7 @@ function describeApi(): unknown {
     const operation = spec.paths[address]?.[methods[method]];
     if (!operation) throw new Error(`${action.name} is missing from the API description`);
     operation.summary = action.description;
-    operation.security = action.auth === "session" ? [{ session: [] }, { bearer: [] }] : [];
+    operation.security = security[action.auth];
   }
   return {
     ...spec,
@@ -69,6 +75,7 @@ function describeApi(): unknown {
       securitySchemes: {
         session: { type: "apiKey", in: "cookie", name: "better-auth.session_token" },
         bearer: { type: "http", scheme: "bearer" },
+        link: { type: "apiKey", in: "header", name: "x-dstack-link" },
       },
     },
   };
@@ -77,6 +84,7 @@ function describeApi(): unknown {
 function describeAccess(access: Access): string {
   if (access === "public") return "public";
   if (access.kind === "permission") return `the ${access.name} permission`;
+  if (access.kind === "link") return `whoever has the secret link of one of the ${access.rules.name}`;
   if (access.kind === "list") return `anyone signed in, limited to the ${access.rules.name} they can see`;
   return `whoever the rules of ${access.rules.name} let ${access.ability} the record in ${access.param}`;
 }
@@ -93,12 +101,14 @@ export function generate(): void {
 
   for (const action of actionList) {
     const own = describeErrors(action.errors);
+    for (const event of action.events) events.add(event);
+    // MCP clients act with a token, and have no link.
+    if (action.sessionOnly || action.auth === "link") continue;
     tools.push({
       name: action.name,
       description: toolDescription(action.description, own),
       inputSchema: toolInput(jsonSchema(action.input, "input"), action.kind === "write"),
     });
-    for (const event of action.events) events.add(event);
   }
 
   const openapi = describeApi();
@@ -115,7 +125,7 @@ export function generate(): void {
       "",
       `- route: ${action.http.replace(" ", ` ${API_PREFIX}`)}`,
       `- kind: ${action.kind}`,
-      `- access: ${describeAccess(action.access)}`,
+      `- access: ${describeAccess(action.access)}${action.sessionOnly ? ", signed in to the app itself" : ""}`,
       `- errors: ${
         describeErrors(action.errors)
           .map((error) => `${error.code} (${error.status})`)
