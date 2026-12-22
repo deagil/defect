@@ -6,6 +6,7 @@
     "mcp": {},
     "otel": {},
     "passkeys": {},
+    "storage": {},
     "workflows": {}
   }
 }

@@ -13,6 +13,7 @@ import { workflowEngineLayer } from "../../src/core/workflow-engine.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import { CardDeclined, Payments } from "../../src/integrations/payments.js";
+import { Storage } from "../../src/integrations/storage.js";
 import { ServicesLive } from "../../src/services/index.js";
 import { WorkflowsLive } from "../../src/workflows/index.js";
 import { grantPermission } from "../support/access.js";
@@ -76,7 +77,7 @@ const start = (url: string) =>
     WorkflowsLive.pipe(
       Layer.provide(appActions(actions)),
       Layer.provideMerge(workflowEngineLayer({ secret: "payout-test-secret-that-is-long-enough" })),
-      Layer.provide(provider.layer),
+      Layer.provide(Layer.merge(provider.layer, Storage.fake({}))),
       Layer.provideMerge(ServicesLive),
       Layer.provideMerge(databaseLayer(url)),
     ),

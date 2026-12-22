@@ -57,6 +57,8 @@ function mirror(from: string, to: string, owned: string[] = []): void {
 
 /** The example is an app made from the backend, plus these files of its own. */
 const invoiceFiles = [
+  // Copied below, from the version for apps without organisations.
+  "src/workflows/histories/file-cleanup.",
   "src/access/",
   "src/actions/index.ts",
   "src/actions/invoices.",
@@ -67,7 +69,8 @@ const invoiceFiles = [
   "src/generated/",
   "src/integrations/index.ts",
   "src/integrations/payments.ts",
-  "src/services/",
+  "src/services/index.ts",
+  "src/services/invoices.ts",
   "src/workflows/index.ts",
   "src/workflows/invoice-",
   "src/workflows/histories/invoice-",
@@ -85,6 +88,11 @@ function syncExample(example: string, name: string): void {
   for (const path of ["src", "tests", "drizzle.config.ts", "tsconfig.json", "vitest.config.ts"]) {
     mirror(`backends/effect/${path}`, `${example}/apps/server/${path}`, owned);
   }
+  const cleanup = "file-cleanup.1.json";
+  put(
+    join(root, example, "apps/server/src/workflows/histories", cleanup),
+    readFileSync(join(root, "backends/effect/single-tenant/src/workflows/histories", cleanup)),
+  );
   const skills = ["dstack-core", "fast-ci-checks", "backend-effect"].map((folder) => `.agents/skills/${folder}`);
   mirror("checks", `${example}/checks`, [`${example}/${LOCK_FILE}`]);
   for (const path of ["AGENTS.md", "docs/SPEC.md", ...skills]) mirror(path, `${example}/${path}`);

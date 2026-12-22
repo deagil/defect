@@ -1,0 +1,10 @@
+{
+  "workflow": "file-removal",
+  "payload": { "fileId": "file_1", "key": "file_1" },
+  "steps": [
+    {
+      "name": "remove",
+      "failure": { "_tag": "StepGaveUp", "step": "remove", "message": "storage.remove did not answer in time" }
+    }
+  ]
+}

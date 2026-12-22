@@ -7,6 +7,54 @@ export type Actions = {
     output: { "groups": Array<{ "fingerprint": string; "errorType": string; "source": string; "lastMessage": string; "count": number; "firstSeen": string; "lastSeen": string }>; "occurrences": Array<{ "id": string; "createdAt": string; "source": string; "sourceRef": string | null; "requestId": string | null; "traceId": string | null; "message": string; "stack": string | null; "context": unknown }> };
     errors: never;
   };
+  "files.create": {
+    kind: "write";
+    input: { "name": string; "contentType"?: string; "sizeBytes": number };
+    output: { "fileId": string };
+    errors: never;
+  };
+  "files.delete": {
+    kind: "write";
+    input: { "fileId": string };
+    output: { "fileId": string };
+    errors: never;
+  };
+  "files.downloadLink": {
+    kind: "read";
+    input: { "fileId": string };
+    output: { "url": string; "expiresAt": string };
+    errors: never;
+  };
+  "files.finish": {
+    kind: "write";
+    input: { "fileId": string };
+    output: { "fileId": string };
+    errors: never;
+  };
+  "files.forget": {
+    kind: "write";
+    input: { "fileId": string };
+    output: { "fileId": string };
+    errors: never;
+  };
+  "files.leftovers": {
+    kind: "read";
+    input: Record<string, unknown>;
+    output: { "files": Array<{ "fileId": string; "key": string }> };
+    errors: never;
+  };
+  "files.list": {
+    kind: "read";
+    input: { "limit"?: number };
+    output: { "files": Array<{ "fileId": string; "name": string; "contentType": string; "sizeBytes": number; "uploadedBy": string; "createdAt": string }> };
+    errors: never;
+  };
+  "files.uploadLink": {
+    kind: "read";
+    input: { "fileId": string };
+    output: { "url": string; "headers": Record<string, string>; "expiresAt": string };
+    errors: never;
+  };
   "health.get": {
     kind: "read";
     input: { "ping": string };
@@ -88,6 +136,14 @@ type Arguments<K extends keyof Actions> = Actions[K]["kind"] extends "write"
 /** Where each action lives. Inputs that are not in the path go in the query or the body. */
 const routes: Record<keyof Actions, string> = {
   "errors.list": "GET /errors",
+  "files.create": "POST /files",
+  "files.delete": "DELETE /files/:fileId",
+  "files.downloadLink": "GET /files/:fileId/download-link",
+  "files.finish": "POST /files/:fileId/finish",
+  "files.forget": "POST /files/:fileId/forget",
+  "files.leftovers": "GET /files/leftovers",
+  "files.list": "GET /files",
+  "files.uploadLink": "GET /files/:fileId/upload-link",
   "health.get": "GET /health",
   "invoices.approve": "POST /invoices/:invoiceId/approve",
   "invoices.cancel": "POST /invoices/:invoiceId/cancel",

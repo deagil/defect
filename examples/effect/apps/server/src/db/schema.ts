@@ -2,6 +2,9 @@ import { index, integer, pgTable, text } from "drizzle-orm/pg-core";
 import { user } from "./platform-schema.js";
 
 export * from "./platform-schema.js";
+// dstack:feature storage
+export * from "./storage-schema.js";
+// dstack:end storage
 
 export const invoices = pgTable(
   "invoices",

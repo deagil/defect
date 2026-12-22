@@ -125,9 +125,17 @@ mkdirSync(packed);
 run("npm", ["pack", "--silent", "--pack-destination", packed], join(import.meta.dirname, ".."));
 const archive = readdirSync(packed).find((file) => file.endsWith(".tgz")) ?? "";
 run("npm", ["install", "--silent", "--no-save", "--prefix", packed, join(packed, archive)], packed);
-run("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], folder);
+const made = spawnSync("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], {
+  cwd: folder,
+  encoding: "utf8",
+  stdio: ["inherit", "pipe", "inherit"],
+});
+console.log(made.stdout);
+if (made.status !== 0) process.exit(1);
 // A fresh app has no lockfile yet.
 install();
+// The next steps it prints have this in them if a feature brings actions.
+if (made.stdout.includes("spec:generate")) run(tool, ["run", "spec:generate"], app);
 run("git", ["add", "--all"], app);
 gate();
 

@@ -64,11 +64,12 @@ void describe("regions", () => {
 });
 
 void describe("features", () => {
-  for (const feature of ["mcp", "docs", "workflows", "otel", "web"]) {
+  for (const feature of ["mcp", "docs", "storage", "workflows", "otel", "web"]) {
     void it(`returns the app to the same files after removing and adding ${feature}, or adding and removing it`, () => {
       const app = make(`with-${feature}`, {
         web: feature === "web" ? "tanstack" : "none",
-        features: ["mcp", "docs", "workflows", "otel"],
+        // With storage, workflows could not be removed.
+        features: ["mcp", "docs", "workflows", "otel", ...(feature === "storage" ? ["storage"] : [])],
       });
       const before = snapshot(app);
       removeFeature(app, feature);
@@ -99,6 +100,11 @@ void describe("features", () => {
     assert.doesNotMatch(action, /startWorkflow/);
     assert.doesNotMatch(readFileSync(join(app, "apps/server/src/server.ts"), "utf8"), /workflows\/index/);
     assert.throws(() => statSync(join(app, "apps/server/src/workflows")));
+  });
+
+  void it("starts the folder for files with dev in a new app that has storage, and in no other", () => {
+    assert.ok(programs(make("files", { features: ["workflows", "storage"] })).includes("dev:storage"));
+    assert.ok(!programs(make("no-files")).includes("dev:storage"));
   });
 
   void it("installs no OpenTelemetry package without the otel feature", () => {

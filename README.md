@@ -60,7 +60,7 @@ npx --allow-git=root github:deagil/stack new --name my-app --web tanstack --runt
 | `--web`          | `tanstack`, `next` or `none`                                   | `tanstack` |
 | `--runtime`      | `bun` or `node`. Fixed once the app exists                     | `bun`      |
 | `--multi-tenant` | One database for many organisations. Fixed once the app exists | off        |
-| `--with`         | Features to add: `workflows`, `passkeys`, `otel`               |            |
+| `--with`         | Features to add: `workflows`, `passkeys`, `otel`, `storage`    |            |
 | `--without`      | Features to leave out: `mcp`, `docs`                           |            |
 | `--dir`          | Where to put it                                                | the name   |
 | `--yes`          | Take the defaults for the rest, and ask nothing                | off        |

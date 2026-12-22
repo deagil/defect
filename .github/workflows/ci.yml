@@ -74,7 +74,7 @@ jobs:
           - {
               web: none,
               runtime: node,
-              extra: "--with workflows,otel,passkeys --round-trip mcp,docs,workflows,otel,passkeys",
+              extra: "--with workflows,otel,passkeys,storage --round-trip mcp,docs,storage,workflows,otel,passkeys",
             }
           - { web: tanstack, runtime: bun, extra: "--without mcp --docker" }
           - { web: next, runtime: bun, extra: "--without docs --with otel --docker" }
@@ -82,9 +82,9 @@ jobs:
               web: none,
               runtime: node,
               tenancy: ", multi-tenant",
-              extra: "--multi-tenant --with workflows,passkeys,otel --round-trip mcp,workflows",
+              extra: "--multi-tenant --with workflows,passkeys,otel,storage --round-trip mcp,storage,workflows",
             }
-          - { web: tanstack, runtime: bun, tenancy: ", multi-tenant", extra: "--multi-tenant --with workflows" }
+          - { web: tanstack, runtime: bun, tenancy: ", multi-tenant", extra: "--multi-tenant --with storage" }
     services:
       postgres:
         image: postgres:16

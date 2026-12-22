@@ -60,6 +60,13 @@ async function bootOnce(env: Record<string, string>, port: number): Promise<Runn
       DSTACK_ENV: "test",
       BETTER_AUTH_URL: url,
       BETTER_AUTH_SECRET: authSecret,
+      // dstack:feature storage
+      // Nothing answers there. A test that sends files gives an address of its own.
+      STORAGE_URL: "http://127.0.0.1:1/files",
+      STORAGE_REGION: "auto",
+      STORAGE_ACCESS_KEY_ID: "test",
+      STORAGE_SECRET_ACCESS_KEY: "test",
+      // dstack:end storage
       ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
