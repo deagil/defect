@@ -13,6 +13,7 @@ import type { WebTemplate } from "./features/feature.js";
 import { choose, features, findFeature } from "./features/index.js";
 import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
+import { requireCurrent, update } from "./update.js";
 
 export type Web = "tanstack" | "next" | "none";
 export type Runtime = "bun" | "node";
@@ -123,6 +124,7 @@ const USAGE = [
   "  dstack add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
   "  dstack remove FEATURE [--dir DIR]                     remove a feature and its code",
   "  dstack features [--dir DIR]                           list features, and which the app has",
+  "  dstack update [--from COMMIT] [--dir DIR]             bring an app up to date with dstack, keeping its changes",
   "  dstack lock [--dir DIR]   record the current checks/ files as the locked ones",
   "",
   "`new` asks for what the flags leave out. With --yes, or with --name, --web and --runtime, it asks nothing.",
@@ -151,6 +153,7 @@ function changeFeature(args: string[], add: boolean): void {
   if (template !== undefined && template !== "tanstack" && template !== "next") {
     throw new Error("--web must be tanstack or next");
   }
+  if (add) requireCurrent(app);
   const options: { template?: WebTemplate } = name === "web" ? { template: template ?? "tanstack" } : {};
   const change = add ? addFeature(app, name, options) : removeFeature(app, name);
   console.log(change.message);
@@ -185,6 +188,10 @@ async function main(): Promise<void> {
   }
   if (args[0] === "features") {
     listFeatures(args);
+    return;
+  }
+  if (args[0] === "update") {
+    await update(resolve(readFlag(args, "--dir") ?? "."), readFlag(args, "--from"));
     return;
   }
   if (args[0] !== "new") {
