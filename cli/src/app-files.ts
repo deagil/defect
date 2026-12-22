@@ -1,3 +1,4 @@
+import { composeUrl } from "./database.js";
 import { COMMAND } from "./place.js";
 import type { NewOptions, Runtime } from "./index.js";
 
@@ -99,6 +100,28 @@ pre-push:
       run: ${isBun ? "bun run" : "pnpm"} quality:fast
 `;
 }
+
+/** A Postgres for development, at the address .env.example has. */
+const compose = (name: string): string => `# Postgres for development: docker compose up -d --wait
+# Not needed if you have one already. Then set DATABASE_URL in .env.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: dstack
+      POSTGRES_PASSWORD: dstack
+      POSTGRES_DB: ${name}
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dstack -d ${name}"]
+      interval: 1s
+      retries: 30
+volumes:
+  postgres:
+`;
 
 const GITIGNORE = `node_modules/
 dist/
@@ -229,7 +252,7 @@ HTTP, SQL and workflows are still marked unstable. Upgrade them deliberately.
 
 ## Start
 
-1. Start Postgres and check \`DATABASE_URL\` in \`.env\`.
+1. Have the Postgres at \`DATABASE_URL\` in \`.env\` running. \`docker compose up -d --wait\` starts one at the usual address.
 2. Run \`${options.runtime === "bun" ? "bun" : "pnpm"} install\`.
 3. Run \`${run} dev\`, and open http://localhost:3000${options.features.includes("docs") ? ". The API reference is at /docs" : ""}.
 
@@ -271,10 +294,12 @@ export function appFiles(options: NewOptions): Record<string, string> {
   return {
     ".oxfmtrc.json": FORMAT_CONFIG,
     ".prettierignore": FORMAT_IGNORE,
-    ".env.example": envExample(options.multiTenant),
+    // Each app has a database of its own name, so two on one machine do not share one.
+    ".env.example": envExample(options.multiTenant).replace(composeUrl("dstack"), composeUrl(options.name)),
     ".github/workflows/ci.yml": ciWorkflow(isBun),
     ".gitignore": GITIGNORE,
     "README.md": readme(options),
+    "compose.yaml": compose(options.name),
     "lefthook.yml": lefthook(isBun),
     "package.json": rootPackage(options),
     ...(isBun ? {} : { "pnpm-workspace.yaml": "packages:\n  - apps/*\n" }),

@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, dirname, join, resolve } from "node:path";
 import { appFiles } from "./app-files.js";
 import { writeLock } from "./checks-lock.js";
+import { composeUrl } from "./database.js";
 import { addFeature, features, removeFeature, writeManifest } from "./features.js";
 import { INSIDE_DSTACK, isInDstack, repoRoot } from "./place.js";
 import type { NewOptions } from "./index.js";
@@ -106,9 +107,10 @@ export function scaffold(options: NewOptions): void {
 
   const env = readFileSync(join(target, ".env.example"), "utf8");
   const secret = randomBytes(32).toString("base64url");
-  writeFileSync(join(target, ".env"), env.replace("BETTER_AUTH_SECRET=", `BETTER_AUTH_SECRET=${secret}`), {
-    mode: 0o600,
-  });
+  const filled = env
+    .replace("BETTER_AUTH_SECRET=", `BETTER_AUTH_SECRET=${secret}`)
+    .replace(composeUrl(options.name), options.databaseUrl ?? composeUrl(options.name));
+  writeFileSync(join(target, ".env"), filled, { mode: 0o600 });
 
   if (spawnSync("git", ["init", "--quiet", "--initial-branch=main"], { cwd: target }).status !== 0) {
     console.warn("git init failed. Run it yourself before installing, so that the hooks are set up.");

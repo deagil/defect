@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { cancel, confirm, group, intro, isCancel, multiselect, note, outro, select, text } from "@clack/prompts";
+import { findPostgres, type LocalPostgres } from "./database.js";
 import { type Feature, features } from "./features.js";
 import { COMMAND, INSIDE_DSTACK, isInDstack, usualPlace } from "./place.js";
 import type { NewOptions, Runtime, Web } from "./index.js";
@@ -16,6 +17,10 @@ export type Given = {
 };
 /** Where to ask. The terminal, except in tests. */
 export type Terminal = { input?: Readable; output?: Writable };
+
+/** What to do about the app's database: what was found, and whether to make one there. */
+export type Database = { found: LocalPostgres["kind"]; create: boolean };
+export type Answers = { options: NewOptions; install: boolean; database: Database };
 
 /** Every feature but the web app, which has a question of its own. */
 export const serverFeatures: Feature[] = features.filter((feature) => feature.name !== "web");
@@ -57,7 +62,8 @@ function stop(): never {
 export async function ask(
   given: Given,
   terminal: Terminal = {},
-): Promise<{ options: NewOptions; install: boolean } | null> {
+  find: (name: string) => Promise<LocalPostgres> = findPostgres,
+): Promise<Answers | null> {
   const place = given.dir ?? (given.name === undefined ? undefined : usualPlace(given.name));
   if (place !== undefined && isInDstack(place)) throw new Error(INSIDE_DSTACK);
   if (place !== undefined && existsSync(place)) throw new Error(`${place} already exists`);
@@ -130,10 +136,26 @@ export async function ask(
       },
       { onCancel: stop },
     );
+    const found = await find(answers.name);
+    const use =
+      found.kind === "ready" &&
+      (await confirm({
+        ...terminal,
+        message: found.taken
+          ? `Your Postgres already has a database called ${answers.name}. Use it?`
+          : `Found Postgres on this machine. Make a database called ${answers.name} in it?`,
+        initialValue: !found.taken,
+      }));
+    if (isCancel(use)) stop();
     const tool = answers.runtime === "bun" ? "bun" : "pnpm";
     const install = await confirm({ ...terminal, message: `Install its packages now, with ${tool}?` });
     if (isCancel(install)) stop();
-    return { options: { ...answers, dir: given.dir ?? usualPlace(answers.name) }, install };
+    const databaseUrl = found.kind === "ready" && use ? { databaseUrl: found.url } : {};
+    return {
+      options: { ...answers, dir: given.dir ?? usualPlace(answers.name), ...databaseUrl },
+      install,
+      database: { found: found.kind, create: found.kind === "ready" && use && !found.taken },
+    };
   } catch (error) {
     if (!(error instanceof Stopped)) throw error;
     cancel("Stopped. Nothing was made.", terminal);
@@ -141,15 +163,26 @@ export async function ask(
   }
 }
 
+/** What is left to do about the database, if anything. */
+function databaseStep(options: NewOptions, found: LocalPostgres["kind"]): string[] {
+  if (options.databaseUrl !== undefined) return [];
+  if (found === "none") return ["Start Postgres: docker compose up -d --wait"];
+  return ["Set DATABASE_URL in .env to a database of your own"];
+}
+
 /** The last thing on the screen: what to run next, and how to make the same app again. */
-export function finish(options: NewOptions, installed: boolean, terminal: Terminal = {}): void {
+export function finish(
+  options: NewOptions,
+  done: { installed: boolean; found: LocalPostgres["kind"] },
+  terminal: Terminal = {},
+): void {
   const tool = options.runtime === "bun" ? "bun" : "pnpm";
   const docs = options.features.includes("docs") ? "/docs" : undefined;
   const page = options.web === "none" ? docs : "";
   const steps = [
     `cd ${options.dir}`,
-    ...(installed ? [] : [`${tool} install`]),
-    "Check DATABASE_URL in .env. It needs a Postgres that is running.",
+    ...(done.installed ? [] : [`${tool} install`]),
+    ...databaseStep(options, done.found),
     `${tool} run dev`,
     ...(page === undefined ? [] : [`Open http://localhost:3000${page}`]),
   ];

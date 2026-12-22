@@ -33,14 +33,15 @@ In the folder where you keep your projects:
 npx --allow-git=root github:deagil/stack new
 ```
 
-That makes a new folder there, with a git repository of its own. You do not need a copy of this repository. You need Node and Postgres, and Bun or pnpm to run the app. The first run takes about 20 seconds, because npm builds dstack from GitHub.
+That makes a new folder there, with a git repository of its own. You do not need a copy of this repository. You need Node, and Bun 1.5 or pnpm to run the app. The first run takes about 20 seconds, because npm builds dstack from GitHub.
 
 It asks what you want step by step: arrows to move, space to switch a feature on or off, enter to go on. Then it offers to install the packages, and prints the command that makes the same app without asking.
 
-Then check `DATABASE_URL` in the app's `.env` and run it:
+The app needs a Postgres. If one is running on your machine, `new` offers to make a database in it and puts the address in `.env`. Otherwise the app comes with a `compose.yaml` that starts one at the address already in `.env`:
 
 ```sh
 cd my-app
+docker compose up -d --wait   # only without a Postgres of your own
 bun install     # pnpm install with --runtime node
 bun run dev     # then open http://localhost:3000
 ```

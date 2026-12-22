@@ -5,8 +5,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "@clack/prompts";
-import { ask, finish, type Given, nameProblem, usualFeatures } from "./ask.js";
+import { ask, type Database, finish, type Given, nameProblem, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
+import { createDatabase } from "./database.js";
+import { bunProblem } from "./bun-version.js";
 import { addFeature, features, findFeature, readManifest, removeFeature, type WebTemplate } from "./features.js";
 import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
@@ -23,6 +25,8 @@ export type NewOptions = {
   features: string[];
   /** Fixed when the app is made: every table has an org_id, and organisations never see each other's rows. */
   multiTenant?: boolean;
+  /** The address for .env. Without one, it is that of the Postgres in the app's compose.yaml. */
+  databaseUrl?: string;
 };
 
 const webs: Web[] = ["tanstack", "next", "none"];
@@ -82,7 +86,11 @@ async function newApp(args: string[]): Promise<void> {
     const options = { name, dir, web, runtime, multiTenant, features: given.features ?? usualFeatures };
     scaffold(options);
     const tool = runtime === "bun" ? "bun" : "pnpm";
-    console.log(`created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} install\n  ${tool} run dev`);
+    const problem = runtime === "bun" ? bunProblem() : undefined;
+    if (problem) console.warn(problem);
+    console.log(
+      `created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} install\n  docker compose up -d --wait   # or set DATABASE_URL in .env\n  ${tool} run dev`,
+    );
     return;
   }
   const answers = await ask(given);
@@ -90,10 +98,27 @@ async function newApp(args: string[]): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  const { options, install } = answers;
+  const { install } = answers;
+  const options = await makeDatabase(answers.options, answers.database);
   scaffold(options);
   log.success(`Made ${options.dir}`);
-  finish(options, install && installPackages(options));
+  const problem = options.runtime === "bun" ? bunProblem() : undefined;
+  if (problem) log.warn(problem);
+  finish(options, { installed: install && !problem && installPackages(options), found: answers.database.found });
+}
+
+/** Makes the database if asked to. Without it the app is still made, with the usual address. */
+async function makeDatabase(options: NewOptions, { create }: Database): Promise<NewOptions> {
+  if (!create || options.databaseUrl === undefined) return options;
+  try {
+    await createDatabase(options.databaseUrl);
+    log.success(`Made the database ${options.name}`);
+    return options;
+  } catch (error) {
+    log.warn(`The database was not made: ${error instanceof Error ? error.message : String(error)}`);
+    const { databaseUrl: _unmade, ...rest } = options;
+    return rest;
+  }
 }
 
 function installPackages(options: NewOptions): boolean {

@@ -12,10 +12,12 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@clack/prompts": "1.9.0"
+    "@clack/prompts": "1.9.0",
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "22.19.1",
+    "@types/pg": "8.16.0",
     "typescript": "7.1.2"
   }
 }
