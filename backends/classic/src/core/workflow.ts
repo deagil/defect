@@ -16,28 +16,50 @@ export type WorkflowContext = {
 };
 
 /** What an action needs in order to start a workflow. */
-export type WorkflowRef<I> = { name: string; readonly __input?: (input: I) => void };
+export type WorkflowRef<I> = { name: string; key: (input: I) => string };
 
 export type WorkflowDef = {
   name: string;
   permissions: string[];
-  schedule: { cron: string; input: unknown } | null;
+  schedule: { cron: string; input: (scheduledAt: Date) => unknown } | null;
   run: (ctx: WorkflowContext, rawInput: unknown) => Promise<unknown>;
 };
 
-export function defineWorkflow<I extends z.ZodType>(spec: {
+type Schedule<I> = {
+  /** UTC cron expression. */
+  cron: string;
+  /** The input for each run, given the time it was due. */
+  input: (scheduledAt: Date) => I;
+};
+
+type Common<I extends z.ZodType> = {
+  /** The stable name. Saved histories and runs in progress refer to it. */
   name: string;
   input: I;
   /** Permissions granted to the actions this workflow runs. */
   permissions?: string[];
-  /** UTC cron schedule. */
-  schedule?: { cron: string; input: z.input<I> };
   handler: (ctx: WorkflowContext, input: z.output<I>) => Promise<unknown>;
-}): WorkflowDef & WorkflowRef<z.input<I>> {
+};
+
+/** A workflow started by actions needs a key. One that only runs on a schedule may leave it out. */
+type Keyed<I extends z.ZodType> =
+  | {
+      /** The run's identity, from the business record. The same key never starts twice. */
+      key: (input: z.input<I>) => string;
+      schedule?: Schedule<z.input<I>>;
+    }
+  | { key?: undefined; schedule: Schedule<z.input<I>> };
+
+/** Without a key, the input itself is the run's identity. */
+const inputKey = (input: unknown) => JSON.stringify(input);
+
+export function defineWorkflow<I extends z.ZodType>(spec: Common<I> & Keyed<I>): WorkflowDef & WorkflowRef<z.input<I>> {
+  const schedule = spec.schedule;
   return {
     name: spec.name,
+    key: spec.key ?? inputKey,
     permissions: spec.permissions ?? [],
-    schedule: spec.schedule ?? null,
+    schedule: schedule ?? null,
     run: (ctx, rawInput) => spec.handler(ctx, spec.input.parse(rawInput)),
   };
 }

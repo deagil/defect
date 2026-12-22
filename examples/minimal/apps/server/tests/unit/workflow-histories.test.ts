@@ -7,7 +7,7 @@ import { workflows } from "../../src/workflows/index.js";
 const histories = savedHistories();
 
 type Handler = Parameters<typeof defineWorkflow>[0]["handler"];
-const workflowOf = (handler: Handler) => defineWorkflow({ name: "w", input: z.object({}), handler });
+const workflowOf = (handler: Handler) => defineWorkflow({ name: "w", input: z.object({}), key: () => "w", handler });
 
 describe("workflow histories", () => {
   it.each(workflows.map((workflow) => [workflow.name]))("%s has a saved history", (name) => {

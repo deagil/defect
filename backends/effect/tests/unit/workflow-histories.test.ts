@@ -8,7 +8,7 @@ import { workflows, WorkflowsLive } from "../../src/workflows/index.js";
 const histories = savedHistories();
 
 describe("workflow histories", () => {
-  it.each(workflows.map((workflow) => [workflow._tag]))("%s has a saved history", (name) => {
+  it.each(workflows.map((workflow) => [workflow.name]))("%s has a saved history", (name) => {
     expect(histories.some(({ history }) => history.workflow === name)).toBe(true);
   });
 

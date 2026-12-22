@@ -27,7 +27,7 @@ const actions = actionRegistry([
     handler: (ctx) =>
       Effect.sync(() => {
         runs += 1;
-        return { actor: ctx.actorId ?? "" };
+        return { actor: ctx.actorId };
       }),
   }),
 ]);

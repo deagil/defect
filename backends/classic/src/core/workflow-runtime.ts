@@ -75,8 +75,8 @@ export async function startWorkflowRuntime(options: {
     if (workflow.schedule) {
       const { cron, input } = workflow.schedule;
       const workflowFn = DBOS.registerWorkflow(
-        async (_scheduledAt: Date, _context: unknown): Promise<void> => {
-          await run(input);
+        async (scheduledAt: Date, _context: unknown): Promise<void> => {
+          await run(input(scheduledAt));
         },
         { name: `${workflow.name}:scheduled` },
       );

@@ -1,10 +1,111 @@
-import { Context, Data, Effect, Schedule, Schema } from "effect";
-import { Activity, WorkflowEngine } from "effect/workflow";
-import type { ActionRegistry } from "./action.js";
+import { Context, Cron, Data, DateTime, Effect, Layer, Schedule, Schema } from "effect";
+import { ClusterCron, type Sharding } from "effect/cluster";
+import { Activity, Workflow, WorkflowEngine } from "effect/workflow";
+import type { AppDb } from "../db/client.js";
+import type { ActionRegistry, WorkflowRef } from "./action.js";
 import { runAction } from "./runner.js";
 
 /** The app's actions, for workflow steps. A service, so that workflows need not import actions. */
 export class AppActions extends Context.Service<AppActions, ActionRegistry>()("dstack/AppActions") {}
+
+/** The permissions the running workflow grants to the actions it runs. */
+class WorkflowGrants extends Context.Service<WorkflowGrants, { permissions: readonly string[] }>()(
+  "dstack/WorkflowGrants",
+) {}
+
+/** What a workflow body may use. */
+export type WorkflowServices =
+  | AppActions
+  | AppDb
+  | WorkflowEngine.WorkflowEngine
+  | WorkflowEngine.WorkflowInstance
+  | WorkflowGrants;
+
+type PlainStruct = Workflow.AnyStructSchema & { EncodingServices: never; DecodingServices: never };
+
+type Schedule_<P> = {
+  /** UTC cron expression. */
+  cron: string;
+  /** The input for each run, given the time it was due. */
+  input: (scheduledAt: Date) => P;
+};
+
+type Common<I extends PlainStruct> = {
+  /** The stable name. Saved histories and runs in progress refer to it. */
+  name: string;
+  input: I;
+  /** Permissions granted to the actions this workflow runs. */
+  permissions?: string[];
+  /** The body. Wrapped in `Effect.fn(name)`, so write the generator directly. */
+  handler: (input: I["Type"]) => Generator<Effect.Effect<unknown, never, WorkflowServices>, void, unknown>;
+};
+
+/** A workflow started by actions needs a key. One that only runs on a schedule may leave it out. */
+type Keyed<I extends PlainStruct> =
+  | {
+      /** The run's identity, from the business record. The same key never starts twice. */
+      key: (input: I["Type"]) => string;
+      schedule?: Schedule_<I["Type"]>;
+    }
+  | { key?: undefined; schedule: Schedule_<I["Type"]> };
+
+export type WorkflowDef<I extends PlainStruct = PlainStruct> = WorkflowRef<I["Type"]> & {
+  // The type Workflow.make gives, which wraps plain fields; `I` is always a schema here.
+  workflow: Workflow.Workflow<
+    string,
+    I extends Schema.Struct.Fields ? Schema.Struct<I> : I,
+    typeof Schema.Void,
+    typeof Schema.Never
+  >;
+  /** Registers the body with the engine. */
+  layer: Layer.Layer<never, never, Exclude<WorkflowServices, WorkflowEngine.WorkflowInstance | WorkflowGrants>>;
+  /** Starts runs on the cron schedule, if there is one. */
+  schedule: Layer.Layer<never, never, WorkflowEngine.WorkflowEngine | Sharding.Sharding> | null;
+};
+
+/** Without a key, the input itself is the run's identity. */
+const inputKey = (input: unknown) => JSON.stringify(input);
+
+export function defineWorkflow<I extends PlainStruct>(spec: Common<I> & Keyed<I>): WorkflowDef<I> {
+  const workflow = Workflow.make(spec.name, { payload: spec.input, idempotencyKey: spec.key ?? inputKey });
+  const body = Effect.fn(spec.name)(spec.handler);
+  const grants = { permissions: spec.permissions ?? [] };
+  const layer = workflow.toLayer((input) => body(input).pipe(Effect.provideService(WorkflowGrants, grants)));
+  const { schedule } = spec;
+  return {
+    name: spec.name,
+    start: Effect.fnUntraced(function* (input) {
+      const engine = yield* WorkflowEngine.WorkflowEngine;
+      const executionId = yield* workflow.executionId(input);
+      yield* engine
+        .execute(workflow, { executionId, payload: input, discard: true, detached: true })
+        .pipe(Effect.orDie);
+    }),
+    workflow,
+    layer,
+    schedule: schedule
+      ? ClusterCron.make({
+          name: spec.name,
+          cron: Cron.parseUnsafe(schedule.cron),
+          execute: Effect.gen(function* () {
+            const due = yield* ClusterCron.CurrentScheduledTime;
+            yield* workflow.execute(schedule.input(DateTime.toDateUtc(due)), { discard: true });
+          }),
+        })
+      : null,
+  };
+}
+
+/** The bodies of every workflow, and their schedules. */
+export function workflowLayers(list: readonly Pick<WorkflowDef<never>, "layer" | "schedule">[]) {
+  return {
+    WorkflowsLive: Layer.mergeAll(Layer.empty, ...list.map((workflow) => workflow.layer)),
+    SchedulesLive: Layer.mergeAll(
+      Layer.empty,
+      ...list.flatMap((workflow) => (workflow.schedule ? [workflow.schedule] : [])),
+    ),
+  };
+}
 
 class ActionRefused extends Data.TaggedError("ActionRefused")<{ message: string }> {}
 class StepFailed extends Data.TaggedError("StepFailed")<{ message: string }> {}
@@ -31,9 +132,13 @@ export function step<S extends Schema.Constraint, E, R>(options: {
   });
 }
 
-type ActionStepOptions = { name: string; input: unknown; permissions: string[] };
+type ActionStepOptions = { name: string; input: unknown };
 
-function makeActionStep<S extends Schema.Constraint>(options: ActionStepOptions, success: S) {
+function makeActionStep<S extends Schema.Constraint>(
+  options: ActionStepOptions,
+  success: S,
+  grants: WorkflowGrants["Service"],
+) {
   const attempt = Effect.gen(function* () {
     const actions = yield* AppActions;
     const { executionId, workflow } = yield* WorkflowEngine.WorkflowInstance;
@@ -41,7 +146,7 @@ function makeActionStep<S extends Schema.Constraint>(options: ActionStepOptions,
       actorId: `workflow:${workflow._tag}`,
       requestId: executionId,
       idempotencyKey: `${executionId}:${options.name}`,
-      grants: options.permissions,
+      grants: grants.permissions,
     });
     if (result.ok) return result.value;
     const message = `${options.name} failed: ${result.error.code}: ${result.error.message}`;
@@ -59,15 +164,23 @@ function makeActionStep<S extends Schema.Constraint>(options: ActionStepOptions,
   });
 }
 
+type ActionStep<S extends Schema.Constraint> = Effect.Effect<
+  Effect.Success<ReturnType<typeof makeActionStep<S>>>,
+  never,
+  Effect.Services<ReturnType<typeof makeActionStep<S>>> | WorkflowGrants
+>;
+
 /**
- * Runs an action as a step, with an idempotency key derived from the workflow run, and returns
- * what the action returned. Pass `success` to type the result and check it when it is replayed.
+ * Runs an action as a step, with an idempotency key derived from the workflow run and the
+ * workflow's permissions, and returns what the action returned. Pass `success` to type the
+ * result and check it when it is replayed.
  * @public Apps call this from their workflows.
  */
-export function actionStep(options: ActionStepOptions): ReturnType<typeof makeActionStep<typeof Schema.Unknown>>;
-export function actionStep<S extends Schema.Constraint>(
-  options: ActionStepOptions & { success: S },
-): ReturnType<typeof makeActionStep<S>>;
+export function actionStep(options: ActionStepOptions): ActionStep<typeof Schema.Unknown>;
+export function actionStep<S extends Schema.Constraint>(options: ActionStepOptions & { success: S }): ActionStep<S>;
 export function actionStep(options: ActionStepOptions & { success?: Schema.Constraint }): unknown {
-  return makeActionStep(options, options.success ?? Schema.Unknown);
+  return Effect.gen(function* () {
+    const grants = yield* WorkflowGrants;
+    return yield* makeActionStep(options, options.success ?? Schema.Unknown, grants);
+  });
 }

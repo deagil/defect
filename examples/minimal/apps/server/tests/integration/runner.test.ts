@@ -2,7 +2,13 @@ import { eq, sql } from "drizzle-orm";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { type ActionDef, actionRegistry, defineAction, type WriteSpec } from "../../src/core/action.js";
+import {
+  type ActionDef,
+  actionRegistry,
+  defineAction,
+  type Handler,
+  type WriteContext,
+} from "../../src/core/action.js";
 import { err, ok } from "../../src/core/result.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
@@ -27,7 +33,7 @@ const vault = sensitive(pgTable("vault", { id: text("id").primaryKey(), secret: 
 
 let handlerRuns = 0;
 
-const write = (name: string, handler: WriteSpec<typeof Input, typeof Output>["handler"]) =>
+const write = (name: string, handler: Handler<WriteContext<string>, typeof Input, typeof Output>) =>
   defineAction({
     name,
     kind: "write",
@@ -70,7 +76,7 @@ const list: ActionDef[] = [
     return ok({ amount: 1 });
   }),
   write("items.startsWorkflow", async (ctx) => {
-    ctx.startWorkflow({ name: "w" }, "w-1", {});
+    ctx.startWorkflow({ name: "w", key: () => "1" }, {});
     return ok({ amount: 1 });
   }),
   defineAction({

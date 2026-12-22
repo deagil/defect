@@ -1,23 +1,40 @@
 import type { z } from "zod";
 import { toJson } from "./json.js";
-import { ok, type Result } from "./result.js";
+import { err, ok, type Result } from "./result.js";
 import type { ReadDb, TrackedDb } from "./tracked-db.js";
 import type { WorkflowRef } from "./workflow.js";
 
-type BaseContext = { actorId: string | null; requestId: string };
+/** The actor is a string in session actions, because the runner refuses them without one. */
+type BaseContext<Actor> = { actorId: Actor; requestId: string };
 
-export type ReadContext = BaseContext & { db: ReadDb };
+export type ReadContext<Actor extends string | null = string | null> = BaseContext<Actor> & { db: ReadDb };
 
-export type WriteContext = BaseContext & {
+export type WriteContext<Actor extends string | null = string | null> = BaseContext<Actor> & {
   db: TrackedDb;
   idempotencyKey: string;
   /** Stores a domain event in the same transaction. The name must be listed in `events`. */
   emit: (event: string, payload: unknown) => void;
-  /** Starts a workflow if, and only if, this action commits. The same id never starts twice. */
-  startWorkflow: <I>(workflow: WorkflowRef<I>, id: string, input: I) => void;
+  /** Starts a workflow if, and only if, this action commits. The same workflow key never starts twice. */
+  startWorkflow: <I>(workflow: WorkflowRef<I>, input: I) => void;
 };
 
-type Describe<I extends z.ZodType, O extends z.ZodType> = {
+/**
+ * The standard error for a record that does not exist: `notFound("Invoice", id)`.
+ * @public Apps call this from their actions.
+ */
+export function notFound<T = never>(what: string, id: string): Result<T> {
+  return err("not_found", `${what} ${id} was not found`);
+}
+
+/**
+ * The standard error for a record whose state does not allow the change.
+ * @public Apps call this from their actions.
+ */
+export function conflict<T = never>(message: string): Result<T> {
+  return err("conflict", message);
+}
+
+type Common<I extends z.ZodType, O extends z.ZodType> = {
   name: string;
   description: string;
   input: I;
@@ -27,19 +44,36 @@ type Describe<I extends z.ZodType, O extends z.ZodType> = {
   redact?: string[];
   /** Reads are not audited unless this is true. Writes are always audited. */
   auditRead?: boolean;
-} & ({ auth: "public" } | { auth: "session"; permission: string });
-
-type Handler<C, I extends z.ZodType, O extends z.ZodType> = (ctx: C, input: z.output<I>) => Promise<Result<z.input<O>>>;
-
-export type ReadSpec<I extends z.ZodType, O extends z.ZodType> = Describe<I, O> & {
-  kind: "read";
-  handler: Handler<ReadContext, I, O>;
 };
 
-export type WriteSpec<I extends z.ZodType, O extends z.ZodType> = Describe<I, O> & {
-  kind: "write";
-  handler: Handler<WriteContext, I, O>;
-};
+type Describe<I extends z.ZodType, O extends z.ZodType> = Common<I, O> &
+  ({ auth: "public" } | { auth: "session"; permission: string });
+
+export type Handler<C, I extends z.ZodType, O extends z.ZodType> = (
+  ctx: C,
+  input: z.output<I>,
+) => Promise<Result<z.input<O>>>;
+
+/** `auth` picks the context: a session handler sees `actorId` as a string. */
+type ByAuth<I extends z.ZodType, O extends z.ZodType, Public, Session> = Common<I, O> &
+  (
+    | { auth: "public"; handler: Handler<Public, I, O> }
+    | { auth: "session"; permission: string; handler: Handler<Session, I, O> }
+  );
+
+export type ReadSpec<I extends z.ZodType, O extends z.ZodType> = { kind: "read" } & ByAuth<
+  I,
+  O,
+  ReadContext,
+  ReadContext<string>
+>;
+
+export type WriteSpec<I extends z.ZodType, O extends z.ZodType> = { kind: "write" } & ByAuth<
+  I,
+  O,
+  WriteContext,
+  WriteContext<string>
+>;
 
 /** Valid input, bound to the handler that accepts it. */
 export type Prepared<C> = { ok: true; input: unknown; run: (ctx: C) => Promise<Result<unknown>> };
@@ -95,14 +129,32 @@ function preparer<C, I extends z.ZodType, O extends z.ZodType>(spec: Describe<I,
   };
 }
 
+function signedIn<C extends { actorId: string | null }>(ctx: C): ctx is C & { actorId: string } {
+  return ctx.actorId !== null;
+}
+
+/** A session handler, given only contexts with an actor. The runner has refused the others already. */
+function withActor<C extends { actorId: string | null }, I extends z.ZodType, O extends z.ZodType>(
+  name: string,
+  handler: Handler<C & { actorId: string }, I, O>,
+): Handler<C, I, O> {
+  return async (ctx, input) => {
+    if (!signedIn(ctx)) throw new Error(`${name} is a session action and ran without an actor`);
+    return handler(ctx, input);
+  };
+}
+
 export function defineAction<I extends z.ZodType, O extends z.ZodType>(spec: ReadSpec<I, O>): ReadAction;
 export function defineAction<I extends z.ZodType, O extends z.ZodType>(spec: WriteSpec<I, O>): WriteAction;
 export function defineAction<I extends z.ZodType, O extends z.ZodType>(
   spec: ReadSpec<I, O> | WriteSpec<I, O>,
 ): ActionDef {
-  return spec.kind === "read"
-    ? { ...describe(spec), kind: spec.kind, prepare: preparer(spec, spec.handler) }
-    : { ...describe(spec), kind: spec.kind, prepare: preparer(spec, spec.handler) };
+  if (spec.kind === "read") {
+    const handler = spec.auth === "session" ? withActor<ReadContext, I, O>(spec.name, spec.handler) : spec.handler;
+    return { ...describe(spec), kind: spec.kind, prepare: preparer(spec, handler) };
+  }
+  const handler = spec.auth === "session" ? withActor<WriteContext, I, O>(spec.name, spec.handler) : spec.handler;
+  return { ...describe(spec), kind: spec.kind, prepare: preparer(spec, handler) };
 }
 
 export type ActionRegistry = Record<string, ActionDef>;
