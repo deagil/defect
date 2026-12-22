@@ -14,6 +14,9 @@ import { jwt } from "better-auth/plugins/jwt";
 import { passkey } from "@better-auth/passkey";
 import { APP_NAME } from "./app-info.js";
 // dstack:end passkeys
+// dstack:feature email
+import type { AuthEmails } from "./auth-email.js";
+// dstack:end email
 import { drizzle } from "drizzle-orm/node-postgres";
 import type pg from "pg";
 import {
@@ -61,7 +64,22 @@ export function mcpOAuthOptions(baseURL: string) {
 }
 // dstack:end mcp
 
-export function createAuth(pool: pg.Pool, secret: string, baseURL: string) {
+// dstack:feature email
+/** Stands in for the sender in a test that makes its own `createAuth`. */
+const noSender: AuthEmails = {
+  resetPassword: () => Promise.reject(new Error("createAuth was given no way to send email")),
+  verifyAddress: () => Promise.reject(new Error("createAuth was given no way to send email")),
+};
+// dstack:end email
+
+export function createAuth(
+  pool: pg.Pool,
+  secret: string,
+  baseURL: string,
+  // dstack:feature email
+  emails: AuthEmails = noSender,
+  // dstack:end email
+) {
   return betterAuth({
     secret,
     baseURL,
@@ -93,7 +111,23 @@ export function createAuth(pool: pg.Pool, secret: string, baseURL: string) {
         verification,
       },
     }),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      // dstack:feature email
+      sendResetPassword: ({ user: person, token }) => emails.resetPassword(person, token),
+      // Someone else may know the old password, and be signed in with it.
+      revokeSessionsOnPasswordReset: true,
+      // dstack:end email
+    },
+    // dstack:feature email
+    // To refuse sign-in until the address is verified, add `requireEmailVerification: true` above.
+    emailVerification: {
+      sendOnSignUp: true,
+      sendVerificationEmail: ({ user: person, url, token }) => emails.verifyAddress(person, url, token),
+    },
+    // Keeps only a hash of a reset link's token, so a copy of the database resets no password.
+    verification: { storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } } },
+    // dstack:end email
     // dstack:multi-tenant
     disabledPaths: CLOSED_AUTH_PATHS,
     // dstack:end multi-tenant
@@ -102,7 +136,13 @@ export function createAuth(pool: pg.Pool, secret: string, baseURL: string) {
       bearer(),
       // dstack:multi-tenant
       // Organisations, members, invitations and which organisation a session is in.
-      organization(organisationOptions(pool, roles)),
+      organization({
+        ...organisationOptions(pool, roles),
+        // dstack:feature email
+        // The invitation's id is in the logs, so only the address it was sent to may say who can use it.
+        requireEmailVerificationOnInvitation: true,
+        // dstack:end email
+      }),
       // dstack:end multi-tenant
       // dstack:feature mcp
       // MCP clients sign in with OAuth and call /mcp with an access token (surfaces/mcp-auth.ts).

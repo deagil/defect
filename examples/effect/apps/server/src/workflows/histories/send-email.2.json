@@ -1,0 +1,5 @@
+{
+  "workflow": "send-email",
+  "payload": { "id": "reset-password:2", "sealed": "x" },
+  "steps": [{ "name": "send", "failure": { "_tag": "EmailRefused", "reason": "validation_error" } }]
+}

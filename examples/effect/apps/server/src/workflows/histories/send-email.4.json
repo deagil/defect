@@ -1,0 +1,72 @@
+{
+  "workflow": "send-email",
+  "payload": {
+    "id": "reset-password:4",
+    "sealed": "x"
+  },
+  "steps": [
+    {
+      "name": "send",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "send",
+        "message": "email.send did not answer in time"
+      }
+    },
+    {
+      "name": "DurableClock/wait-1"
+    },
+    {
+      "name": "send#2",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "send",
+        "message": "email.send did not answer in time"
+      }
+    },
+    {
+      "name": "DurableClock/wait-2"
+    },
+    {
+      "name": "send#3",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "send",
+        "message": "email.send did not answer in time"
+      }
+    },
+    {
+      "name": "DurableClock/wait-3"
+    },
+    {
+      "name": "send#4",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "send",
+        "message": "email.send did not answer in time"
+      }
+    },
+    {
+      "name": "DurableClock/wait-4"
+    },
+    {
+      "name": "send#5",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "send",
+        "message": "email.send did not answer in time"
+      }
+    },
+    {
+      "name": "DurableClock/wait-5"
+    },
+    {
+      "name": "send#6",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "send",
+        "message": "email.send did not answer in time"
+      }
+    }
+  ]
+}

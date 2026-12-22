@@ -5,6 +5,12 @@ import { CurrentActor, Db } from "../core/context.js";
 import { Conflict, Forbidden, NotFound, notFound } from "../core/failures.js";
 import { permission } from "../core/record-access.js";
 import { invitation, role, rolePermission, user } from "../db/platform-schema.js";
+// dstack:feature email
+import { Outbox } from "../core/outbox.js";
+import { organisation } from "../db/platform-schema.js";
+import { invitation as invitationEmail } from "../emails/templates.js";
+import { queueEmail } from "../workflows/send-email.workflow.js";
+// dstack:end email
 import { heldBy, notHeld } from "./roles.save.js";
 
 export const orgInvite = defineAction({
@@ -14,8 +20,9 @@ export const orgInvite = defineAction({
   access: permission("org.invite"),
   description:
     "Invite someone to the organisation by email, with the role they will hold. You can only give a role whose " +
-    "permissions you all hold. Send them the invitation id: signed in with that address, they accept it with " +
-    "POST /api/auth/organization/accept-invitation. It lasts seven days, and replaces any earlier one.",
+    "permissions you all hold. An app that sends email sends them a link. Otherwise, give them the invitation id: " +
+    "signed in with that address, they accept it with POST /api/auth/organization/accept-invitation. It lasts " +
+    "seven days, and replaces any earlier one.",
   input: Schema.Struct({
     email: Schema.String.check(Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)),
     role: Schema.optionalKey(Schema.NonEmptyString),
@@ -51,6 +58,17 @@ export const orgInvite = defineAction({
       status: "pending",
       inviterId: actor.id,
     });
-    return { invitationId: created?.id ?? "", email, role: found.name };
+    const invitationId = created?.id ?? "";
+    // dstack:feature email
+    const [org] = yield* db.select({ name: organisation.name }).from(organisation);
+    const [inviter] = yield* db.select({ name: user.name }).from(user).where(eq(user.id, actor.id));
+    const { site } = yield* Outbox;
+    const names = { organisation: org?.name ?? "", inviter: inviter?.name ?? "" };
+    yield* queueEmail(`invitation:${invitationId}`, {
+      to: email,
+      ...invitationEmail({ site, id: invitationId, ...names }),
+    });
+    // dstack:end email
+    return { invitationId, email, role: found.name };
   },
 });

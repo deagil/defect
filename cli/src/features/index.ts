@@ -1,4 +1,5 @@
 import { docs } from "./docs.js";
+import { email } from "./email.js";
 import type { Feature } from "./feature.js";
 import { mcp } from "./mcp.js";
 import { otel } from "./otel.js";
@@ -9,6 +10,7 @@ import { workflows } from "./workflows.js";
 export const features: Feature[] = [
   // In alphabetical order, one to a line, so that two new ones rarely touch the same lines.
   docs,
+  email,
   mcp,
   otel,
   passkeys,

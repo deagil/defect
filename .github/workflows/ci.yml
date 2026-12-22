@@ -74,15 +74,15 @@ jobs:
           - {
               web: none,
               runtime: node,
-              extra: "--with workflows,otel,passkeys --round-trip mcp,docs,workflows,otel,passkeys",
+              extra: "--with workflows,otel,passkeys,email --round-trip mcp,docs,email,workflows,otel,passkeys",
             }
-          - { web: tanstack, runtime: bun, extra: "--without mcp --docker" }
+          - { web: tanstack, runtime: bun, extra: "--without mcp --with email --docker" }
           - { web: next, runtime: bun, extra: "--without docs --with otel --docker" }
           - {
               web: none,
               runtime: node,
               tenancy: ", multi-tenant",
-              extra: "--multi-tenant --with workflows,passkeys,otel --round-trip mcp,workflows",
+              extra: "--multi-tenant --with workflows,passkeys,otel,email --round-trip mcp,email,workflows",
             }
           - { web: tanstack, runtime: bun, tenancy: ", multi-tenant", extra: "--multi-tenant --with workflows" }
     services:

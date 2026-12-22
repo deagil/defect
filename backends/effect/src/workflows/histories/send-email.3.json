@@ -1,0 +1,26 @@
+{
+  "workflow": "send-email",
+  "payload": {
+    "id": "reset-password:3",
+    "sealed": "x"
+  },
+  "steps": [
+    {
+      "name": "send",
+      "failure": {
+        "_tag": "StepGaveUp",
+        "step": "send",
+        "message": "email.send did not answer in time"
+      }
+    },
+    {
+      "name": "DurableClock/wait-1"
+    },
+    {
+      "name": "send#2",
+      "output": {
+        "id": "em_3"
+      }
+    }
+  ]
+}

@@ -53,6 +53,12 @@ Use this skill when you change `apps/server/`.
 - Do not add retries to an integration. The workflow step has them.
 - In tests, provide `Payments.fake({ charge: (invoice, { idempotencyKey }) => Effect.succeed({ id: "ch_1" }) })` in place of `IntegrationsLive`. Deadlines and keys still apply. For the integration's own test, provide `Payments.layer` with an `HttpClient.make(…)` that answers without a network. `examples/effect` has both.
 
+## Email
+
+- With the `email` feature, send from an action with `yield* queueEmail(id, { to, ...template })` (SPEC section 8). Build `id` from the business record, and put no secret in it. Never call `Email.send` from an action.
+- Write the words as a function in `emails/templates.ts` that calls `render`, which escapes them. Links start with `(yield* Outbox).site`. Put a secret after the `#`.
+- In a test, `linkFor(address, subject)` from `tests/support/email-provider.ts` waits for the email.
+
 ## Changing a deployed workflow
 
 Steps are matched by name. Renaming, removing or reordering a step that runs in progress have already done is unsafe, and the replay check fails on it. Instead:
