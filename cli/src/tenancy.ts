@@ -22,7 +22,9 @@ export const MULTI_TENANT_FILES = [
   "apps/server/src/actions/org.invite.ts",
   "apps/server/src/actions/org.remove-member.ts",
   "apps/server/src/actions/org.set-role.ts",
+  "apps/server/src/core/org-guard.ts",
   "apps/server/src/core/tenancy.ts",
+  "apps/server/tests/integration/org-guard.test.ts",
   "apps/server/tests/integration/tenancy.test.ts",
   "checks/scripts/check-tenancy.ts",
 ];

@@ -127,6 +127,7 @@ export const features: Feature[] = [
       ...["src/server.ts", "src/core/context.ts", "src/core/runner.ts", "tests/integration/runner.test.ts"].map(
         (path) => server(path),
       ),
+      ...(manifest.multiTenant ? [server("tests/integration/org-guard.test.ts")] : []),
       { to: ".env.example", text: envExample(manifest.multiTenant) },
     ],
   },

@@ -330,7 +330,9 @@ const perform = Effect.fn("perform")(function* <R>(
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;
   if (!key) return yield* new KeyRequired();
-  const value = yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key, startedAt, secrets));
+  const writing = (tx: Executor) => runWrite(tx, action, prepared, request, key, startedAt, secrets);
+  const work = writing;
+  const value = yield* db.transaction(work);
   // dstack:feature workflows
   // A workflow started in the transaction was announced before the commit, when it could not yet be
   // read. Ask again now. Runs owned by another server are found by its regular poll.

@@ -29,7 +29,7 @@ When choosing what to do next, a missing battery comes before a better guardrail
 | ----------------------------------------------------- | ------------------------------------------------------------------- |
 | Sign-in and accounts                                  | Email and password, passkeys, MCP sign-in. No reset or verification |
 | Roles and permissions                                 | Yes                                                                 |
-| Rules for who can see and change which records        | Yes, for whole records. Not for single fields yet                   |
+| Rules for who can see and change which records        | Yes, for records and single fields                                  |
 | Organisations that cannot see each other's data       | Yes, chosen at creation                                             |
 | A record of who did what, what changed and what broke | Yes                                                                 |
 | Background and scheduled work that survives a crash   | Yes                                                                 |
