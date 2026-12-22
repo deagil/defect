@@ -12,7 +12,13 @@
       "ignoreDependencies": ["@effect/language-service"]
     },
     "apps/web": {
-      "entry": ["src/routes/**/*.tsx", "{src/,}components/ui/*.tsx", "{src/,}lib/utils.ts", "{src/,}hooks/*.ts"],
+      "entry": [
+        "src/routes/**/*.tsx",
+        "{src/,}components/ui/*.tsx",
+        "{src/,}lib/utils.ts",
+        "{src/,}lib/highlighter.tsx",
+        "{src/,}hooks/*.ts"
+      ],
       "project": ["**/*.{ts,tsx}"],
       "ignoreDependencies": [
         "@ui-sdk/core",
