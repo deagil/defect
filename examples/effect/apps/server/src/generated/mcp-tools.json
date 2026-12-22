@@ -80,7 +80,7 @@
     },
     {
       "name": "invoices.list",
-      "description": "The invoices the caller may see: their own, and every one for people who approve or cancel them.",
+      "description": "The invoices the caller may see: their own, and every one for people who approve or cancel them. Only the latter get the payment note.",
       "inputSchema": {
         "type": "object",
         "properties": {

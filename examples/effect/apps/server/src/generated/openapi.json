@@ -1894,6 +1894,16 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "paymentNote": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -2256,7 +2266,7 @@
             }
           }
         },
-        "summary": "The invoices the caller may see: their own, and every one for people who approve or cancel them."
+        "summary": "The invoices the caller may see: their own, and every one for people who approve or cancel them. Only the latter get the payment note."
       }
     },
     "/api/v1/invoices/{invoiceId}/payment": {

@@ -4,12 +4,12 @@
     "checks/dependency-cruiser.mjs": "8bbcc12f054d8dd1589ed660d21b6fd19846ebadb09e5f00b8cb48f2698673c2",
     "checks/knip.json": "c65c05465228bb02405e4a3de048b72c7b2a1861f65d8d1ca8c789d0c99c2b12",
     "checks/oxlintrc.json": "37c61ab2e667e01ee3bf35fb4aa054a3058b9aa0d677d84e1ccc3d45eb932b1f",
-    "checks/scripts/check-contracts.ts": "135c31e280aa2e9ade3175abdbb61807c70c8a16aa93f82970ff851ee052fae1",
+    "checks/scripts/check-contracts.ts": "32fb85e783af7b3f5488aed92a603176636a412f33498829f01c13f6b4ea669b",
     "checks/scripts/check-determinism.ts": "0b8f57880899411d23859fd1b16deced8eaf95959f4f7db74624af276ec22c22",
     "checks/scripts/check-lock.ts": "b34eb2e0e36e1fc00f8e41a6eb9d2816c4a63c5d70ee1dc87e27c7443a4aec02",
     "checks/scripts/check-migrations.ts": "95d6cac8a8aedc5619bce2cefb0819d83f16f9b0a44cbc644abf4238ae73a7cf",
     "checks/scripts/check-primitives.ts": "ba29cb66825b9e826c986b7a56f9130ac4fc6abf59ccbc71f657238fb0e03171",
-    "checks/scripts/check-structure.ts": "0dc1424489eec957deebef34002ffda6e7a4a0b16599b3c592287e96b500719d",
+    "checks/scripts/check-structure.ts": "5492144b305ee25f208c6f59c9d430a8d647a76f3ede2e362614debb2b2696f8",
     "checks/scripts/install-hooks.ts": "598e4b94262e009e444e0c502812a96a22934e6c3dd0e699cd704b69803712d4",
     "checks/scripts/quality.ts": "e3ad010a1d82a844fd23900f7f7f2ffae7cea24ddee27230620f7e4cb5ba7704"
   }

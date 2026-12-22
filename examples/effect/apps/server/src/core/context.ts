@@ -1,4 +1,5 @@
 import { Context, Effect } from "effect";
+import type { Reach } from "./rules.js";
 import type { Reader, TrackedDb } from "./tracked-db.js";
 // dstack:feature workflows
 import type { WorkflowEngine } from "effect/workflow";
@@ -86,5 +87,11 @@ export const startWorkflow = <Input>(workflow: WorkflowRef<Input>, input: Input)
   Effect.flatMap(Effects, (effects) => effects.startWorkflow(workflow, input));
 // dstack:end workflows
 
+/**
+ * What access rules know about this call. For `select` and `recordHistory`, not for handlers.
+ * @effect-leakable-service
+ */
+export class Sight extends Context.Service<Sight, { readonly raw: Reader; readonly reach: Reach }>()("dstack/Sight") {}
+
 /** Everything the runner may provide. */
-export type CallServices = Db | ReadDb | CurrentActor | CurrentRequest | Effects;
+export type CallServices = Db | ReadDb | CurrentActor | CurrentRequest | Effects | Sight;
