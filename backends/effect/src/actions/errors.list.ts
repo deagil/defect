@@ -1,7 +1,8 @@
-import { desc, eq } from "drizzle-orm";
+import { and, eq, getColumns } from "drizzle-orm";
 import { Schema } from "effect";
 import { defineAction } from "../core/action.js";
 import { ReadDb } from "../core/context.js";
+import { descending, paged, pageInput, pageOutput } from "../core/paging.js";
 import { permission } from "../core/record-access.js";
 import { errorGroups, errorLog } from "../db/platform-schema.js";
 
@@ -27,6 +28,12 @@ const Occurrence = Schema.Struct({
   context: Schema.Unknown,
 });
 
+const toGroup = (group: typeof errorGroups.$inferSelect) => ({
+  ...group,
+  firstSeen: group.firstSeen.toISOString(),
+  lastSeen: group.lastSeen.toISOString(),
+});
+
 export const errorsList = defineAction({
   name: "errors.list",
   kind: "read",
@@ -34,40 +41,44 @@ export const errorsList = defineAction({
   access: permission("errors.read"),
   description:
     "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. " +
-    "Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId " +
-    "matches dstack.action_log.request_id, and traceId the trace.",
+    "Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each " +
+    "occurrence's requestId matches dstack.action_log.request_id, and traceId the trace. A group whose error " +
+    "happens again moves to the first page.",
   input: Schema.Struct({
     fingerprint: Schema.optionalKey(Schema.String),
-    limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
+    ...pageInput,
   }),
-  output: Schema.Struct({ groups: Schema.Array(Group), occurrences: Schema.Array(Occurrence) }),
-  handler: function* (input) {
+  output: Schema.Struct({ groups: Schema.Array(Group), occurrences: Schema.Array(Occurrence), ...pageOutput }),
+  handler: function* ({ fingerprint, ...page }) {
     const db = yield* ReadDb;
-    const limit = input.limit ?? 50;
-    const groupQuery = db.select().from(errorGroups);
-    const groups = yield* (
-      input.fingerprint ? groupQuery.where(eq(errorGroups.fingerprint, input.fingerprint)) : groupQuery
-    )
-      .orderBy(desc(errorGroups.lastSeen))
-      .limit(limit);
-    const occurrences = input.fingerprint
-      ? yield* db
-          .select()
+    if (fingerprint === undefined) {
+      const { rows, nextCursor } = yield* paged(
+        page,
+        descending(errorGroups.lastSeen, errorGroups.fingerprint),
+        ({ key, after, orderBy, limit }) =>
+          db
+            .select({ ...getColumns(errorGroups), pageKey: key })
+            .from(errorGroups)
+            .where(after)
+            .orderBy(...orderBy)
+            .limit(limit),
+      );
+      return { groups: rows.map(toGroup), occurrences: [], nextCursor };
+    }
+    const groups = yield* db.select().from(errorGroups).where(eq(errorGroups.fingerprint, fingerprint));
+    // Fewer than usual by default, because each has a stack.
+    const { rows, nextCursor } = yield* paged(
+      { limit: 20, ...page },
+      descending(errorLog.createdAt, errorLog.id),
+      ({ key, after, orderBy, limit }) =>
+        db
+          .select({ ...getColumns(errorLog), pageKey: key })
           .from(errorLog)
-          .where(eq(errorLog.fingerprint, input.fingerprint))
-          .orderBy(desc(errorLog.createdAt))
-          .limit(limit)
-      : [];
-    return {
-      groups: groups.map((group) => ({
-        ...group,
-        firstSeen: group.firstSeen.toISOString(),
-        lastSeen: group.lastSeen.toISOString(),
-      })),
-      occurrences: occurrences.map((occurrence) => ({
-        ...occurrence,
-        createdAt: occurrence.createdAt.toISOString(),
-      })),
-    };
+          .where(and(eq(errorLog.fingerprint, fingerprint), after))
+          .orderBy(...orderBy)
+          .limit(limit),
+    );
+    const occurrences = rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+    return { groups: groups.map(toGroup), occurrences, nextCursor };
   },
 });

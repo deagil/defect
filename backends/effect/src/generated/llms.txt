@@ -2,7 +2,7 @@
 
 Every path is under /api/v1. Writes need an Idempotency-Key header.
 
-- GET /errors: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.
+- GET /errors: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace. A group whose error happens again moves to the first page.
 - GET /health: Return API health.
 - POST /users/:userId/roles: Give a person a role. You can only give a role whose permissions you all hold.
 - GET /roles: Every role with its permissions and the ids of the people who hold it, and every permission the actions declare. A managed role follows the code and holds every permission.

@@ -8,6 +8,7 @@ import { toJson } from "./json.js";
 import { checkRoute, checkRoutes, type PathParams, type Route } from "./route.js";
 import { checkRateLimit, type RateLimit } from "./rate-limit.js";
 import type { Access, RecordAccess } from "./record-access.js";
+import { MAX_RESULT_BYTES } from "./result.js";
 
 type Kind = "read" | "write";
 type Auth = "public" | "session" | "link";
@@ -107,6 +108,11 @@ export type ActionSpec<
    * `src/rate-limit.ts`. `false` means no limit.
    */
   rateLimit?: RateLimit | false;
+  /**
+   * Refuses a larger result, as JSON, with `result_too_large`. Without it, a read may return 100 KB
+   * (`MAX_RESULT_BYTES`). Only for reads, since a write has already happened by then.
+   */
+  maxResultBytes?: K extends "read" ? number : never;
   /** Reads are not audited unless this is true. Writes are always audited. */
   auditRead?: boolean;
   handler: Handler<I, O, E["Type"], Y, S>;
@@ -134,6 +140,8 @@ export type ActionDef<R = unknown> = {
   redact: readonly string[];
   /** Undefined for the default. */
   rateLimit: RateLimit | false | undefined;
+  /** Null for a write, which has no limit. */
+  maxResultBytes: number | null;
   auditRead: boolean;
   prepare: (raw: unknown) => Effect.Effect<Prepared<R>, InvalidInput>;
 };
@@ -202,6 +210,7 @@ export function defineAction<
     events: spec.events ?? [],
     redact,
     rateLimit: spec.rateLimit,
+    maxResultBytes: spec.kind === "read" ? (spec.maxResultBytes ?? MAX_RESULT_BYTES) : null,
     auditRead: spec.auditRead ?? false,
     prepare: (raw) =>
       decode(raw).pipe(

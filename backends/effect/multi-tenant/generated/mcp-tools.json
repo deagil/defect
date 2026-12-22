@@ -2,17 +2,22 @@
   "tools": [
     {
       "name": "errors.list",
-      "description": "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.",
+      "description": "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace. A group whose error happens again moves to the first page.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "fingerprint": {
             "type": "string"
           },
+          "cursor": {
+            "type": "string",
+            "description": "The nextCursor of the page before. Leave it out for the first page."
+          },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 200
+            "maximum": 200,
+            "description": "How many to return at most."
           }
         },
         "additionalProperties": true
