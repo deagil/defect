@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { cancel, confirm, group, intro, isCancel, multiselect, note, outro, select, text } from "@clack/prompts";
 import { type Feature, features } from "./features.js";
+import { COMMAND, INSIDE_DSTACK, isInDstack, usualPlace } from "./place.js";
 import type { NewOptions, Runtime, Web } from "./index.js";
 
 /** What the flags already said. The rest is asked. */
@@ -31,8 +32,8 @@ export function asCommand(options: NewOptions): string {
   const added = options.features.filter((name) => !usualFeatures.includes(name));
   const left = usualFeatures.filter((name) => !options.features.includes(name));
   return [
-    `dstack new --name ${options.name}`,
-    options.dir === options.name ? "" : `--dir ${JSON.stringify(options.dir)}`,
+    `${COMMAND} new --name ${options.name}`,
+    options.dir === usualPlace(options.name) ? "" : `--dir ${JSON.stringify(options.dir)}`,
     `--web ${options.web} --runtime ${options.runtime}`,
     added.length > 0 ? `--with ${added.join(",")}` : "",
     left.length > 0 ? `--without ${left.join(",")}` : "",
@@ -57,7 +58,8 @@ export async function ask(
   given: Given,
   terminal: Terminal = {},
 ): Promise<{ options: NewOptions; install: boolean } | null> {
-  const place = given.dir ?? given.name;
+  const place = given.dir ?? (given.name === undefined ? undefined : usualPlace(given.name));
+  if (place !== undefined && isInDstack(place)) throw new Error(INSIDE_DSTACK);
   if (place !== undefined && existsSync(place)) throw new Error(`${place} already exists`);
   intro("dstack: a new app", terminal);
   try {
@@ -72,8 +74,8 @@ export async function ask(
                 defaultValue: "my-app",
                 validate: (value) => {
                   const name = value || "my-app";
-                  const taken = given.dir === undefined && existsSync(name);
-                  return nameProblem(name) ?? (taken ? `There is already something called ${name} here` : undefined);
+                  const taken = given.dir === undefined && existsSync(usualPlace(name));
+                  return nameProblem(name) ?? (taken ? `${usualPlace(name)} already exists` : undefined);
                 },
               })
             : known(given.name),
@@ -131,7 +133,7 @@ export async function ask(
     const tool = answers.runtime === "bun" ? "bun" : "pnpm";
     const install = await confirm({ ...terminal, message: `Install its packages now, with ${tool}?` });
     if (isCancel(install)) stop();
-    return { options: { ...answers, dir: given.dir ?? answers.name }, install };
+    return { options: { ...answers, dir: given.dir ?? usualPlace(answers.name) }, install };
   } catch (error) {
     if (!(error instanceof Stopped)) throw error;
     cancel("Stopped. Nothing was made.", terminal);

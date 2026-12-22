@@ -1,3 +1,4 @@
+import { COMMAND } from "./place.js";
 import type { NewOptions, Runtime } from "./index.js";
 
 const POSTGRES = `    services:
@@ -232,7 +233,11 @@ HTTP, SQL and workflows are still marked unstable. Upgrade them deliberately.
 2. Run \`${options.runtime === "bun" ? "bun" : "pnpm"} install\`.
 3. Run \`${run} dev\`, and open http://localhost:3000${options.features.includes("docs") ? ". The API reference is at /docs" : ""}.
 
-\`dstack features\` lists what the app has. Add or remove one with \`dstack add\` or \`dstack remove\`.
+In this folder, this adds a feature. \`remove\` takes one out, and \`features\` lists them:
+
+\`\`\`sh
+${COMMAND} add workflows
+\`\`\`
 
 ## Who can do what
 
