@@ -17,7 +17,9 @@ import { ok } from "../../src/core/result.js";
 import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core/logs.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
+// dstack:feature workflows
 import { actionStep, AppActions, defineWorkflow } from "../../src/core/workflow.js";
+// dstack:end workflows
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import {
@@ -421,10 +423,25 @@ describe("runAction", () => {
     await pool.query("UPDATE dstack.action_log SET created_at = now() - interval '10 days'");
     await pool.query("UPDATE dstack.change_log SET created_at = now() - interval '10 days'");
     await run("items.add", { id: "two" }, "b");
-    const days = { actionLogDays: 5, changeLogDays: 5, eventLogDays: 30, workflowRunsDays: 30 };
+    const days = {
+      actionLogDays: 5,
+      changeLogDays: 5,
+      eventLogDays: 30,
+      workflowRunsDays: 30,
+      idempotencyKeysDays: 30,
+    };
     expect(await runtime.runPromise(applyRetention(days))).toBe(2);
     expect(await db.select({ action: actionLog.action }).from(actionLog)).toHaveLength(1);
     expect(await db.select().from(eventLog)).toHaveLength(2);
+  });
+
+  it("leaves cleanup to the instance that holds the lock", async () => {
+    const other = await pool.connect();
+    await other.query("SELECT pg_advisory_lock(hashtextextended('dstack_cleanup', 0))");
+    const days = { actionLogDays: 0, changeLogDays: 0, eventLogDays: 0, workflowRunsDays: 0, idempotencyKeysDays: 0 };
+    expect(await runtime.runPromise(applyRetention(days))).toBeNull();
+    await other.query("SELECT pg_advisory_unlock_all()");
+    other.release();
   });
 });
 
@@ -435,6 +452,7 @@ const addUsers = (pool: ReturnType<typeof createPool>) =>
      SELECT id, id, id || '@example.com', true, now(), now() FROM unnest(ARRAY['alice', 'bob', 'mallory']) AS id`,
   );
 
+// dstack:feature workflows
 const returned: number[] = [];
 const addInWorkflow = defineWorkflow({
   name: "add-in-workflow",
@@ -501,3 +519,4 @@ describe("actionStep", () => {
     await runtime.dispose();
   });
 });
+// dstack:end workflows

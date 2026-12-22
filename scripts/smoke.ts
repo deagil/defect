@@ -1,7 +1,7 @@
 // Makes an app the way a person would, then runs its full gate:
 //   tsx scripts/smoke.ts --backend classic --web none --runtime node [--without docs] [--round-trip mcp]
 // With --round-trip, it then removes each feature named, runs the full gate again, adds them back,
-// and checks the app is exactly as it was.
+// and checks every file but the lockfile is exactly as it was.
 // Needs DATABASE_URL, and a built CLI (pnpm --filter dstack build).
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -44,7 +44,9 @@ if (roundTrip.length > 0) {
   gate();
   for (const feature of roundTrip) run("node", [cli, "add", feature], app);
   install();
-  const changed = run("git", ["status", "--porcelain"], app).trim();
+  // The package manager may resolve transitive versions differently when packages come back, so
+  // lockfiles are left out. Every package.json, which dstack writes, must be exactly as it was.
+  const changed = run("git", ["status", "--porcelain", "--", ".", ":!pnpm-lock.yaml", ":!bun.lock"], app).trim();
   if (changed) {
     console.error(`Adding the features back did not restore the app:\n${changed}`);
     process.exit(1);

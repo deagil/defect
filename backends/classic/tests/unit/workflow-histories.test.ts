@@ -10,6 +10,11 @@ type Handler = Parameters<typeof defineWorkflow>[0]["handler"];
 const workflowOf = (handler: Handler) => defineWorkflow({ name: "w", input: z.object({}), key: () => "w", handler });
 
 describe("workflow histories", () => {
+  // A new app has no workflows yet, and vitest fails a suite with no tests.
+  it.runIf(workflows.length === 0)("has no workflows yet", () => {
+    expect(histories).toEqual([]);
+  });
+
   it.each(workflows.map((workflow) => [workflow.name]))("%s has a saved history", (name) => {
     expect(histories.some(({ history }) => history.workflow === name)).toBe(true);
   });

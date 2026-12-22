@@ -130,6 +130,12 @@ const CLUSTER_ENV = `# With servers on more than one machine: each one's address
 # CLUSTER_SECRET=
 `;
 
+/** The workflows feature takes the cluster settings in and out with the engine. */
+export function envExample(backend: NewOptions["backend"]): string {
+  if (backend === "classic") return ENV_EXAMPLE;
+  return `${ENV_EXAMPLE}# dstack:feature workflows\n${CLUSTER_ENV}# dstack:end workflows\n`;
+}
+
 function rootPackage(options: NewOptions): string {
   const isBun = options.runtime === "bun";
   const runner = isBun ? "bun" : "tsx";
@@ -223,7 +229,7 @@ export function appFiles(options: NewOptions): Record<string, string> {
   return {
     ".oxfmtrc.json": FORMAT_CONFIG,
     ".prettierignore": FORMAT_IGNORE,
-    ".env.example": options.backend === "effect" ? ENV_EXAMPLE + CLUSTER_ENV : ENV_EXAMPLE,
+    ".env.example": envExample(options.backend),
     ".github/workflows/ci.yml": ciWorkflow(isBun),
     ".gitignore": GITIGNORE,
     "README.md": readme(options),

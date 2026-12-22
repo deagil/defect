@@ -3,7 +3,9 @@ import { toJson } from "./json.js";
 import type { Via } from "../db/platform-schema.js";
 import { err, ok, type Result } from "./result.js";
 import type { ReadDb, TrackedDb } from "./tracked-db.js";
+// dstack:feature workflows
 import type { WorkflowRef } from "./workflow.js";
+// dstack:end workflows
 
 /** The actor is a string in session actions, because the runner refuses them without one. */
 type BaseContext<Actor> = { actorId: Actor; requestId: string };
@@ -15,8 +17,10 @@ export type WriteContext<Actor extends string | null = string | null> = BaseCont
   idempotencyKey: string;
   /** Stores a domain event in the same transaction. The name must be listed in `events`. */
   emit: (event: string, payload: unknown) => void;
+  // dstack:feature workflows
   /** Starts a workflow if, and only if, this action commits. The same workflow key never starts twice. */
   startWorkflow: <I>(workflow: WorkflowRef<I>, input: I) => void;
+  // dstack:end workflows
 };
 
 /**

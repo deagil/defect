@@ -1,13 +1,19 @@
 import { once } from "node:events";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+// dstack:feature workflows
 import { actions } from "./actions/index.js";
+// dstack:end workflows
 import { createAuth } from "./auth.js";
+import { startCleanup } from "./core/logs.js";
 import { err } from "./core/result.js";
+// dstack:feature workflows
 import { startWorkflowRuntime } from "./core/workflow-runtime.js";
+// dstack:end workflows
 import { createDb, createPool } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
+import { retention } from "./retention.js";
 import { bodyLimit } from "./surfaces/body-limit.js";
 import { createChatApp } from "./surfaces/chat.js";
 import { createHttpApp, sendResult } from "./surfaces/http.js";
@@ -15,7 +21,9 @@ import { createHttpApp, sendResult } from "./surfaces/http.js";
 import { createMcpApp } from "./surfaces/mcp.js";
 // dstack:end mcp
 import { createWebhookApp } from "./surfaces/webhooks.js";
+// dstack:feature workflows
 import { workflows } from "./workflows/index.js";
+// dstack:end workflows
 
 type Listener = { stop: () => Promise<void> };
 type BunServe = (options: { hostname: string; port: number; fetch: Hono["fetch"] }) => Listener;
@@ -50,7 +58,10 @@ export async function startServer(): Promise<Listener> {
   const pool = createPool(env.databaseUrl);
   const db = createDb(pool);
   const auth = createAuth(db, env.authSecret, env.authUrl);
+  const cleanup = startCleanup(db, retention);
+  // dstack:feature workflows
   const runtime = await startWorkflowRuntime({ databaseUrl: env.databaseUrl, db, actions, workflows });
+  // dstack:end workflows
 
   const app = new Hono();
   app.use(bodyLimit());
@@ -75,7 +86,10 @@ export async function startServer(): Promise<Listener> {
     // Order matters: finish requests, then workflow steps, then close the database they use.
     stop: async () => {
       await listener.stop();
+      // dstack:feature workflows
       await runtime.stop();
+      // dstack:end workflows
+      cleanup.stop();
       await pool.end();
     },
   };

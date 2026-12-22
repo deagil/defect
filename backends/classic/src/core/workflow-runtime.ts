@@ -1,10 +1,9 @@
 import { DBOS, DBOSClient } from "@dbos-inc/dbos-sdk";
-import { eq, lt } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import type { Database } from "../db/client.js";
-import { idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
+import { workflowRuns } from "../db/platform-schema.js";
 import type { ActionRegistry } from "./action.js";
-import { applyRetention } from "./logs.js";
 import { runAction } from "./runner.js";
 import { bindWorkflowEnqueuer, type WorkflowContext, type WorkflowDef } from "./workflow.js";
 
@@ -51,14 +50,6 @@ function contextFor(workflow: WorkflowDef, db: Database, actions: ActionRegistry
       }),
     patch: (name) => DBOS.patch(name),
     sleep: (ms) => DBOS.sleep(ms),
-    platform: {
-      pruneIdempotencyKeys: async (olderThanDays) => {
-        const cutoff = new Date(Date.now() - olderThanDays * 86_400_000);
-        const removed = await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, cutoff));
-        return removed.rowCount ?? 0;
-      },
-      applyRetention: (retention) => applyRetention(db, retention),
-    },
   };
 }
 
