@@ -1,9 +1,10 @@
 import { eq, sql } from "drizzle-orm";
 import { pgTable, text } from "drizzle-orm/pg-core";
-import { Effect, Layer, ManagedRuntime, Schema } from "effect";
+import { Layer, ManagedRuntime, Schema } from "effect";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // dstack:feature workflows
+import { Effect } from "effect";
 import { startWorkflow } from "../../src/core/context.js";
 import { appActions, defineWorkflow } from "../../src/core/workflow.js";
 import { workflowEngineLayer } from "../../src/core/workflow-engine.js";
