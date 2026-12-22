@@ -1,7 +1,9 @@
 import { existsSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { cancel, confirm, group, intro, isCancel, multiselect, note, outro, select, text } from "@clack/prompts";
-import { type Feature, features } from "./features.js";
+import { needsGenerate } from "./change-feature.js";
+import type { Feature } from "./features/feature.js";
+import { features, withRequired } from "./features/index.js";
 import { COMMAND, INSIDE_DSTACK, isInDstack, usualPlace } from "./place.js";
 import type { NewOptions, Runtime, Web } from "./index.js";
 
@@ -118,10 +120,10 @@ export async function ask(
             ? multiselect<string>({
                 ...terminal,
                 message: "What should it have? Space to switch, enter to go on. You can add or remove these later.",
-                options: serverFeatures.map(({ name, title, summary }) => ({
+                options: serverFeatures.map(({ name, title, summary, requires = [] }) => ({
                   value: name,
                   label: title,
-                  hint: summary,
+                  hint: requires.length > 0 ? `${summary}. Also adds ${requires.join(" and ")}` : summary,
                 })),
                 initialValues: usualFeatures,
                 required: false,
@@ -133,12 +135,18 @@ export async function ask(
     const tool = answers.runtime === "bun" ? "bun" : "pnpm";
     const install = await confirm({ ...terminal, message: `Install its packages now, with ${tool}?` });
     if (isCancel(install)) stop();
-    return { options: { ...answers, dir: given.dir ?? usualPlace(answers.name) }, install };
+    const chosen = withRequired(answers.features);
+    return { options: { ...answers, features: chosen, dir: given.dir ?? usualPlace(answers.name) }, install };
   } catch (error) {
     if (!(error instanceof Stopped)) throw error;
     cancel("Stopped. Nothing was made.", terminal);
     return null;
   }
+}
+
+/** Whether a new app has to write its own generated/, because its actions are not the usual ones. */
+export function specIsStale({ name, dir, runtime, multiTenant = false, features: chosen }: NewOptions): boolean {
+  return needsGenerate({ app: dir, manifest: { name, runtime, multiTenant, features: {} }, options: {} }, chosen);
 }
 
 /** The last thing on the screen: what to run next, and how to make the same app again. */
@@ -149,7 +157,7 @@ export function finish(options: NewOptions, installed: boolean, terminal: Termin
   const steps = [
     "Open Docker, which runs the database",
     `cd ${options.dir}`,
-    ...(installed ? [] : [`${tool} install`]),
+    ...(installed ? [] : [`${tool} install`, ...(specIsStale(options) ? [`${tool} spec:generate`] : [])]),
     `${tool} dev`,
     ...(page === undefined ? [] : [`Open http://localhost:3000${page}`]),
   ];

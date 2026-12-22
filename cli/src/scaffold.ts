@@ -4,7 +4,9 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, dirname, join, resolve } from "node:path";
 import { appFiles } from "./app-files.js";
 import { writeLock } from "./checks-lock.js";
-import { addFeature, features, removeFeature, writeManifest } from "./features.js";
+import { addFeature, removeFeature, writeManifest } from "./change-feature.js";
+import { features, withRequired } from "./features/index.js";
+import { editPackage } from "./package-json.js";
 import { INSIDE_DSTACK, isInDstack, repoRoot } from "./place.js";
 import type { NewOptions } from "./index.js";
 import { applyTenancy } from "./tenancy.js";
@@ -12,21 +14,8 @@ import { applyTenancy } from "./tenancy.js";
 const SKIP = new Set(["node_modules", "dist", ".next", ".output", ".tanstack"]);
 const TEMPLATE_NAME = "dstack-app";
 
-type Manifest = {
-  name: string;
-  scripts: Record<string, string>;
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-};
-
 function copy(from: string, to: string): void {
   cpSync(join(repoRoot, from), to, { recursive: true, filter: (source) => !SKIP.has(basename(source)) });
-}
-
-function editManifest(path: string, edit: (manifest: Manifest) => void): void {
-  const manifest: Manifest = JSON.parse(readFileSync(path, "utf8"));
-  edit(manifest);
-  writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 function replaceName(path: string, name: string): void {
@@ -51,7 +40,7 @@ function writeServer(target: string, options: NewOptions): void {
   const generated = join(server, "multi-tenant/generated");
   if (options.multiTenant) cpSync(generated, join(server, "src/generated"), { recursive: true });
   rmSync(join(server, "multi-tenant"), { recursive: true });
-  editManifest(join(server, "package.json"), (manifest) => {
+  editPackage(join(server, "package.json"), (manifest) => {
     manifest.name = `@${options.name}/server`;
     if (options.runtime === "bun") {
       manifest.scripts = { ...manifest.scripts, ...bunScripts };
@@ -100,7 +89,9 @@ export function scaffold(options: NewOptions): void {
     features: Object.fromEntries(serverFeatures.map((name) => [name, {}])),
     ...(options.multiTenant ? { multiTenant: true } : {}),
   });
-  for (const name of serverFeatures) if (!options.features.includes(name)) removeFeature(target, name);
+  // What requires a feature goes before it.
+  const wanted = withRequired(options.features);
+  for (const name of withRequired(serverFeatures).toReversed()) if (!wanted.includes(name)) removeFeature(target, name);
   if (options.web !== "none") addFeature(target, "web", { template: options.web });
   writeLock(target);
 

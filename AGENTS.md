@@ -17,7 +17,7 @@ This file is the operating manual for coding agents in a dstack repository or a 
 - Durable or multi-step work: `apps/server/src/workflows/`, then add it to `workflows/index.ts` and save a history. Run `npx --allow-git=root github:deagil/stack add workflows` first if the app has no `workflows/` folder.
 - New webhook: an entry in `apps/server/src/surfaces/webhook-sources.ts`.
 - New protocol: `apps/server/src/surfaces/`. Call the action runner. Put no business rule there.
-- New table: `apps/server/src/db/schema.ts` and the next numbered file in `db/migrations/`. A test compares the two.
+- New table: `apps/server/src/db/schema.ts` and the next numbered file in `db/migrations/`. A test compares the two. The folders in there belong to dstack and its features.
 - UI: `apps/web/`. Use the generated client and TanStack Query.
 
 <!-- dstack:multi-tenant -->

@@ -76,7 +76,7 @@ void describe("dstack new, step by step", () => {
         web: "tanstack",
         runtime: "bun",
         multiTenant: false,
-        features: ["mcp", "docs"],
+        features: ["docs", "mcp"],
       },
       install: true,
     });
@@ -88,8 +88,8 @@ void describe("dstack new, step by step", () => {
       [/web app/, DOWN, ENTER],
       [/runs it/, DOWN, ENTER],
       [/for\?/, DOWN, ENTER],
-      // Off with MCP, past the docs and passkeys, on with workflows.
-      [/should it have/, SPACE, DOWN, DOWN, DOWN, SPACE, ENTER],
+      // Past the docs, off with MCP, past traces and passkeys, on with workflows.
+      [/should it have/, DOWN, SPACE, DOWN, DOWN, DOWN, SPACE, ENTER],
       [/Install.*pnpm/, "n"],
     ]);
     assert.ok(result);
