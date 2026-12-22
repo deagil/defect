@@ -19,15 +19,17 @@ import {
   // dstack:end workflows
 } from "../db/platform-schema.js";
 import { type ActionDef, type ActionRegistry, findAction, type Prepared, type RunRequest } from "./action.js";
-import { CurrentActor, CurrentRequest, Db, Effects, ReadDb } from "./context.js";
+import { CurrentActor, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
 import { reportError } from "./errors.js";
 import { Conflict, Forbidden, toAppError } from "./failures.js";
 import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
+import { writeGuard } from "./field-access.js";
 import { checkRecord, limitRows } from "./record-access.js";
+import type { Reach } from "./rules.js";
 import { currentTraceId } from "./trace.js";
 import { err, ok, type Result } from "./result.js";
-import { type Executor, type Reader, type RecordChange, trackWrites } from "./tracked-db.js";
+import { type Executor, type RecordChange, trackWrites } from "./tracked-db.js";
 
 function redactedValues(action: ActionDef, input: unknown): Set<string> {
   const values = new Set<string>();
@@ -117,24 +119,27 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
   return rows.length > 0;
 });
 
-/**
- * What this call may touch: the transaction, limited by the access rules, after checking the
- * caller against the record the action is about.
- */
-const limited = Effect.fn("limited")(function* (tx: Executor, action: ActionDef, input: unknown, request: RunRequest) {
+/** What this call may touch, after checking the caller against the record the action is about. */
+const reachOf = Effect.fn("reachOf")(function* (tx: Executor, action: ActionDef, input: unknown, request: RunRequest) {
   const { access } = action;
   const asker = {
     id: request.actorId,
     grants: request.grants,
   };
   const everyRow = access !== "public" && access.kind === "permission" ? access.everyRow : [];
-  if (access === "public" || access.kind !== "record") return limitRows(tx, { asker, everyRow });
-  return limitRows(tx, { asker, everyRow, record: yield* checkRecord(tx, access, input, asker) });
+  if (access === "public" || access.kind !== "record") return { asker, everyRow };
+  return { asker, everyRow, record: yield* checkRecord(tx, access, input, asker) };
 });
 
 /** The services every handler gets for one call. Writes get `Db` and `Effects` as well. */
-function callContext(request: RunRequest, db: Reader, idempotencyKey: string | null): Context.Context<never> {
-  const base = Context.make(ReadDb, db).pipe(
+function callContext(
+  request: RunRequest,
+  raw: Executor,
+  reach: Reach,
+  idempotencyKey: string | null,
+): Context.Context<never> {
+  const base = Context.make(ReadDb, limitRows(raw, reach)).pipe(
+    Context.add(Sight, { raw, reach }),
     Context.add(CurrentRequest, {
       id: request.requestId,
       actorId: request.actorId,
@@ -181,8 +186,9 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
   const engine = yield* WorkflowEngine.WorkflowEngine;
   const runs: { runId: string; workflow: string }[] = [];
   // dstack:end workflows
-  const scoped = yield* limited(tx, action, prepared.input, request);
-  const db = trackWrites(scoped, changes, secrets);
+  const raw = tx;
+  const reach = yield* reachOf(raw, action, prepared.input, request);
+  const db = trackWrites(limitRows(raw, reach), changes, secrets, writeGuard(raw, reach));
   const effects = Context.make(Effects, {
     emit: (event, payload) =>
       Effect.sync(() => {
@@ -201,7 +207,9 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
       ),
     // dstack:end workflows
   });
-  const value = yield* prepared.run(Context.mergeAll(callContext(request, db, key), Context.make(Db, db), effects));
+  const value = yield* prepared.run(
+    Context.mergeAll(callContext(request, raw, reach, key), Context.make(Db, db), effects),
+  );
 
   const log = logRow(action, prepared.input, ok(value), request, startedAt, yield* currentTraceId);
   yield* tx.insert(actionLog).values(log);
@@ -270,11 +278,12 @@ const perform = Effect.fn("perform")(function* <R>(
   }
   if (action.kind === "read") {
     const prepared = yield* action.prepare(rawInput);
-    const rows = (tx: Executor) => limited(tx, action, prepared.input, request);
-    return yield* db.transaction(
-      (tx) => Effect.flatMap(rows(tx), (reader) => prepared.run(callContext(request, reader, null))),
-      { accessMode: "read only" },
-    );
+    const within = (raw: Executor) =>
+      Effect.flatMap(reachOf(raw, action, prepared.input, request), (reach) =>
+        prepared.run(callContext(request, raw, reach, null)),
+      );
+    const work = within;
+    return yield* db.transaction(work, { accessMode: "read only" });
   }
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;

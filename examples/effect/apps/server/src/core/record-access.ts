@@ -1,12 +1,25 @@
-import { and, eq, is, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, type InferSelectModel, is, or, type SQL, sql } from "drizzle-orm";
+import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { PgTable } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
+import type { Sight } from "./context.js";
+import {
+  type Hideable,
+  refuseHidden,
+  refuseHiddenFields,
+  refuseWholeRow,
+  type Seen,
+  selectSeen,
+  type SelectOptions,
+} from "./field-access.js";
+import { ALWAYS_SHOWN, covers, type Fields, type Reach, register, rowFilter, type Rules } from "./rules.js";
 import { Forbidden, notFound } from "./failures.js";
 import {
   type Asker,
   beside,
   columnOf,
   type having,
+  type Key,
   type Match,
   matches,
   reaches,
@@ -22,20 +35,12 @@ type Rule<T extends PgTable> = {
   when?: Match<T>;
   /** Only records beside which these rows exist. */
   has?: readonly ReturnType<typeof having>[];
-  view: "all";
-  edit?: "all";
+  /** The fields they see: `"all"`, a list, or `allExcept("bankDetails")`. */
+  view: Fields<T>;
+  /** The fields they may change. */
+  edit?: Fields<T>;
   /** Other things they may do with the record, such as `approve`. */
   can?: readonly string[];
-};
-
-/** The rules of one table. `A` is every ability its rules name. */
-export type Rules<A extends string = string> = {
-  table: PgTable;
-  name: string;
-  permissions: readonly string[];
-  abilities: readonly A[];
-  /** The condition on a row of `source`, which is the table or an alias of it. */
-  allows: (source: PgTable, ability: string, asker: Asker) => SQL;
 };
 
 /** An action on one record. `param` is the input that holds its id. */
@@ -57,18 +62,6 @@ export const permission = (name: string, options: { everyRow?: readonly PgTable[
 
 type AbilityOf<R> = { [K in keyof R]: R[K] extends { can: readonly (infer A)[] } ? A : never }[keyof R] & string;
 
-// By name, since an alias of a table is another object.
-const ruled = new Map<string, Rules>();
-
-/** The table's own name, also when `source` is an alias of it. */
-function originalName(source: PgTable): string {
-  const name: unknown = Reflect.get(source, Symbol.for("drizzle:OriginalName"));
-  const schema: unknown = Reflect.get(source, Symbol.for("drizzle:Schema"));
-  return typeof schema === "string" ? `${schema}.${String(name)}` : String(name);
-}
-
-export const rulesFor = (source: PgTable): Rules | undefined => ruled.get(originalName(source));
-
 /**
  * Who can see and change the rows of a table. Each rule adds access, and none takes it away.
  *
@@ -81,41 +74,64 @@ export const rulesFor = (source: PgTable): Rules | undefined => ruled.get(origin
  * action. Paths are checked against the foreign keys here, so a wrong one stops the server.
  * @public Apps call this from their access rules.
  */
-export function defineAccess<T extends PgTable, const R extends Record<string, Rule<T>>>(table: T, rules: R) {
+export function defineAccess<T extends PgTable, const R extends Record<string, Rule<T>>>(
+  table: T,
+  rules: R,
+  options: {
+    /** Fields no rule names. Only rules with `"all"` or `allExcept` show them. */
+    unlisted?: readonly Key<T>[];
+  } = {},
+) {
   const name = recordTableName(table);
-  const resolved = Object.entries(rules).map(([key, rule]) => ({
-    rule,
-    who: [rule.who].flat().map((who: Who) => resolveWho(`${name}, rule ${key}`, table, who, rule.has ?? [])),
-  }));
-  const abilities = resolved.flatMap(({ rule }) => rule.can ?? []);
-  const permits = (rule: Rule<T>, ability: string) =>
-    ability === "view" || (ability === "edit" ? rule.edit !== undefined : (rule.can?.includes(ability) ?? false));
+  const each = Object.entries(rules).map(([key, rule]) => {
+    const who = [rule.who].flat().map((one: Who) => resolveWho(`${name}, rule ${key}`, table, one, rule.has ?? []));
+    const holds = (source: PgTable, asker: Asker): SQL =>
+      and(
+        or(...who.map((one) => reaches(source, one, asker))),
+        matches(source, rule.when ?? {}),
+        ...(rule.has ?? []).map((side) => beside(source, side, asker)),
+      ) ?? sql`false`;
+    const { view, edit, can = [] } = rule;
+    return { name: key, who, when: rule.when ?? {}, has: rule.has?.length ?? 0, view, edit, can, holds };
+  });
+  const keys = Object.keys(getTableColumns(table));
+  everyFieldNamed(name, keys, each, options.unlisted ?? []);
+  const either = (chosen: typeof each, source: PgTable, asker: Asker): SQL =>
+    or(...chosen.map((rule) => rule.holds(source, asker))) ?? sql`false`;
 
   const access: Rules<AbilityOf<R>> = {
     table,
     name,
-    permissions: resolved.flatMap(({ who }) => who.flatMap((each) => (each.kind === "permission" ? [each.name] : []))),
+    permissions: each.flatMap(({ who }) => who.flatMap((one) => (one.kind === "permission" ? [one.name] : []))),
     // The same names, as `AbilityOf` reads them from the rules.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    abilities: abilities as unknown as AbilityOf<R>[],
+    abilities: each.flatMap(({ can }) => can) as unknown as AbilityOf<R>[],
+    hideable: keys.filter((key) => each.some((rule) => !covers(rule.view, key))),
+    each,
+    allowsField: (source, ability, key, asker) =>
+      either(
+        each.filter((rule) => covers(rule[ability], key)),
+        source,
+        asker,
+      ),
     allows: (source, ability, asker) => {
-      const conditions = resolved
-        .filter(({ rule }) => permits(rule, ability))
-        .map(({ rule, who }) =>
-          and(
-            or(...who.map((each) => reaches(source, each, asker))),
-            matches(source, rule.when ?? {}),
-            ...(rule.has ?? []).map((side) => beside(source, side, asker)),
-          ),
-        );
-      return or(...conditions) ?? sql`false`;
+      const permits = (rule: (typeof each)[number]) =>
+        ability === "view" || (ability === "edit" ? rule.edit !== undefined : rule.can.includes(ability));
+      return either(each.filter(permits), source, asker);
     },
   };
-  ruled.set(name, access);
+  register(access);
   const on =
     (ability: string) =>
     <const P extends string>(param: P): RecordAccess<P> => ({ kind: "record", rules: access, ability, param });
   const list: ListAccess = { kind: "list", rules: access };
+
+  function select(query: SelectOptions & { everyField: true }): Rows<InferSelectModel<T>>;
+  function select(query?: SelectOptions): Rows<Seen<T, Hideable<T, R>>>;
+  function select(query: SelectOptions = {}): unknown {
+    return selectSeen(access, query);
+  }
+
   return {
     ...access,
     /** For an action that reads one record. `param` is the input holding its id. */
@@ -126,25 +142,36 @@ export function defineAccess<T extends PgTable, const R extends Record<string, R
     can: <const P extends string>(ability: AbilityOf<R>, param: P): RecordAccess<P> => on(ability)(param),
     /** For an action that lists records. Anyone signed in may call it, and sees what the rules show them. */
     list,
+    /**
+     * The rows the caller may see, each without the fields they may not. A field that some rule hides
+     * is optional in the type. Filtering or sorting by such a field leaves out rows where it is hidden.
+     */
+    select,
   };
 }
 
-/** What one call may touch, beyond the rules. */
-export type Reach = {
-  asker: Asker;
-  /** The record the runner has already let the caller act on. */
-  record?: { rules: Rules; id: string };
-  everyRow: readonly PgTable[];
-};
+type Rows<A> = Effect.Effect<A[], EffectDrizzleQueryError, Sight>;
 
-function rowFilter(source: unknown, ability: "view" | "edit", reach: Reach): SQL | undefined {
-  if (!is(source, PgTable)) return undefined;
-  const rules = rulesFor(source);
-  if (!rules || reach.everyRow.some((table) => recordTableName(table) === rules.name)) return undefined;
-  const visible = rules.allows(source, "view", reach.asker);
-  const allowed = ability === "view" ? visible : and(visible, rules.allows(source, ability, reach.asker));
-  const { record } = reach;
-  return record?.rules.name === rules.name ? or(eq(columnOf(source, "id"), record.id), allowed) : allowed;
+/**
+ * Once a rule names fields, every field must be named somewhere. So a new column stops the server
+ * until someone has said who may see it.
+ */
+function everyFieldNamed(
+  table: string,
+  keys: readonly string[],
+  rules: readonly { view: Fields<PgTable> }[],
+  unlisted: readonly string[],
+): void {
+  const lists = rules.flatMap(({ view }) => (view === "all" ? [] : ["allExcept" in view ? view.allExcept : view]));
+  if (lists.length === 0) return;
+  const decided = new Set([...lists.flat(), ...unlisted, ...ALWAYS_SHOWN]);
+  const undecided = keys.filter((key) => !decided.has(key));
+  if (undecided.length > 0) {
+    throw new Error(
+      `${table}: no rule says who can see ${undecided.join(", ")}. Add each to a rule's \`view\`, or to ` +
+        '`unlisted` if only rules with "all" or `allExcept` should show it.',
+    );
+  }
 }
 
 type Method = (...args: unknown[]) => unknown;
@@ -160,18 +187,34 @@ function call(target: object, name: string, ...args: unknown[]): object {
 // These return rows of a table whatever its filter says.
 const UNSAFE_JOINS = ["rightJoin", "fullJoin", "crossJoin", "leftJoinLateral", "innerJoinLateral", "crossJoinLateral"];
 
-function limitQuery(query: object, source: unknown, reach: Reach): object {
+/** What people may not see must not be in the answer, nor decide which rows are in it or their order. */
+const CLAUSES = ["where", "orderBy", "groupBy", "having"];
+
+function limitQuery(query: object, source: unknown, wholeRows: boolean, reach: Reach): object {
+  if (wholeRows) refuseWholeRow(source, reach);
   const filter = rowFilter(source, "view", reach);
-  if (filter) {
-    const where: Method = Reflect.get(query, "where").bind(query);
-    Reflect.set(query, "where", (condition: SQL | undefined) => where(and(filter, condition)));
-    where(filter);
+  for (const name of CLAUSES) {
+    const clause: Method = Reflect.get(query, name).bind(query);
+    Reflect.set(query, name, (...parts: unknown[]) => {
+      if (parts.some((part) => typeof part === "function")) throw new Error(`pass ${name} a value, not a function`);
+      refuseHidden(parts, reach);
+      return clause(...parts);
+    });
+    if (name === "where" && filter) {
+      Reflect.set(query, name, (condition: SQL | undefined) => {
+        refuseHidden(condition, reach);
+        return clause(and(filter, condition));
+      });
+      clause(filter);
+    }
   }
   for (const name of ["leftJoin", "innerJoin"]) {
     const join: Method = Reflect.get(query, name).bind(query);
-    Reflect.set(query, name, (other: unknown, on: SQL | undefined) =>
-      join(other, and(rowFilter(other, "view", reach), on)),
-    );
+    Reflect.set(query, name, (other: unknown, on: SQL | undefined) => {
+      if (wholeRows) refuseWholeRow(other, reach);
+      refuseHidden(on, reach);
+      return join(other, and(rowFilter(other, "view", reach), on));
+    });
   }
   for (const name of UNSAFE_JOINS) {
     const join: Method = Reflect.get(query, name).bind(query);
@@ -189,25 +232,40 @@ function limitQuery(query: object, source: unknown, reach: Reach): object {
 export function limitRows(tx: Executor, reach: Reach): Executor {
   const limited = {
     select: (...fields: unknown[]) => {
+      refuseHiddenFields(fields[0], reach);
       const builder = call(tx, "select", ...fields);
-      return { from: (source: unknown) => limitQuery(call(builder, "from", source), source, reach) };
+      return {
+        from: (source: unknown) => limitQuery(call(builder, "from", source), source, fields[0] === undefined, reach),
+      };
     },
     // Who may create a record is up to the action's own `access`.
-    insert: tx.insert.bind(tx),
+    insert: (table: unknown) => {
+      const builder = call(tx, "insert", table);
+      return {
+        values: (rows: object | object[]) => {
+          for (const row of [rows].flat()) refuseHidden(Object.values(row), reach);
+          return call(builder, "values", rows);
+        },
+      };
+    },
     update: (table: unknown) => ({
-      set: (values: unknown) => {
+      set: (values: object) => {
+        // Copying a hidden field into another would show it. Changing it in place does not.
+        for (const [key, value] of Object.entries(values)) {
+          refuseHidden(value, reach, is(table, PgTable) ? { table, key } : undefined);
+        }
         const query = call(call(tx, "update", table), "set", values);
-        return {
-          where: (condition: SQL | undefined) => call(query, "where", and(rowFilter(table, "edit", reach), condition)),
-        };
+        return { where: (condition: SQL | undefined) => changing(query, table, condition) };
       },
     }),
     delete: (table: unknown) => {
       const query = call(tx, "delete", table);
-      return {
-        where: (condition: SQL | undefined) => call(query, "where", and(rowFilter(table, "edit", reach), condition)),
-      };
+      return { where: (condition: SQL | undefined) => changing(query, table, condition) };
     },
+  };
+  const changing = (query: object, table: unknown, condition: SQL | undefined) => {
+    refuseHidden(condition, reach);
+    return call(query, "where", and(rowFilter(table, "edit", reach), condition));
   };
   // The same methods with the same results. Raw SQL is left out, since it cannot be limited.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
@@ -232,5 +290,5 @@ export const checkRecord = Effect.fn("checkRecord")(function* (
     const [allowed] = yield* row().where(and(isIt, rules.allows(table, ability, asker)));
     if (!allowed) return yield* new Forbidden({ message: `You can see ${id} but not ${ability} it` });
   }
-  return { rules, id };
+  return { name: rules.name, ability, id };
 });

@@ -2,7 +2,7 @@ import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { type Context, Effect, type Layer, Schema } from "effect";
 import type { databaseLayer } from "../db/client.js";
 import type { Via } from "../db/platform-schema.js";
-import type { CallServices, CurrentActor, CurrentRequest, Db, Effects, ReadDb } from "./context.js";
+import type { CallServices, CurrentActor, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
 import { assertDistinct, type ErrorClass, type Forbidden, InvalidInput } from "./failures.js";
 import { toJson } from "./json.js";
 import { checkRoute, checkRoutes, type PathParams, type Route } from "./route.js";
@@ -19,6 +19,7 @@ type InputCodec = Codec & { readonly fields: Schema.Struct.Fields };
 type Provided<K extends Kind, A extends Auth> =
   | ReadDb
   | CurrentRequest
+  | Sight
   | (K extends "write" ? Db | Effects : never)
   | (A extends "session" ? CurrentActor : never);
 

@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 const root = process.cwd();
 const committed = join(root, "apps/server/src/generated");
-const files = ["openapi.json", "mcp-tools.json", "events.json", "reference.md", "llms.txt", "client.ts"];
+const files = ["openapi.json", "mcp-tools.json", "events.json", "reference.md", "access.md", "llms.txt", "client.ts"];
 
 const scratch = mkdtempSync(join(tmpdir(), "dstack-contracts-"));
 const flags = "bun" in process.versions ? [] : ["--import", "tsx"];

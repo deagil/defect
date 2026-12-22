@@ -4,15 +4,16 @@ import { Cause, Clock, Effect, Layer, Schedule } from "effect";
 import { AppDb } from "../db/client.js";
 import { actionLog, changeLog, errorLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
 import { ReadDb } from "./context.js";
-import { columnOf } from "./links.js";
-import { rulesFor } from "./record-access.js";
+import { fieldsSeen } from "./field-access.js";
+import { rulesFor } from "./rules.js";
 import { reportError } from "./errors.js";
 import { type Executor, recordTableName } from "./tracked-db.js";
 
 /**
  * A record's changes, newest first. Yield it from a read action, whose permission decides who may
  * see the history: `yield* recordHistory(invoices, input.invoiceId)`.
- * For a table with access rules, a record the caller cannot see has no history.
+ * For a table with access rules, a record the caller cannot see has no history, and the fields they
+ * cannot see are left out of the rest.
  * Sensitive columns are already "[redacted]" in `before` and `after`.
  * @public Apps call this from their actions.
  */
@@ -22,14 +23,10 @@ export const recordHistory = Effect.fn("recordHistory")(function* (
   options: { limit?: number } = {},
 ) {
   const db = yield* ReadDb;
-  if (rulesFor(table)) {
-    const [seen] = yield* db
-      .select({ id: columnOf(table, "id") })
-      .from(table)
-      .where(eq(columnOf(table, "id"), recordId));
-    if (!seen) return [];
-  }
-  return yield* db
+  const rules = rulesFor(table);
+  const shown = rules ? yield* fieldsSeen(rules, recordId) : undefined;
+  if (shown === null) return [];
+  const changes = yield* db
     .select({
       createdAt: changeLog.createdAt,
       op: changeLog.op,
@@ -44,7 +41,18 @@ export const recordHistory = Effect.fn("recordHistory")(function* (
     .where(and(eq(changeLog.recordTable, recordTableName(table)), eq(changeLog.recordId, recordId)))
     .orderBy(desc(changeLog.createdAt), desc(changeLog.id))
     .limit(options.limit ?? 100);
+  if (!shown) return changes;
+  return changes.map((change) => ({
+    ...change,
+    before: onlyFields(change.before, shown),
+    after: onlyFields(change.after, shown),
+  }));
 });
+
+const onlyFields = (row: unknown, shown: readonly string[]): unknown =>
+  typeof row === "object" && row !== null
+    ? Object.fromEntries(Object.entries(row).filter(([key]) => shown.includes(key)))
+    : row;
 
 /** How long each log keeps its rows, in days. */
 export type Retention = {

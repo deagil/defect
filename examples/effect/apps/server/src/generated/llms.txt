@@ -6,7 +6,7 @@ Every path is under /api/v1. Writes need an Idempotency-Key header.
 - GET /health: Return API health.
 - POST /invoices/:invoiceId/approve: Approve an open invoice and start its payout.
 - POST /invoices/:invoiceId/cancel: Cancel an invoice that has not been paid. A payment already being taken is refunded.
-- GET /invoices: The invoices the caller may see: their own, and every one for people who approve or cancel them.
+- GET /invoices: The invoices the caller may see: their own, and every one for people who approve or cancel them. Only the latter get the payment note.
 - POST /invoices/:invoiceId/payment: Record that an approved invoice was paid.
 - POST /invoices/:invoiceId/problem: Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.
 - POST /users/:userId/roles: Give a person a role. You can only give a role whose permissions you all hold.

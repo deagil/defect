@@ -2,9 +2,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OpenApi } from "effect/http-api";
+import { accessRules } from "../access/index.js";
 import { actions } from "../actions/index.js";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import { type JsonSchema, typedClient } from "./generate-client.js";
+import { accessReference } from "./describe-access.js";
 import { type ErrorClass, ownErrors } from "./failures.js";
 import { API_PREFIX, toHttpApi } from "./http-api.js";
 import { jsonSchema } from "./json-schema.js";
@@ -137,6 +139,7 @@ export function generate(): void {
   write("mcp-tools.json", `${JSON.stringify({ tools }, null, 2)}\n`);
   write("events.json", `${JSON.stringify({ events: [...events].toSorted() }, null, 2)}\n`);
   write("reference.md", reference);
+  write("access.md", accessReference(accessRules));
   write("llms.txt", llms);
   write(
     "client.ts",

@@ -21,7 +21,7 @@ Use this skill when adding a business read or write, changing what the action lo
 - `kind: "read"` runs in a read-only transaction, so a write inside it fails.
 - `http` is the route under `/api/v1`. A read is a `GET`. Use the plural of the record, then its id: `GET /invoices`, `PATCH /invoices/:invoiceId`.
 - `access` says who may run it. If the action is about one record, use a rule from `access/`, such as `invoiceAccess.edit("invoiceId")`, and `invoiceAccess.list` for a list. Otherwise use `permission("…")`, a new one unless the action really is the same privilege.
-- Never filter by hand for what the caller may see. `Db` and `ReadDb` do it for every table with rules.
+- Never filter by hand for what the caller may see. `Db` and `ReadDb` do it for every table with rules. If some fields are hidden from some people, read the table with `select` of its rules, and make those fields `Schema.optionalKey` in the output.
 - List secrets and personal data in `redact`. The idempotency table still stores the full response, so do not return secrets.
 - In a session action, `yield* CurrentActor` gives the caller. The runner refuses callers without an id, so do not check it.
 - Show a record's history with `recordHistory(table, id)` from `core/logs.ts`, inside a read action whose `access` covers the record. Never query `dstack.*` directly.

@@ -44,7 +44,7 @@ Cancel an invoice that has not been paid. A payment already being taken is refun
 
 ## invoices.list
 
-The invoices the caller may see: their own, and every one for people who approve or cancel them.
+The invoices the caller may see: their own, and every one for people who approve or cancel them. Only the latter get the payment note.
 
 - route: GET /api/v1/invoices
 - kind: read

@@ -11,7 +11,7 @@ This file is the operating manual for coding agents in a dstack repository or a 
 ## Where code goes
 
 - New business capability: `apps/server/src/actions/<name>.ts` with `defineAction`, then add it to `actions/index.ts`, then run `spec:generate`.
-- Who can see or change a table's records: `defineAccess` in `apps/server/src/access/`, added to `access/index.ts`. See SPEC section 2.
+- Who can see or change a table's records and fields: `defineAccess` in `apps/server/src/access/`, added to `access/index.ts`. See SPEC section 2.
 - Logic that several actions share: a service in `apps/server/src/services/`, merged into `ServicesLive` in `services/index.ts`.
 - New outbound vendor: `apps/server/src/integrations/<vendor>.ts`, with `defineIntegration`. Each method has a deadline and a key built from its input. Call it from a workflow step, never from an action.
 - Durable or multi-step work: `apps/server/src/workflows/`, then add it to `workflows/index.ts` and save a history. Run `dstack add workflows` first if the app has no `workflows/` folder.

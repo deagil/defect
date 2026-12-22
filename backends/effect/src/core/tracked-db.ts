@@ -2,6 +2,7 @@ import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { getTableColumns, type InferInsertModel, type InferSelectModel, type SQL } from "drizzle-orm";
 import type { EffectPgDatabase } from "drizzle-orm/effect-postgres";
 import { getTableConfig, type PgTable, type PgUpdateSetSource } from "drizzle-orm/pg-core";
+import type { Forbidden } from "./failures.js";
 import { redactRow, sensitiveValues } from "./sensitive.js";
 import { Effect } from "effect";
 
@@ -17,7 +18,7 @@ export type RecordChange = {
 export type Executor = Pick<EffectPgDatabase, "select" | "insert" | "update" | "delete" | "execute">;
 export type Reader = Pick<Executor, "select">;
 
-type Rows<T extends PgTable> = Effect.Effect<InferSelectModel<T>[], EffectDrizzleQueryError>;
+type Rows<T extends PgTable, E = never> = Effect.Effect<InferSelectModel<T>[], EffectDrizzleQueryError | E>;
 
 // dstack:multi-tenant
 /** `Db` fills in the organisation. */
@@ -40,7 +41,10 @@ export type TrackedDb = Reader & {
   update: <T extends PgTable>(
     table: T,
   ) => {
-    set: (values: PgUpdateSetSource<T>) => { where: (where: SQL | undefined) => Rows<T> };
+    set: (values: PgUpdateSetSource<T>) => {
+      /** Fails with `Forbidden` if access rules keep one of the fields from the caller. */
+      where: (where: SQL | undefined) => Rows<T, Forbidden>;
+    };
   };
   delete: <T extends PgTable>(table: T) => { where: (where: SQL | undefined) => Rows<T> };
 };
@@ -96,11 +100,33 @@ function requireWhere(where: SQL | undefined, verb: string, table: string): SQL 
   return where;
 }
 
+/** What the change-tracking handle needs to know about access rules. */
+export type WriteGuard = {
+  /** The rows about to change, whole, for the change log. */
+  before: (table: PgTable, where: SQL) => Effect.Effect<Row[], EffectDrizzleQueryError>;
+  /** Fails if the caller may not change one of these fields on one of those rows. */
+  check: (table: PgTable, values: Row, where: SQL) => Effect.Effect<void, Forbidden | EffectDrizzleQueryError>;
+  /** A changed row as the handler gets it. Using a field that some people may not see throws. */
+  conceal: (table: PgTable, row: Row) => Row;
+};
+
+/** Without access rules in play, as for code that is not an action. */
+export const noGuard = (tx: Pick<Executor, "select">): WriteGuard => ({
+  before: (table, where) => tx.select().from(table).where(where).for("update"),
+  check: () => Effect.void,
+  conceal: (_table, row) => row,
+});
+
 /**
  * `secrets` collects the values of sensitive columns as they are written, so an error report can
  * scrub them even when the write itself failed, for example on a unique violation.
  */
-export function trackWrites(tx: Executor, changes: RecordChange[], secrets: Set<string> = new Set()): TrackedDb {
+export function trackWrites(
+  tx: Executor,
+  changes: RecordChange[],
+  secrets: Set<string> = new Set(),
+  guard: WriteGuard = noGuard(tx),
+): TrackedDb {
   const keep = (table: PgTable, row: Row | null | undefined) => {
     for (const value of sensitiveValues(table, row)) secrets.add(value);
   };
@@ -120,7 +146,7 @@ export function trackWrites(tx: Executor, changes: RecordChange[], secrets: Set<
             after: redactRow(table, row),
           });
         }
-        return rows;
+        return rows.map((row) => guard.conceal(table, row));
       }),
     }),
     update: (table: PgTable) => ({
@@ -129,7 +155,8 @@ export function trackWrites(tx: Executor, changes: RecordChange[], secrets: Set<
           keep(table, values);
           const { name, idOf } = describeTable(table);
           const filter = requireWhere(where, "update", name);
-          const before = asRows(yield* tx.select().from(table).where(filter).for("update"));
+          const before = asRows(yield* guard.before(table, filter));
+          yield* guard.check(table, values, filter);
           const rows = asRows(yield* tx.update(table).set(values).where(filter).returning());
           const previous = new Map(before.map((row) => [idOf(row), row]));
           for (const row of rows) {
@@ -142,7 +169,7 @@ export function trackWrites(tx: Executor, changes: RecordChange[], secrets: Set<
               after: redactRow(table, row),
             });
           }
-          return rows;
+          return rows.map((row) => guard.conceal(table, row));
         }),
       }),
     }),
@@ -164,7 +191,7 @@ export function trackWrites(tx: Executor, changes: RecordChange[], secrets: Set<
             after: null,
           });
         }
-        return rows;
+        return rows.map((row) => guard.conceal(table, row));
       }),
     }),
   };

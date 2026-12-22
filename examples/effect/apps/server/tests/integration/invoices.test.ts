@@ -97,7 +97,7 @@ describe("approving and paying an invoice", () => {
       invoices: [{ id, status: "open", amountCents: 4200 }],
     });
     const all = JSON.stringify((await list(alice)).body);
-    expect([all.includes(id), all.includes(other)]).toEqual([true, true]);
+    expect([all.includes(id), all.includes(other), all.includes("paymentNote")]).toEqual([true, true, true]);
     expect(await approve(id, carol)).toMatchObject({ status: 403 });
   });
 

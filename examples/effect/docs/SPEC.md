@@ -122,7 +122,18 @@ export const companyAccess = defineAccess(company, {
 - **Wrong paths stop the server.** Foreign keys say what each column means, so a swapped or unrelated column is refused. So is a link that leaves out a column such as `endedAt`: write `endedAt: null`, or `endedAt: anything` if ended links should count.
 - **Workflows and webhooks are not people.** They only match `permission` rules, with the permissions they were given.
 
-Not covered: who may create a record (the action's `access` decides), a raw `` sql`...` `` fragment, and database views, which need rules of their own. Rules are about whole rows for now, not single fields.
+**Fields.** `view` and `edit` take `"all"`, a list, or `allExcept("bankDetails")`. Someone matched by several rules sees the fields of all of them, record by record.
+
+- Read a table that has hidden fields with `companyAccess.select({ where, orderBy, limit })`. A field the caller may not see is missing from the row, and its type says it can be. So the output schema needs `Schema.optionalKey` for it, or the action does not compile, and web code has to deal with it being absent.
+- A plain query that touches such a field fails for everyone, the admin included, so the first test finds it. That covers whole rows, joins, expressions, filters and sorting. `select` allows filtering and sorting by one, and leaves out rows where the caller may not see it.
+- `select({ everyField: true })` gives the whole row, for a decision the handler makes. Do not return the hidden fields.
+- Changing a field the caller may not edit is `forbidden`, and changes nothing. An action that uses a named ability, such as `can("approve", …)`, may change what it needs to.
+- Once one rule names fields, every column must be named in some rule or in `unlisted`. A new column stops the server until someone decides.
+- `recordHistory` leaves out the same fields.
+
+`generated/access.md` shows every rule as a table, so a change to who sees what is easy to spot in a pull request. Types refuse a broken rule but not a wrong one: test yours with `compareAccess` (`tests/support/compare-access.ts`), on scrambled data.
+
+Not covered: who may create a record (the action's `access` decides), a table named only in raw text, and database views, which need rules of their own.
 
 ## 3. Action runner and logs
 

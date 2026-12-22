@@ -28,7 +28,7 @@ export type Actions = {
   "invoices.list": {
     kind: "read";
     input: { "status"?: "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "limit"?: number };
-    output: { "invoices": Array<{ "id": string; "status": "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "amountCents": number }> };
+    output: { "invoices": Array<{ "id": string; "status": "open" | "approved" | "paid" | "cancelled" | "payment_failed" | "payment_unknown"; "amountCents": number; "paymentNote"?: string | null }> };
     errors: never;
   };
   "invoices.markPaid": {
