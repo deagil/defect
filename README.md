@@ -1,6 +1,6 @@
 # dstack
 
-dstack is a living specification and starter CLI for TypeScript apps that coding agents can change safely. Agents take the shortest path; the repository makes that path the correct one. Business reads and writes live in `actions/`. HTTP, MCP, OpenAPI, and the web client are projections of that list. Every app runs anywhere `DATABASE_URL` points at Postgres. Auth, audit, change logs, idempotency keys, and durable workflow state live in that database. No host, queue, or object store is required to boot the API.
+dstack takes the thought out of starting a backend. One command makes a TypeScript app with sign-in, roles, logs, workflows and a typed API already done, on plain Postgres, in a shape coding agents can change safely. Agents take the shortest path; the repository makes that path the correct one. Business reads and writes live in `actions/`. HTTP, MCP, OpenAPI, and the web client are projections of that list. Every app runs anywhere `DATABASE_URL` points at Postgres. Auth, audit, change logs, idempotency keys, and durable workflow state live in that database. No host, queue, or object store is required to boot the API.
 
 `VISION.md` says why. `docs/SPEC.md` names the laws a conforming app must keep. `AGENTS.md` is the operating manual.
 
@@ -167,11 +167,11 @@ Root `package.json` scripts: `dstack`, `build`, `lint`, `sync`, `check:sync`, `s
 
 Work is tracked on [GitHub Milestones](https://github.com/deagil/stack/milestones) and [Issues](https://github.com/deagil/stack/issues).
 
-| Milestone                                                             | Focus                                                                         |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [M1 Core SDK + Runtime](https://github.com/deagil/stack/milestone/1)  | Core SDK, runtime, lint bans, passkeys, MCP OAuth, observability              |
-| [M2 Next gen MCP](https://github.com/deagil/stack/milestone/2)        | Next-gen MCP: tool annotations, paged resources, workflow waiting, `skill://` |
-| [M3 web and webmcp](https://github.com/deagil/stack/milestone/3)      | Web and WebMCP: auth and CRUD starter UI, lint, Playwright                    |
-| [M4 Plugins](https://github.com/deagil/stack/milestone/4)             | Plugins: `dstack add` / `dstack remove`, Stripe, Resend, AI chat, Fumadocs    |
-| [M5 Verification](https://github.com/deagil/stack/milestone/5)        | Verification and formal methods                                               |
-| [M6 Dogfood and release](https://github.com/deagil/stack/milestone/6) | Dogfood and v1.0                                                              |
+| Milestone                                                                 | Focus                                                                                           |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [M1 Core SDK + Runtime](https://github.com/deagil/stack/milestone/1)      | Done: actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing            |
+| [M2 Actions on plain Effect](https://github.com/deagil/stack/milestone/2) | Services and declared errors in actions, REST routes, the server's own parts as Effect services |
+| [M3 Batteries included](https://github.com/deagil/stack/milestone/3)      | Email, account screens, file storage, rate limiting, more ways to sign in                       |
+| [M4 First real project](https://github.com/deagil/stack/milestone/4)      | Build something real, deploy it, and `dstack update` for apps already made                      |
+| [M5 More features](https://github.com/deagil/stack/milestone/5)           | Billing, AI chat, events, live updates, MCP for large results and long work                     |
+| [M6 Later](https://github.com/deagil/stack/milestone/6)                   | Deeper verification, and publishing                                                             |
