@@ -1,11 +1,11 @@
 {
   "about": "Fingerprints of the files dstack copied into checks/. quality:fast fails if one changes. See AGENTS.md.",
   "files": {
-    "checks/dependency-cruiser.mjs": "196c1bb65bd6e23cbc6e8a73a9cd35b05713a6a716c197916237a8fcfdfc4bee",
+    "checks/dependency-cruiser.mjs": "b42ea138d0f4df97ad08d629ae426878a52c6f1ca5b0fa96822bb3d6e1cb9c37",
     "checks/knip.json": "c65c05465228bb02405e4a3de048b72c7b2a1861f65d8d1ca8c789d0c99c2b12",
-    "checks/oxlintrc.json": "713ca5cfa543eed5d8ca7503b1b35030e5dd1dece9914caa5c5c678af28b8e1e",
+    "checks/oxlintrc.json": "37c61ab2e667e01ee3bf35fb4aa054a3058b9aa0d677d84e1ccc3d45eb932b1f",
     "checks/scripts/check-contracts.ts": "135c31e280aa2e9ade3175abdbb61807c70c8a16aa93f82970ff851ee052fae1",
-    "checks/scripts/check-determinism.ts": "5dbe60ff29ffe54b2871a4f67a19992a54a44b7e49b19b0989c4fe487fdfc238",
+    "checks/scripts/check-determinism.ts": "0b8f57880899411d23859fd1b16deced8eaf95959f4f7db74624af276ec22c22",
     "checks/scripts/check-lock.ts": "b34eb2e0e36e1fc00f8e41a6eb9d2816c4a63c5d70ee1dc87e27c7443a4aec02",
     "checks/scripts/check-migrations.ts": "95d6cac8a8aedc5619bce2cefb0819d83f16f9b0a44cbc644abf4238ae73a7cf",
     "checks/scripts/check-primitives.ts": "ba29cb66825b9e826c986b7a56f9130ac4fc6abf59ccbc71f657238fb0e03171",

@@ -8,5 +8,5 @@ export const healthGet = defineAction({
   description: "Return API health.",
   input: Schema.Struct({ ping: Schema.String }),
   output: Schema.Struct({ status: Schema.Literal("ok"), ping: Schema.String }),
-  handler: (_ctx, input) => Effect.succeed({ status: "ok" as const, ping: input.ping }),
+  handler: (input) => Effect.succeed({ status: "ok" as const, ping: input.ping }),
 });

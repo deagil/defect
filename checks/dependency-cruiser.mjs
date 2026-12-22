@@ -14,11 +14,27 @@ export default {
       to: { path: `${src}/(surfaces|integrations)` },
     },
     {
+      name: "services-stay-inside",
+      comment:
+        "Services run inside an action's transaction, so the rules for actions hold for them too. " +
+        "Call a vendor from a workflow step.",
+      severity: "error",
+      from: { path: `${src}/services` },
+      to: { path: `${src}/(actions|surfaces|integrations|workflows)` },
+    },
+    {
+      name: "database-through-the-runner",
+      comment: "Yield Db or ReadDb from core/context.ts. The client in db/ has no transaction and no change log.",
+      severity: "error",
+      from: { path: `${src}/(actions|services)` },
+      to: { path: `${src}/db/(client|migrate)\\.ts$` },
+    },
+    {
       name: "integrations-stay-at-the-edge",
       comment: "Integrations know about a vendor and core, nothing else.",
       severity: "error",
       from: { path: `${src}/integrations` },
-      to: { path: `${src}/(actions|surfaces|workflows|db)` },
+      to: { path: `${src}/(actions|services|surfaces|workflows|db)` },
     },
     {
       name: "surfaces-go-through-actions",
@@ -29,7 +45,7 @@ export default {
     },
     {
       name: "workflows-go-through-actions",
-      comment: "Workflows change data with ctx.runAction, which keeps the audit log complete.",
+      comment: "Workflows change data with actionStep, which keeps the audit log complete.",
       severity: "error",
       from: { path: `${src}/workflows` },
       to: { path: `${src}/(actions|surfaces|db)` },
@@ -39,7 +55,7 @@ export default {
       comment: "Core is the same in every app. Only the generator reads the action list.",
       severity: "error",
       from: { path: `${src}/core`, pathNot: `${src}/core/generate\\.ts$` },
-      to: { path: `${src}/(actions|surfaces|workflows|integrations)` },
+      to: { path: `${src}/(actions|services|surfaces|workflows|integrations)` },
     },
     {
       name: "vendors-only-in-integrations",

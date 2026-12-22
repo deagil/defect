@@ -15,12 +15,12 @@ export type RecordChange = {
 
 /** Anything queries can run on: the database, or one transaction. */
 export type Executor = Pick<EffectPgDatabase, "select" | "insert" | "update" | "delete" | "execute">;
-export type ReadDb = Pick<Executor, "select">;
+export type Reader = Pick<Executor, "select">;
 
 type Rows<T extends PgTable> = Effect.Effect<InferSelectModel<T>[], EffectDrizzleQueryError>;
 
 // dstack:multi-tenant
-/** `ctx.db` fills in the organisation. */
+/** `Db` fills in the organisation. */
 type InsertValues<T extends PgTable> = Omit<InferInsertModel<T>, "orgId">;
 // dstack:end multi-tenant
 // dstack:single-tenant
@@ -28,10 +28,10 @@ type InsertValues<T extends PgTable> = Omit<InferInsertModel<T>, "orgId">;
 // dstack:end single-tenant
 
 /**
- * The write handle given to action handlers. Every method writes its own change-log
+ * What the `Db` service is. Every method writes its own change-log
  * entries, so a handler cannot change a row without leaving a record of it.
  */
-export type TrackedDb = ReadDb & {
+export type TrackedDb = Reader & {
   insert: <T extends PgTable>(
     table: T,
   ) => {

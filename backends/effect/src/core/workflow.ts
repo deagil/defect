@@ -7,13 +7,37 @@ import { AppDb } from "../db/client.js";
 import { organisation } from "../db/platform-schema.js";
 // dstack:end multi-tenant
 import { workflowRuns } from "../db/platform-schema.js";
-import type { ActionRegistry, WorkflowRef } from "./action.js";
+import { type ActionDef, type ActionRegistry } from "./action.js";
+import type { WorkflowRef } from "./context.js";
 import { reportError } from "./errors.js";
 import type { PortFault } from "./ports.js";
 import { runAction } from "./runner.js";
 
-/** The app's actions, for workflow steps. A service, so that workflows need not import actions. */
-export class AppActions extends Context.Service<AppActions, ActionRegistry>()("dstack/AppActions") {}
+/**
+ * The app's actions, for workflow steps. A service, so that workflows need not import actions.
+ * `appActions` makes it, with the services those actions use.
+ */
+export class AppActions extends Context.Service<AppActions, ActionRegistry<never>>()("dstack/AppActions") {}
+
+/** The same actions, needing nothing more from whoever runs them. */
+function provideServices<R>(actions: ActionRegistry<R>, services: Context.Context<R>): ActionRegistry<never> {
+  const provided = ({ prepare, ...action }: ActionDef<R>): ActionDef<never> => ({
+    ...action,
+    prepare: (raw) =>
+      Effect.map(prepare(raw), ({ input, run }) => ({
+        input,
+        run: (call) => Effect.provideContext(run(call), services),
+      })),
+  });
+  return Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, provided(action)]));
+}
+
+/** Makes `AppActions` from the app's actions. The services they use must be provided to it. */
+export const appActions = <R>(actions: ActionRegistry<R>): Layer.Layer<AppActions, never, R> =>
+  Layer.effect(
+    AppActions,
+    Effect.map(Effect.context<R>(), (services) => provideServices(actions, services)),
+  );
 
 /** The permissions the running workflow grants to the actions it runs. */
 class WorkflowGrants extends Context.Service<WorkflowGrants, { permissions: readonly string[] }>()(
@@ -34,8 +58,8 @@ const uniqueName = Effect.fnUntraced(function* (name: string) {
   return uses === 1 ? name : `${name}#${uses}`;
 });
 
-/** What a workflow body may use. */
-export type WorkflowServices =
+/** What every workflow body gets. It may use services of the app too, which the server must provide. */
+type WorkflowServices =
   | AppActions
   | AppDb
   | WorkflowEngine.WorkflowEngine
@@ -52,7 +76,7 @@ type Schedule_<P> = {
   input: (scheduledAt: Date) => P;
 };
 
-type Common<I extends PlainStruct> = {
+type Common<I extends PlainStruct, Y> = {
   /** The stable name. Saved histories and runs in progress refer to it. */
   name: string;
   input: I;
@@ -62,7 +86,7 @@ type Common<I extends PlainStruct> = {
    * The body. Wrapped in `Effect.fn(name)`, so write the generator directly. Nothing may be left to
    * fail: deal with each step's failures, or say with `Effect.orDie` that one should end the run.
    */
-  handler: (input: I["Type"]) => Generator<Effect.Effect<unknown, never, WorkflowServices>, void, unknown>;
+  handler: (input: I["Type"]) => Generator<Y, void, never>;
 };
 
 /** A workflow started by actions needs a key. One that only runs on a schedule may leave it out. */
@@ -74,7 +98,8 @@ type Keyed<I extends PlainStruct> =
     }
   | { key?: undefined; schedule: Schedule_<I["Type"]> };
 
-export type WorkflowDef<I extends PlainStruct = PlainStruct> = WorkflowRef<I["Type"]> & {
+/** A workflow. `R` is the app's own services that its body uses. */
+export type WorkflowDef<I extends PlainStruct = PlainStruct, R = unknown> = WorkflowRef<I["Type"]> & {
   // The type Workflow.make gives, which wraps plain fields; `I` is always a schema here.
   workflow: Workflow.Workflow<
     string,
@@ -83,11 +108,7 @@ export type WorkflowDef<I extends PlainStruct = PlainStruct> = WorkflowRef<I["Ty
     typeof Schema.Never
   >;
   /** Registers the body with the engine. */
-  layer: Layer.Layer<
-    never,
-    never,
-    Exclude<WorkflowServices, WorkflowEngine.WorkflowInstance | WorkflowGrants | StepNames>
-  >;
+  layer: Layer.Layer<never, never, AppActions | AppDb | WorkflowEngine.WorkflowEngine | R>;
   /** Starts runs on the cron schedule, if there is one. */
   schedule: Layer.Layer<never, never, WorkflowEngine.WorkflowEngine | Sharding.Sharding> | null;
 };
@@ -95,9 +116,15 @@ export type WorkflowDef<I extends PlainStruct = PlainStruct> = WorkflowRef<I["Ty
 /** Without a key, the input itself is the run's identity. */
 const inputKey = (input: unknown) => JSON.stringify(input);
 
-export function defineWorkflow<I extends PlainStruct>(spec: Common<I> & Keyed<I>): WorkflowDef<I> {
+export function defineWorkflow<I extends PlainStruct, Y extends Effect.Effect<unknown, never, unknown> = never>(
+  spec: Common<I, Y> & Keyed<I>,
+): WorkflowDef<I, Exclude<Effect.Services<Y>, WorkflowServices>> {
   const workflow = Workflow.make(spec.name, { payload: spec.input, idempotencyKey: spec.key ?? inputKey });
-  const body = Effect.fn(spec.name)(spec.handler);
+  type Used = Effect.Services<Y>;
+  // The same generator. `Y` cannot fail, and says which services it uses.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const handler = spec.handler as (input: I["Type"]) => Effect.fn.Return<void, never, Used>;
+  const body = Effect.fn(spec.name)(handler);
   const grants = { permissions: spec.permissions ?? [] };
   const layer = workflow.toLayer((input) =>
     body(input).pipe(
@@ -132,7 +159,9 @@ export function defineWorkflow<I extends PlainStruct>(spec: Common<I> & Keyed<I>
       return executionId;
     }),
     workflow,
-    layer,
+    // Everything a body gets for itself was provided above, which leaves these.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    layer: layer as WorkflowDef<I, Exclude<Used, WorkflowServices>>["layer"],
     schedule: schedule
       ? ClusterCron.make({
           name: spec.name,
@@ -146,10 +175,16 @@ export function defineWorkflow<I extends PlainStruct>(spec: Common<I> & Keyed<I>
   };
 }
 
+type Registered<R> = Pick<WorkflowDef<never, R>, "layer" | "schedule">;
+type WorkflowServicesOf<W> = W extends Registered<infer R> ? R : never;
+
 /** The bodies of every workflow, and their schedules. */
-export function workflowLayers(list: readonly Pick<WorkflowDef<never>, "layer" | "schedule">[]) {
+export function workflowLayers<const L extends readonly Registered<unknown>[]>(list: L) {
+  const bodies = Layer.mergeAll(Layer.empty, ...list.map((workflow) => workflow.layer));
   return {
-    WorkflowsLive: Layer.mergeAll(Layer.empty, ...list.map((workflow) => workflow.layer)),
+    // `L` knows which services each body needs. `map` forgets them.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    WorkflowsLive: bodies as Registered<WorkflowServicesOf<L[number]>>["layer"],
     SchedulesLive: Layer.mergeAll(
       Layer.empty,
       ...list.flatMap((workflow) => (workflow.schedule ? [workflow.schedule] : [])),

@@ -52,7 +52,11 @@ export function typeOf(schema: JsonSchema): string {
   return primitives[schema.type ?? ""] ?? "unknown";
 }
 
-type ClientAction = { name: string; kind: string; input: JsonSchema; output: JsonSchema };
+type ClientError = { code: string; details: JsonSchema | null };
+type ClientAction = { name: string; kind: string; input: JsonSchema; output: JsonSchema; errors: ClientError[] };
+
+const errorType = ({ code, details }: ClientError) =>
+  `{ code: ${JSON.stringify(code)}; message: string${details ? `; details: ${typeOf(details)}` : ""} }`;
 
 export function typedClient(actions: ClientAction[], errorCodes: string[]): string {
   const entries = actions.map(
@@ -61,6 +65,7 @@ export function typedClient(actions: ClientAction[], errorCodes: string[]): stri
       `    kind: ${JSON.stringify(action.kind)};\n` +
       `    input: ${typeOf(action.input)};\n` +
       `    output: ${typeOf(action.output)};\n` +
+      `    errors: ${union(action.errors.map(errorType)) || "never"};\n` +
       "  };",
   );
   return `// Generated from actions/. Do not edit by hand.
@@ -71,13 +76,18 @@ ${entries.join("\n")}
 
 export type ErrorCode = ${union(errorCodes.map((code) => JSON.stringify(code)))};
 
-export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: { code: ErrorCode; message: string } };
+/** \`E\` is the errors the action declares. Narrow on \`error.code\` to read their \`details\`. */
+export type ActionResult<T, E = never> =
+  | { ok: true; value: T }
+  | { ok: false; error: { code: ErrorCode; message: string } | E };
+
+type ResultOf<K extends keyof Actions> = ActionResult<Actions[K]["output"], Actions[K]["errors"]>;
 
 type Arguments<K extends keyof Actions> = Actions[K]["kind"] extends "write"
   ? [input: Actions[K]["input"], idempotencyKey: string]
   : [input: Actions[K]["input"]];
 
-function isActionResult<T>(value: unknown): value is ActionResult<T> {
+function isActionResult<K extends keyof Actions>(value: unknown): value is ResultOf<K> {
   return typeof value === "object" && value !== null && "ok" in value;
 }
 
@@ -91,7 +101,7 @@ export function createClient(
   describeClient: () => string = () => "dstack-client",
 ) {
   return {
-    async call<K extends keyof Actions>(name: K, ...args: Arguments<K>): Promise<ActionResult<Actions[K]["output"]>> {
+    async call<K extends keyof Actions>(name: K, ...args: Arguments<K>): Promise<ResultOf<K>> {
       const [input, idempotencyKey] = args;
       const headers: Record<string, string> = {
         "content-type": "application/json",
@@ -106,7 +116,7 @@ export function createClient(
         body: JSON.stringify(input),
       });
       const body: unknown = await response.json().catch(() => null);
-      return isActionResult<Actions[K]["output"]>(body)
+      return isActionResult<K>(body)
         ? body
         : { ok: false, error: { code: "internal", message: \`Unexpected response (\${response.status})\` } };
     },

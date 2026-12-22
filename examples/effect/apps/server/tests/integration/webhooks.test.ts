@@ -4,6 +4,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
+import { CurrentActor } from "../../src/core/context.js";
 import { databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import { hmacVerifier } from "../../src/surfaces/webhook-source.js";
@@ -24,10 +25,10 @@ const actions = actionRegistry([
     description: "Record a payment.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ actor: Schema.String }),
-    handler: (ctx) =>
-      Effect.sync(() => {
+    handler: () =>
+      Effect.map(CurrentActor, (actor) => {
         runs += 1;
-        return { actor: ctx.actorId };
+        return { actor: actor.id };
       }),
   }),
 ]);

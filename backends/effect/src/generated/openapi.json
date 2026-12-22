@@ -235,6 +235,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -382,6 +383,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -548,6 +550,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -728,6 +731,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -903,6 +907,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -1073,6 +1078,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {

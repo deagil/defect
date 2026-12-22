@@ -4,6 +4,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
+import { CurrentActor } from "../../src/core/context.js";
 // dstack:multi-tenant
 import { createPool } from "../../src/db/client.js";
 // dstack:end multi-tenant
@@ -30,10 +31,10 @@ const actions = actionRegistry([
     description: "Record a payment.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ actor: Schema.String }),
-    handler: (ctx) =>
-      Effect.sync(() => {
+    handler: () =>
+      Effect.map(CurrentActor, (actor) => {
         runs += 1;
-        return { actor: ctx.actorId };
+        return { actor: actor.id };
       }),
   }),
 ]);

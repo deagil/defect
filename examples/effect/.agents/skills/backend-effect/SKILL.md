@@ -25,10 +25,12 @@ Use this skill when you change `apps/server/`.
 
 ## Handlers
 
-- Write the handler as a generator function: `handler: function* (ctx, input) { … }`. `defineAction` wraps it in `Effect.fn` with the action's name. A handler that yields nothing may return an Effect instead.
-- Yield `notFound("Invoice", id)`, `conflict(message)` or `failure(code, message)` for an expected failure, which also rolls back.
-- In a session action `ctx.actorId` is a string. Do not check it again.
-- `ctx.db` methods are Effects. One that is not yielded does nothing.
+- Write the handler as a generator function: `handler: function* (input) { … }`. `defineAction` wraps it in `Effect.fn` with the action's name. A handler that yields nothing may return an Effect instead.
+- Get everything but the input by yielding it: `const db = yield* Db` in a write, `yield* ReadDb` in a read, `yield* CurrentActor` in a session action (`core/context.ts`). `emit(…)` and `startWorkflow(…)` must be yielded too.
+- For an expected failure, yield an error the action lists in `errors`: `notFound("Invoice", id)`, `new Conflict({ message })`, or a `Schema.TaggedError` of the app's own if the caller should be able to tell it apart. It also rolls back. Do not reach for `Effect.orDie` when the compiler says an error is missing: add it to `errors`, or handle it.
+- `CurrentActor` always has an id. Do not check it again.
+- Put logic that several actions share in a service in `services/`, as `examples/effect` does with `Invoices`.
+- `Db` methods are Effects. One that is not yielded does nothing.
 
 ## Workflow rules
 
@@ -40,7 +42,7 @@ Use this skill when you change `apps/server/`.
 - In an integration, `run` returns an Effect. Wrap each request in `attempt((signal) => …)`. Declare an answer callers must act on as a `Schema.TaggedError`, and never as a rejected promise, which would be retried.
 - In a history, a step that failed has `failure` in place of `output`, such as `{ "_tag": "CardDeclined", "reason": "…" }`. Save one history for each path.
 - `DurableClock` for timers, and `schedule` for cron
-- Start a workflow from an action with `yield* ctx.startWorkflow(workflow, input)`. It only starts if the action commits.
+- Start a workflow from an action with `yield* startWorkflow(workflow, input)`. It only starts if the action commits.
 - Add a new workflow to the `workflows` list in `workflows/index.ts`.
 
 ## Changing a deployed workflow
@@ -48,7 +50,7 @@ Use this skill when you change `apps/server/`.
 Steps are matched by name. Renaming, removing or reordering a step that runs in progress have already done is unsafe, and the replay check fails on it. Instead:
 
 1. Copy the workflow under a new name, such as `invoice-payout-v2`, and change the copy.
-2. Point `ctx.startWorkflow` at the new one. Keep the old one registered.
+2. Point `startWorkflow` at the new one. Keep the old one registered.
 3. Save a history for the new one in `workflows/histories/`.
 4. Remove the old workflow and its history once no run of it is in progress.
 

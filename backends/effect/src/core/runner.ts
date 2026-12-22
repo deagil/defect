@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { Cause, Effect } from "effect";
+import { Cause, Context, Data, Effect } from "effect";
 // dstack:feature workflows
 import { Sharding } from "effect/cluster";
 import { WorkflowEngine } from "effect/workflow";
@@ -18,16 +18,10 @@ import {
   workflowRuns,
   // dstack:end workflows
 } from "../db/platform-schema.js";
-import {
-  type ActionDef,
-  type ActionRegistry,
-  failure,
-  findAction,
-  type Prepared,
-  type RunRequest,
-  type WriteContext,
-} from "./action.js";
+import { type ActionDef, type ActionRegistry, findAction, type Prepared, type RunRequest } from "./action.js";
+import { CurrentActor, CurrentRequest, Db, Effects, ReadDb } from "./context.js";
 import { reportError } from "./errors.js";
+import { Conflict, Forbidden, toAppError } from "./failures.js";
 import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
 import { currentTraceId } from "./trace.js";
@@ -35,7 +29,7 @@ import { err, ok, type Result } from "./result.js";
 // dstack:multi-tenant
 import { scopeToOrg } from "./tenancy.js";
 // dstack:end multi-tenant
-import { type Executor, type RecordChange, trackWrites } from "./tracked-db.js";
+import { type Executor, type Reader, type RecordChange, trackWrites } from "./tracked-db.js";
 
 function redactedValues(action: ActionDef, input: unknown): Set<string> {
   const values = new Set<string>();
@@ -60,6 +54,11 @@ function redact(action: ActionDef, value: unknown): unknown {
   return Object.fromEntries(
     Object.entries(json).map(([key, item]) => [key, action.redact.includes(key) ? "[redacted]" : item]),
   );
+}
+
+/** An error's fields may repeat a redacted input. */
+function redactedDetails(action: ActionDef, details: unknown): { details?: unknown } {
+  return details === undefined ? {} : { details: redact(action, details) };
 }
 
 /** The user accountable for a call: the signed-in caller over HTTP and MCP, or whoever the caller names. */
@@ -91,7 +90,9 @@ function logRow(
     ip: request.ip ?? null,
     traceId: request.traceId ?? traceId,
     input: redact(action, input),
-    result: result.ok ? { ok: true, value: redact(action, result.value) } : result,
+    result: result.ok
+      ? { ok: true, value: redact(action, result.value) }
+      : { ok: false, error: { ...result.error, ...redactedDetails(action, result.error.details) } },
     ok: result.ok,
     errorCode: result.ok ? null : result.error.code,
     durationMs: Math.round(performance.now() - startedAt),
@@ -144,10 +145,32 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
   return rows.length > 0;
 });
 
-const runWrite = Effect.fn("runWrite")(function* (
+/** The services every handler gets for one call. Writes get `Db` and `Effects` as well. */
+function callContext(request: RunRequest, db: Reader, idempotencyKey: string | null): Context.Context<never> {
+  const base = Context.make(ReadDb, db).pipe(
+    Context.add(CurrentRequest, {
+      id: request.requestId,
+      actorId: request.actorId,
+      // dstack:multi-tenant
+      orgId: request.orgId,
+      // dstack:end multi-tenant
+      idempotencyKey,
+    }),
+  );
+  // dstack:multi-tenant
+  if (request.actorId === null || request.orgId === null) return base;
+  return Context.add(base, CurrentActor, { id: request.actorId, orgId: request.orgId });
+  // dstack:end multi-tenant
+  // dstack:single-tenant
+  // if (request.actorId === null) return base;
+  // return Context.add(base, CurrentActor, { id: request.actorId });
+  // dstack:end single-tenant
+}
+
+const runWrite = Effect.fn("runWrite")(function* <R>(
   tx: Executor,
-  action: ActionDef,
-  prepared: Prepared<WriteContext>,
+  action: ActionDef<R>,
+  prepared: Prepared<R>,
   request: RunRequest,
   key: string,
   startedAt: number,
@@ -183,10 +206,10 @@ const runWrite = Effect.fn("runWrite")(function* (
     );
   if (stored) {
     if (stored.inputHash !== inputHash) {
-      return yield* failure("conflict", "This idempotency key was already used with different input");
+      return yield* new Conflict({ message: "This idempotency key was already used with different input" });
     }
     // Anonymous callers share one key space, so a stored response could belong to someone else.
-    if (request.actorId === null) return yield* failure("conflict", "This request was already processed");
+    if (request.actorId === null) return yield* new Conflict({ message: "This request was already processed" });
     return stored.response;
   }
 
@@ -196,21 +219,18 @@ const runWrite = Effect.fn("runWrite")(function* (
   const engine = yield* WorkflowEngine.WorkflowEngine;
   const runs: { runId: string; workflow: string }[] = [];
   // dstack:end workflows
-  const value = yield* prepared.run({
-    // dstack:multi-tenant
-    db: trackWrites(scopeToOrg(tx, request.orgId), changes, secrets),
-    orgId: request.orgId,
-    // dstack:end multi-tenant
-    // dstack:single-tenant
-    // db: trackWrites(tx, changes, secrets),
-    // dstack:end single-tenant
-    actorId: request.actorId,
-    requestId: request.requestId,
-    idempotencyKey: key,
-    emit: (event, payload) => {
-      if (!action.events.includes(event)) throw new Error(`${action.name} does not declare the event ${event}`);
-      events.push({ name: event, payload });
-    },
+  // dstack:multi-tenant
+  const db = trackWrites(scopeToOrg(tx, request.orgId), changes, secrets);
+  // dstack:end multi-tenant
+  // dstack:single-tenant
+  // const db = trackWrites(tx, changes, secrets);
+  // dstack:end single-tenant
+  const effects = Context.make(Effects, {
+    emit: (event, payload) =>
+      Effect.sync(() => {
+        if (!action.events.includes(event)) throw new Error(`${action.name} does not declare the event ${event}`);
+        events.push({ name: event, payload });
+      }),
     // dstack:feature workflows
     // The engine saves the request with this transaction's connection, and servers only pick up
     // saved requests. Nothing can start before the commit, or at all after a rollback.
@@ -228,6 +248,7 @@ const runWrite = Effect.fn("runWrite")(function* (
       ),
     // dstack:end workflows
   });
+  const value = yield* prepared.run(Context.mergeAll(callContext(request, db, key), Context.make(Db, db), effects));
 
   const log = logRow(action, prepared.input, ok(value), request, startedAt, yield* currentTraceId);
   yield* tx.insert(actionLog).values(log);
@@ -294,8 +315,8 @@ const runWrite = Effect.fn("runWrite")(function* (
   return value;
 });
 
-const perform = Effect.fn("perform")(function* (
-  action: ActionDef,
+const perform = Effect.fn("perform")(function* <R>(
+  action: ActionDef<R>,
   rawInput: unknown,
   request: RunRequest,
   startedAt: number,
@@ -303,29 +324,21 @@ const perform = Effect.fn("perform")(function* (
 ) {
   const db = yield* AppDb;
   if (!(yield* isPermitted(action, request))) {
-    return yield* failure("forbidden", `Requires the ${action.permission} permission`);
+    return yield* new Forbidden({ message: `Requires the ${action.permission} permission` });
   }
   if (action.kind === "read") {
     const prepared = yield* action.prepare(rawInput);
-    return yield* db.transaction(
-      // dstack:multi-tenant
-      (tx) =>
-        prepared.run({
-          db: scopeToOrg(tx, request.orgId),
-          actorId: request.actorId,
-          orgId: request.orgId,
-          requestId: request.requestId,
-        }),
-      // dstack:end multi-tenant
-      // dstack:single-tenant
-      // (tx) => prepared.run({ db: tx, actorId: request.actorId, requestId: request.requestId }),
-      // dstack:end single-tenant
-      { accessMode: "read only" },
-    );
+    // dstack:multi-tenant
+    const work = (tx: Executor) => prepared.run(callContext(request, scopeToOrg(tx, request.orgId), null));
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // const work = (tx: Executor) => prepared.run(callContext(request, tx, null));
+    // dstack:end single-tenant
+    return yield* db.transaction(work, { accessMode: "read only" });
   }
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;
-  if (!key) return yield* failure("idempotency_required", "Writes require an idempotency key");
+  if (!key) return yield* new KeyRequired();
   const value = yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key, startedAt, secrets));
   // dstack:feature workflows
   // A workflow started in the transaction was announced before the commit, when it could not yet be
@@ -336,14 +349,17 @@ const perform = Effect.fn("perform")(function* (
   return value;
 });
 
-const badRequest = new Set(["invalid_input", "idempotency_required"]);
+/** A write came without an idempotency key. */
+class KeyRequired extends Data.TaggedError("KeyRequired")<{}> {}
+
+const badRequest = new Set<string>(["invalid_input", "idempotency_required"]);
 
 /**
  * The only way to run an action. Returns a result for every outcome, including unexpected
  * failures, which are logged here and reported to the caller as "internal". Every call writes one
  * JSON log line, without its input or output, and runs in an "action <name>" span.
  */
-export const runAction = (actions: ActionRegistry, name: string, rawInput: unknown, request: RunRequest) =>
+export const runAction = <R>(actions: ActionRegistry<R>, name: string, rawInput: unknown, request: RunRequest) =>
   Effect.gen(function* () {
     const startedAt = performance.now();
     const result = yield* run(actions, name, rawInput, request, startedAt);
@@ -370,8 +386,8 @@ export const runAction = (actions: ActionRegistry, name: string, rawInput: unkno
     }),
   );
 
-const run = Effect.fnUntraced(function* (
-  actions: ActionRegistry,
+const run = Effect.fnUntraced(function* <R>(
+  actions: ActionRegistry<R>,
   name: string,
   rawInput: unknown,
   request: RunRequest,
@@ -391,7 +407,14 @@ const run = Effect.fnUntraced(function* (
   const traceId = yield* currentTraceId;
   const result: Result<unknown> = yield* perform(action, rawInput, request, startedAt, secrets).pipe(
     Effect.map(ok),
-    Effect.catchTag("ActionFailure", (error) => Effect.succeed(err(error.code, error.message))),
+    Effect.catch((error) => {
+      if (error instanceof KeyRequired) {
+        return Effect.succeed(err("idempotency_required", "Writes require an idempotency key"));
+      }
+      const refusal = toAppError(error, action.errors);
+      // Not declared, such as a failed query. Below, it is reported and becomes "internal".
+      return refusal ? Effect.succeed({ ok: false as const, error: refusal }) : Effect.fail(error);
+    }),
     Effect.catchCause((cause) =>
       // After the rollback, so the report survives it.
       Effect.promise(() =>

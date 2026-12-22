@@ -1,6 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { Schema } from "effect";
-import { conflict, defineAction, failure, notFound } from "../core/action.js";
+import { defineAction } from "../core/action.js";
+import { CurrentActor, Db } from "../core/context.js";
+import { Conflict, Forbidden, NotFound, notFound } from "../core/failures.js";
 import { invitation, role, rolePermission, user } from "../db/platform-schema.js";
 import { heldBy, notHeld } from "./roles.save.js";
 
@@ -18,32 +20,35 @@ export const orgInvite = defineAction({
     role: Schema.optionalKey(Schema.NonEmptyString),
   }),
   output: Schema.Struct({ invitationId: Schema.String, email: Schema.String, role: Schema.String }),
-  handler: function* (ctx, input) {
+  errors: [Conflict, NotFound],
+  handler: function* (input) {
+    const db = yield* Db;
+    const actor = yield* CurrentActor;
     const email = input.email.toLowerCase();
     const roleName = input.role ?? "member";
-    const [found] = yield* ctx.db.select().from(role).where(eq(role.name, roleName));
+    const [found] = yield* db.select().from(role).where(eq(role.name, roleName));
     if (!found) return yield* notFound("Role", roleName);
-    const grants = yield* ctx.db.select().from(rolePermission).where(eq(rolePermission.roleId, found.id));
+    const grants = yield* db.select().from(rolePermission).where(eq(rolePermission.roleId, found.id));
     const missing = notHeld(
-      yield* heldBy(ctx.db, ctx.actorId),
+      yield* heldBy(actor.id),
       grants.map((grant) => grant.permission),
     );
     if (missing.length > 0) {
-      return yield* failure("forbidden", `You cannot give ${roleName}: you do not hold ${missing.join(", ")}`);
+      return yield* new Forbidden({ message: `You cannot give ${roleName}: you do not hold ${missing.join(", ")}` });
     }
-    // ctx.db shows members of this organisation only, so this says nothing about other accounts.
-    const [already] = yield* ctx.db.select({ id: user.id }).from(user).where(eq(user.email, email));
-    if (already) return yield* conflict(`${email} is already a member`);
+    // `db` shows members of this organisation only, so this says nothing about other accounts.
+    const [already] = yield* db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    if (already) return yield* new Conflict({ message: `${email} is already a member` });
 
-    yield* ctx.db
+    yield* db
       .update(invitation)
       .set({ status: "canceled" })
       .where(and(eq(invitation.email, email), eq(invitation.status, "pending")));
-    const [created] = yield* ctx.db.insert(invitation).values({
+    const [created] = yield* db.insert(invitation).values({
       email,
       role: found.name,
       status: "pending",
-      inviterId: ctx.actorId,
+      inviterId: actor.id,
     });
     return { invitationId: created?.id ?? "", email, role: found.name };
   },

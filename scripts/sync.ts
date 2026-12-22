@@ -63,6 +63,7 @@ const invoiceFiles = [
   "src/db/migrations/0003_",
   "src/generated/",
   "src/integrations/payments.ts",
+  "src/services/",
   "src/workflows/index.ts",
   "src/workflows/invoice-",
   "src/workflows/histories/invoice-",

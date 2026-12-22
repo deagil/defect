@@ -11,6 +11,7 @@ This file is the operating manual for coding agents in a dstack repository or a 
 ## Where code goes
 
 - New business capability: `apps/server/src/actions/<name>.ts` with `defineAction`, then add it to `actions/index.ts`, then run `spec:generate`.
+- Logic that several actions share: a service in `apps/server/src/services/`, merged into `ServicesLive` in `services/index.ts`.
 - New outbound vendor: `apps/server/src/integrations/<vendor>.ts`, with `defineIntegration`. Each method has a deadline and a key built from its input. Call it from a workflow step, never from an action.
 - Durable or multi-step work: `apps/server/src/workflows/`, then add it to `workflows/index.ts` and save a history. Run `dstack add workflows` first if the app has no `workflows/` folder.
 - New webhook: an entry in `apps/server/src/surfaces/webhook-sources.ts`.
@@ -38,8 +39,8 @@ pnpm format         # oxfmt, or bun fmt on bun; the pre-commit hook runs it on s
 
 ## Hard rules
 
-- Write through `ctx.db`. It keeps the change log.
-- Yield `failure(...)`, `notFound(...)` or `conflict(...)` for an expected failure. Everything written so far rolls back.
+- Write through `Db`. It keeps the change log.
+- Yield a declared error for an expected failure, listed in the action's `errors`. Everything written so far rolls back.
 - Lock a row with `.for("update")` before checking a status that decides the outcome.
 - Build idempotency keys from the business record. Never use a random value.
 - Give every session action its own permission.

@@ -11,7 +11,7 @@ import { log } from "./core/log.js";
 import { cleanupLayer } from "./core/logs.js";
 import { JsonLogs } from "./core/trace.js";
 // dstack:feature workflows
-import { AppActions } from "./core/workflow.js";
+import { appActions } from "./core/workflow.js";
 import { clusterSecret, workflowEngineLayer } from "./core/workflow-engine.js";
 // dstack:end workflows
 import { createPool, databaseLayer } from "./db/client.js";
@@ -19,12 +19,14 @@ import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
 import { retention } from "./retention.js";
 import { roles } from "./roles.js";
+import { ServicesLive } from "./services/index.js";
 import { bodyLimit } from "./surfaces/body-limit.js";
 import { chatRoutes } from "./surfaces/chat.js";
 import { httpRoutes } from "./surfaces/http.js";
 // dstack:feature mcp
 import { mcpRoutes } from "./surfaces/mcp.js";
 // dstack:end mcp
+import { webhookSources } from "./surfaces/webhook-sources.js";
 import { webhookRoutes } from "./surfaces/webhooks.js";
 // dstack:feature workflows
 import { SchedulesLive, WorkflowsLive } from "./workflows/index.js";
@@ -69,7 +71,7 @@ export const AppLive = Layer.unwrap(
       mcpRoutes(actor),
       // dstack:end mcp
       chatRoutes(actor),
-      webhookRoutes(),
+      webhookRoutes({ sources: webhookSources, actions }),
       bodyLimit,
     );
     const server =
@@ -87,12 +89,11 @@ export const AppLive = Layer.unwrap(
     return Layer.effectDiscard(Effect.sync(() => log("info", `listening on ${env.port}`, { port: env.port }))).pipe(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
       // dstack:feature workflows
-      Layer.provideMerge(
-        Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(Layer.succeed(AppActions, actions))),
-      ),
+      Layer.provideMerge(Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(appActions(actions)))),
       Layer.provideMerge(workflowEngineLayer({ secret })),
       // dstack:end workflows
       Layer.provideMerge(cleanupLayer(retention)),
+      Layer.provide(ServicesLive),
       Layer.provide(databaseLayer(env.databaseUrl)),
       // dstack:feature otel
       Layer.provide(tracing),

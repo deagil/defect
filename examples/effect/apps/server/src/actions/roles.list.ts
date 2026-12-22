@@ -1,6 +1,7 @@
 import { asc } from "drizzle-orm";
 import { Schema } from "effect";
 import { defineAction } from "../core/action.js";
+import { ReadDb } from "../core/context.js";
 import { permission, role, rolePermission, userRole } from "../db/platform-schema.js";
 
 const Role = Schema.Struct({
@@ -21,11 +22,12 @@ export const rolesList = defineAction({
     "declare. A managed role follows the code and holds every permission.",
   input: Schema.Struct({}),
   output: Schema.Struct({ roles: Schema.Array(Role), permissions: Schema.Array(Schema.String) }),
-  handler: function* (ctx) {
-    const roles = yield* ctx.db.select().from(role).orderBy(asc(role.name));
-    const grants = yield* ctx.db.select().from(rolePermission).orderBy(asc(rolePermission.permission));
-    const holders = yield* ctx.db.select().from(userRole).orderBy(asc(userRole.userId));
-    const permissions = yield* ctx.db.select().from(permission).orderBy(asc(permission.name));
+  handler: function* () {
+    const db = yield* ReadDb;
+    const roles = yield* db.select().from(role).orderBy(asc(role.name));
+    const grants = yield* db.select().from(rolePermission).orderBy(asc(rolePermission.permission));
+    const holders = yield* db.select().from(userRole).orderBy(asc(userRole.userId));
+    const permissions = yield* db.select().from(permission).orderBy(asc(permission.name));
     return {
       roles: roles.map((each) => ({
         name: each.name,

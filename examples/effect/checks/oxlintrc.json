@@ -31,6 +31,102 @@
       "rules": {
         "no-restricted-globals": "off"
       }
+    },
+    {
+      "files": ["**/src/actions/**", "**/src/services/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Effect",
+            "property": "promise",
+            "message": "Wrap promises in a defineIntegration method in integrations/, which gives them a deadline, a key and an error report."
+          },
+          {
+            "object": "Effect",
+            "property": "tryPromise",
+            "message": "Wrap promises in a defineIntegration method in integrations/, which gives them a deadline, a key and an error report."
+          },
+          {
+            "object": "Effect",
+            "property": "callback",
+            "message": "Wrap promises in a defineIntegration method in integrations/, which gives them a deadline, a key and an error report."
+          },
+          {
+            "object": "Effect",
+            "property": "runPromise",
+            "message": "Yield the effect instead. Running it here loses the call's transaction, services and trace."
+          },
+          {
+            "object": "Effect",
+            "property": "runPromiseWith",
+            "message": "Yield the effect instead. Running it here loses the call's transaction, services and trace."
+          },
+          {
+            "object": "Effect",
+            "property": "runSync",
+            "message": "Yield the effect instead. Running it here loses the call's transaction, services and trace."
+          },
+          {
+            "object": "Effect",
+            "property": "runFork",
+            "message": "Yield the effect instead. Running it here loses the call's transaction, services and trace."
+          },
+          {
+            "object": "Effect",
+            "property": "orDie",
+            "message": "Declare the failure in the action's `errors`, or handle it. A failed query needs neither: it already reaches the caller as \"internal\"."
+          },
+          {
+            "object": "Effect",
+            "property": "die",
+            "message": "Declare the failure in the action's `errors`, or handle it. A failed query needs neither: it already reaches the caller as \"internal\"."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/workflows/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Effect",
+            "property": "promise",
+            "message": "Wrap promises in a defineIntegration method in integrations/, which gives them a deadline, a key and an error report."
+          },
+          {
+            "object": "Effect",
+            "property": "tryPromise",
+            "message": "Wrap promises in a defineIntegration method in integrations/, which gives them a deadline, a key and an error report."
+          },
+          {
+            "object": "Effect",
+            "property": "callback",
+            "message": "Wrap promises in a defineIntegration method in integrations/, which gives them a deadline, a key and an error report."
+          },
+          {
+            "object": "Effect",
+            "property": "runPromise",
+            "message": "Yield the effect instead. Running it here loses the call's transaction, services and trace."
+          },
+          {
+            "object": "Effect",
+            "property": "runPromiseWith",
+            "message": "Yield the effect instead. Running it here loses the call's transaction, services and trace."
+          },
+          {
+            "object": "Effect",
+            "property": "runSync",
+            "message": "Yield the effect instead. Running it here loses the call's transaction, services and trace."
+          },
+          {
+            "object": "Effect",
+            "property": "runFork",
+            "message": "Yield the effect instead. Running it here loses the call's transaction, services and trace."
+          }
+        ]
+      }
     }
   ]
 }

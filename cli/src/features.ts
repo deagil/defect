@@ -124,8 +124,8 @@ export const features: Feature[] = [
         "tests/support/recovery-worker.ts",
       ].map((path) => server(path)),
     regions: ({ manifest }) => [
-      ...["src/server.ts", "src/core/action.ts", "src/core/runner.ts", "tests/integration/runner.test.ts"].map((path) =>
-        server(path),
+      ...["src/server.ts", "src/core/context.ts", "src/core/runner.ts", "tests/integration/runner.test.ts"].map(
+        (path) => server(path),
       ),
       { to: ".env.example", text: envExample(manifest.multiTenant) },
     ],

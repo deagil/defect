@@ -1,6 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { Schema } from "effect";
 import { defineAction } from "../core/action.js";
+import { ReadDb } from "../core/context.js";
 import { errorGroups, errorLog } from "../db/platform-schema.js";
 
 const Group = Schema.Struct({
@@ -39,16 +40,17 @@ export const errorsList = defineAction({
     limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
   }),
   output: Schema.Struct({ groups: Schema.Array(Group), occurrences: Schema.Array(Occurrence) }),
-  handler: function* (ctx, input) {
+  handler: function* (input) {
+    const db = yield* ReadDb;
     const limit = input.limit ?? 50;
-    const groupQuery = ctx.db.select().from(errorGroups);
+    const groupQuery = db.select().from(errorGroups);
     const groups = yield* (
       input.fingerprint ? groupQuery.where(eq(errorGroups.fingerprint, input.fingerprint)) : groupQuery
     )
       .orderBy(desc(errorGroups.lastSeen))
       .limit(limit);
     const occurrences = input.fingerprint
-      ? yield* ctx.db
+      ? yield* db
           .select()
           .from(errorLog)
           .where(eq(errorLog.fingerprint, input.fingerprint))
