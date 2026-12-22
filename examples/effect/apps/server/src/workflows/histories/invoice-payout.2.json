@@ -1,0 +1,19 @@
+{
+  "workflow": "invoice-payout",
+  "payload": {
+    "invoiceId": "inv_1",
+    "amountCents": 4200
+  },
+  "steps": [
+    {
+      "name": "charge",
+      "failure": {
+        "_tag": "CardDeclined",
+        "reason": "insufficient funds"
+      }
+    },
+    {
+      "name": "action:invoices.recordProblem"
+    }
+  ]
+}

@@ -38,7 +38,7 @@ const actions = actionRegistry([
 ]);
 
 const vendor = defineIntegration("vendor", {
-  ping: method({ deadline: "1 second", key: (id: string) => `ping:${id}`, run: async (id) => ({ id }) }),
+  ping: method({ deadline: "1 second", key: (id: string) => `ping:${id}`, run: (id) => Effect.succeed({ id }) }),
 });
 
 const descendants = (spans: ReadableSpan[], parent: ReadableSpan): ReadableSpan[] => {

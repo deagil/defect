@@ -17,16 +17,17 @@ import { ok } from "../../src/core/result.js";
 import { declaredPermissions, syncAccess } from "../../src/core/access.js";
 import { installErrorLog, reportError } from "../../src/core/errors.js";
 import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core/logs.js";
-import { defineIntegration, method } from "../../src/core/ports.js";
+import { attempt, defineIntegration, method } from "../../src/core/ports.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
 import { recordTableName } from "../../src/core/tracked-db.js";
 // dstack:feature workflows
-import { Data } from "effect";
+import { Fiber } from "effect";
+import { TestClock } from "effect/testing";
 // dstack:multi-tenant
 import { orgIds } from "../../src/core/workflow.js";
 // dstack:end multi-tenant
-import { actionStep, AppActions, defineWorkflow, step } from "../../src/core/workflow.js";
+import { actionStep, AppActions, defineWorkflow, step, StepFault } from "../../src/core/workflow.js";
 // dstack:end workflows
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
@@ -205,9 +206,7 @@ const vendor = defineIntegration("vendor", {
   fail: method({
     deadline: "1 second",
     key: (id: string) => `fail:${id}`,
-    run: async () => {
-      throw new Error("vendor is down");
-    },
+    run: () => attempt(() => Promise.reject(new Error("vendor is down"))),
   }),
 });
 
@@ -589,7 +588,7 @@ const addInWorkflow = defineWorkflow({
       // dstack:multi-tenant
       orgId: "org",
       // dstack:end multi-tenant
-    });
+    }).pipe(Effect.orDie);
     returned.push(added.amount);
   },
 });
@@ -603,14 +602,13 @@ const everyOrg = defineWorkflow({
   permissions: ["items.write"],
   handler: function* () {
     for (const orgId of yield* orgIds) {
-      yield* actionStep({ name: "items.history", input: { id: "one" }, orgId });
+      yield* actionStep({ name: "items.history", input: { id: "one" }, orgId }).pipe(Effect.orDie);
       listed.push(orgId);
     }
   },
 });
 // dstack:end multi-tenant
 
-class FirstTryFails extends Data.TaggedError("FirstTryFails")<{ message: string }> {}
 let flakyAttempts = 0;
 const flaky = defineWorkflow({
   name: "flaky",
@@ -623,10 +621,68 @@ const flaky = defineWorkflow({
       execute: Effect.suspend(() => {
         flakyAttempts += 1;
         return flakyAttempts === 1
-          ? Effect.fail(new FirstTryFails({ message: "first try fails" }))
+          ? Effect.fail(new StepFault({ message: "first try fails" }))
           : Effect.succeed(flakyAttempts);
       }),
+    }).pipe(Effect.orDie);
+  },
+});
+
+// Two steps with one name, and two calls of one action, as in a loop over records.
+const repeats: unknown[] = [];
+const repeating = defineWorkflow({
+  name: "repeating",
+  input: Schema.Struct({ id: Schema.String }),
+  key: ({ id }) => id,
+  permissions: ["items.write"],
+  handler: function* () {
+    for (const id of ["first", "second", "missing"]) {
+      const echoed = step({ name: "echo", success: Schema.String, execute: Effect.succeed(id) });
+      repeats.push(yield* echoed.pipe(Effect.orDie));
+      const added = actionStep({
+        name: "items.add",
+        input: { id },
+        // dstack:multi-tenant
+        orgId: "org",
+        // dstack:end multi-tenant
+      });
+      repeats.push(
+        yield* added.pipe(
+          Effect.catchTag("ActionRefused", ({ code }) => Effect.succeed(code)),
+          Effect.orDie,
+        ),
+      );
+    }
+  },
+});
+
+class Declined extends Schema.TaggedError<Declined, { readonly brand: unique symbol }>()("Declined", {
+  reason: Schema.String,
+}) {}
+const attempts = { declined: 0, down: 0 };
+const outcomes: string[] = [];
+const failing = defineWorkflow({
+  name: "failing",
+  input: Schema.Struct({ id: Schema.String }),
+  key: ({ id }) => id,
+  handler: function* () {
+    const declined = Effect.suspend(() => {
+      attempts.declined += 1;
+      return Effect.fail(new Declined({ reason: "no funds" }));
     });
+    const down = Effect.suspend(() => {
+      attempts.down += 1;
+      return Effect.fail(new StepFault({ message: "vendor is down" }));
+    });
+    outcomes.push(
+      yield* step({ name: "declined", success: Schema.String, failure: Declined, execute: declined }).pipe(
+        Effect.catchTag("Declined", ({ reason }) => Effect.succeed(reason)),
+        Effect.orDie,
+      ),
+      yield* step({ name: "down", success: Schema.String, execute: down }).pipe(
+        Effect.catchTag("StepGaveUp", (gaveUp) => Effect.succeed(`${gaveUp.step} gave up: ${gaveUp.message}`)),
+      ),
+    );
   },
 });
 
@@ -662,6 +718,42 @@ describe("actionStep", () => {
     await runtime.runPromise(addInWorkflow.workflow.execute({ id: "one" }));
     expect(returned).toEqual([2]);
     await runtime.dispose();
+  });
+
+  it("runs each step of a loop, and lets the workflow act on a refusal", async () => {
+    await pool.query("INSERT INTO items (id, amount) VALUES ('first', 1), ('second', 5)");
+    const runtime = ManagedRuntime.make(
+      repeating.layer.pipe(
+        Layer.provideMerge(WorkflowEngine.layerMemory),
+        Layer.provide(Layer.succeed(AppActions, actions)),
+        Layer.provideMerge(databaseLayer(database.url)),
+      ),
+    );
+    await runtime.runPromise(repeating.workflow.execute({ id: "r" }));
+    expect(repeats).toEqual(["first", { amount: 2 }, "second", { amount: 6 }, "missing", "not_found"]);
+    await runtime.dispose();
+  });
+
+  it("retries a fault until it gives up, and never retries a declared failure", async () => {
+    // The retries take 15 seconds. The test clock passes them at once.
+    const layer = failing.layer.pipe(
+      Layer.provideMerge(WorkflowEngine.layerMemory),
+      Layer.provide(Layer.succeed(AppActions, actions)),
+      Layer.provide(databaseLayer(database.url)),
+      Layer.provideMerge(TestClock.layer()),
+    );
+    const program = Effect.gen(function* () {
+      const run = yield* Effect.forkChild(failing.workflow.execute({ id: "f" }));
+      while (run.pollUnsafe() === undefined) {
+        yield* TestClock.adjust("1 second");
+        // Reporting the fault is real work, so give it a turn.
+        yield* Effect.promise(() => new Promise((resolve) => void setImmediate(resolve)));
+      }
+      yield* Fiber.join(run);
+    });
+    await Effect.runPromise(program.pipe(Effect.provide(layer)));
+    expect(outcomes).toEqual(["no funds", "down gave up: vendor is down"]);
+    expect(attempts).toEqual({ declined: 1, down: 5 });
   });
 
   it("records a step that failed, then succeeds on the retry", async () => {
@@ -701,7 +793,7 @@ describe("actionStep", () => {
     // dstack:end multi-tenant
     await runtime.runPromise(addInWorkflow.workflow.execute({ id: "two" }));
     const { rows } = await pool.query<{ via: string; actor_id: string; via_ref: string }>(
-      "SELECT via, actor_id, via_ref FROM dstack.action_log ORDER BY created_at",
+      "SELECT via, actor_id, via_ref FROM dstack.action_log WHERE input->>'id' IN ('one', 'two') ORDER BY created_at",
     );
     expect(rows).toEqual([
       { via: "schedule", actor_id: null, via_ref: expect.any(String) },

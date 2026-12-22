@@ -5,7 +5,9 @@ Call POST /actions/:name. Writes require Idempotency-Key.
 - errors.list: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.
 - health.get: Return API health.
 - invoices.approve: Approve an open invoice and start its payout.
+- invoices.cancel: Cancel an invoice that has not been paid. A payment already being taken is refunded.
 - invoices.markPaid: Record that an approved invoice was paid.
+- invoices.recordProblem: Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.
 - roles.assign: Give a person a role. You can only give a role whose permissions you all hold.
 - roles.list: Every role with its permissions and the ids of the people who hold it, and every permission the actions declare. A managed role follows the code and holds every permission.
 - roles.save: Create a role, or replace an existing role's permissions. You can only include permissions you hold. Managed roles follow the code and cannot be changed here.

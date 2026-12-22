@@ -16,10 +16,20 @@ export type Actions = {
     input: { "invoiceId": string };
     output: { "invoiceId": string; "status": "approved"; "approvedBy": string };
   };
+  "invoices.cancel": {
+    kind: "write";
+    input: { "invoiceId": string };
+    output: { "invoiceId": string; "status": "cancelled" };
+  };
   "invoices.markPaid": {
     kind: "write";
     input: { "invoiceId": string; "chargeId": string };
     output: { "invoiceId": string; "status": "paid" };
+  };
+  "invoices.recordProblem": {
+    kind: "write";
+    input: { "invoiceId": string; "outcome": "failed" | "unknown"; "note": string };
+    output: { "invoiceId": string; "status": string };
   };
   "roles.assign": {
     kind: "write";
