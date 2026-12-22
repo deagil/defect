@@ -1,0 +1,100 @@
+import { and, desc, eq, sql } from "drizzle-orm";
+import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
+import { Clock, Effect } from "effect";
+import { AppDb } from "../db/client.js";
+import { actionLog, changeLog, eventLog, workflowRuns } from "../db/platform-schema.js";
+import type { ReadDb } from "./tracked-db.js";
+
+/**
+ * A record's changes, newest first. Yield it from a read action, whose permission decides who may
+ * see the history: `yield* recordHistory(ctx.db, invoices, input.invoiceId)`.
+ * Sensitive columns are already "[redacted]" in `before` and `after`.
+ * @public Apps call this from their actions.
+ */
+export function recordHistory(db: ReadDb, table: PgTable, recordId: string, options: { limit?: number } = {}) {
+  return db
+    .select({
+      createdAt: changeLog.createdAt,
+      op: changeLog.op,
+      before: changeLog.before,
+      after: changeLog.after,
+      action: actionLog.action,
+      actorId: actionLog.actorId,
+      via: actionLog.via,
+    })
+    .from(changeLog)
+    .leftJoin(actionLog, eq(actionLog.id, changeLog.actionLogId))
+    .where(and(eq(changeLog.recordTable, getTableConfig(table).name), eq(changeLog.recordId, recordId)))
+    .orderBy(desc(changeLog.createdAt), desc(changeLog.id))
+    .limit(options.limit ?? 100);
+}
+
+/** How long each log keeps its rows, in days. */
+export type Retention = {
+  actionLogDays: number;
+  changeLogDays: number;
+  eventLogDays: number;
+  workflowRunsDays: number;
+};
+
+const BATCH = 5000;
+
+/** Deletes rows older than the cutoff, a batch at a time so no single statement holds locks for long. */
+const deleteOlderThan = Effect.fn("deleteOlderThan")(function* (table: PgTable, days: number) {
+  const db = yield* AppDb;
+  const cutoff = new Date((yield* Clock.currentTimeMillis) - days * 86_400_000).toISOString();
+  let removed = 0;
+  for (;;) {
+    const { rowCount } = yield* db.execute(
+      sql`DELETE FROM ${table} WHERE ctid IN (SELECT ctid FROM ${table} WHERE created_at < ${cutoff}::timestamptz LIMIT ${BATCH})`,
+    );
+    removed += rowCount;
+    if (rowCount < BATCH) return removed;
+  }
+});
+
+/**
+ * Applies the retention settings to every log. The daily maintenance run calls this.
+ * Returns how many rows were deleted.
+ */
+export const applyRetention = Effect.fn("applyRetention")(function* (retention: Retention) {
+  let removed = 0;
+  removed += yield* deleteOlderThan(changeLog, retention.changeLogDays);
+  removed += yield* deleteOlderThan(eventLog, retention.eventLogDays);
+  removed += yield* deleteOlderThan(workflowRuns, retention.workflowRunsDays);
+  removed += yield* deleteOlderThan(actionLog, retention.actionLogDays);
+  return removed;
+});
+
+/**
+ * Removes one person's personal data from the logs, for an erasure request. Their action log rows
+ * keep the action, time and outcome, but lose the input, result, IP address and client, and are
+ * no longer linked to them. The change log loses `before` and `after` for the records named.
+ * @public Apps call this when they handle an erasure request.
+ */
+export const scrubPersonalData = Effect.fn("scrubPersonalData")(function* (person: {
+  userId: string;
+  records?: { table: PgTable; id: string }[];
+}) {
+  const db = yield* AppDb;
+  yield* db.transaction((tx) =>
+    Effect.gen(function* () {
+      yield* tx
+        .update(actionLog)
+        .set({
+          input: null,
+          result: sql`jsonb_build_object('ok', ${actionLog.ok})`,
+          ip: null,
+          client: null,
+          actorId: null,
+        })
+        .where(eq(actionLog.actorId, person.userId));
+      for (const record of person.records ?? []) {
+        yield* tx
+          .update(changeLog)
+          .set({ before: null, after: null })
+          .where(and(eq(changeLog.recordTable, getTableConfig(record.table).name), eq(changeLog.recordId, record.id)));
+      }
+    }),
+  );
+});

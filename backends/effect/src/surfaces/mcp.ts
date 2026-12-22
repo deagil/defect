@@ -8,7 +8,7 @@ import { findAction } from "../core/action.js";
 import { runAction } from "../core/runner.js";
 import type { AppDb } from "../db/client.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
-import { type ActorOptions, resolveActor } from "./actor.js";
+import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 import { fromLimitedWebHandler } from "./body-limit.js";
 
 // The type TypeScript infers from the JSON file changes with every action, so it is not used.
@@ -35,7 +35,13 @@ export function mcpRoutes(options: ActorOptions) {
           const { input, idempotencyKey } = splitKey(name, args);
           const actorId = await resolveActor(request.headers, options);
           const result = await runPromise(
-            runAction(actions, name, input, { actorId, requestId: crypto.randomUUID(), idempotencyKey }),
+            runAction(actions, name, input, {
+              actorId,
+              requestId: crypto.randomUUID(),
+              idempotencyKey,
+              via: "mcp",
+              ...callerDetails(request.headers),
+            }),
           );
           return { content: [{ type: "text", text: JSON.stringify(result) }], isError: !result.ok };
         });

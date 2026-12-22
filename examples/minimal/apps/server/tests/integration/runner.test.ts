@@ -10,17 +10,21 @@ import {
   type WriteContext,
 } from "../../src/core/action.js";
 import { err, ok } from "../../src/core/result.js";
+import type { RunRequest } from "../../src/core/action.js";
+import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core/logs.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
 import { bindWorkflowEnqueuer } from "../../src/core/workflow.js";
 import { createDb, createPool, type Database } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import {
-  auditLog,
-  domainEvents,
+  actionLog,
+  changeLog,
+  eventLog,
   idempotencyKeys,
   permissionGrants,
-  recordChanges,
+  type Via,
+  workflowRuns,
 } from "../../src/db/platform-schema.js";
 import { temporaryDatabase } from "../support/database.js";
 
@@ -75,6 +79,10 @@ const list: ActionDef[] = [
     ctx.emit("items.other", {});
     return ok({ amount: 1 });
   }),
+  write("items.writesLog", async (ctx) => {
+    await ctx.db.insert(eventLog).values({ id: crypto.randomUUID(), createdAt: new Date(), name: "forged" });
+    return ok({ amount: 1 });
+  }),
   write("items.startsWorkflow", async (ctx) => {
     ctx.startWorkflow({ name: "w", key: () => "1" }, {});
     return ok({ amount: 1 });
@@ -118,6 +126,19 @@ const list: ActionDef[] = [
     },
   }),
   defineAction({
+    name: "items.history",
+    kind: "read",
+    auth: "session",
+    permission: "items.write",
+    description: "An item's history.",
+    input: z.object({ id: z.string() }),
+    output: z.object({ ops: z.array(z.string()), actors: z.array(z.string().nullable()) }),
+    handler: async (ctx, input) => {
+      const history = await recordHistory(ctx.db, items, input.id);
+      return ok({ ops: history.map((entry) => entry.op), actors: history.map((entry) => entry.actorId) });
+    },
+  }),
+  defineAction({
     name: "items.badOutput",
     kind: "read",
     auth: "public",
@@ -154,11 +175,16 @@ describe("runAction", () => {
     await pool.query(
       "CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); CREATE SEQUENCE items_seq; CREATE TABLE vault (id text PRIMARY KEY, secret text NOT NULL)",
     );
+    // The action log links to real users.
+    await pool.query(
+      `INSERT INTO auth."user" (id, name, email, email_verified, created_at, updated_at)
+       SELECT id, id, id || '@example.com', true, now(), now() FROM unnest(ARRAY['alice', 'bob', 'mallory']) AS id`,
+    );
   });
   beforeEach(async () => {
     handlerRuns = 0;
     await pool.query(
-      "TRUNCATE items, vault, audit_log, record_changes, domain_events, idempotency_keys, permission_grants",
+      "TRUNCATE items, vault, dstack.action_log, dstack.change_log, dstack.event_log, dstack.workflow_runs, dstack.idempotency_keys, dstack.permission_grants",
     );
     await db.insert(items).values([
       { id: "one", amount: 1 },
@@ -173,23 +199,28 @@ describe("runAction", () => {
     await database.drop();
   });
 
-  const run = (name: string, input: unknown, key: string | null = "k", actorId: string | null = "alice") =>
-    runAction(db, actions, name, input, { actorId, requestId: "r", idempotencyKey: key });
+  const run = (
+    name: string,
+    input: unknown,
+    key: string | null = "k",
+    actorId: string | null = "alice",
+    more: Partial<RunRequest> = {},
+  ) => runAction(db, actions, name, input, { actorId, requestId: "r", idempotencyKey: key, via: "http", ...more });
   const amountOf = async (id: string) => (await db.select().from(items).where(eq(items.id, id)))[0]?.amount;
 
   it("writes the change log, event and audit row with the change", async () => {
     expect(await run("items.add", { id: "one", secret: "hunter2" })).toEqual(ok({ amount: 2 }));
-    const [change] = await db.select().from(recordChanges);
+    const [change] = await db.select().from(changeLog);
     expect(change).toMatchObject({
-      tableName: "items",
+      recordTable: "items",
       recordId: "one",
       op: "update",
       before: { id: "one", amount: 1 },
       after: { id: "one", amount: 2 },
     });
-    expect(await db.select().from(domainEvents)).toMatchObject([{ name: "items.changed", payload: { id: "one" } }]);
-    expect(await db.select().from(auditLog)).toMatchObject([
-      { actorId: "alice", input: { id: "one", secret: "[redacted]" }, result: { ok: true } },
+    expect(await db.select().from(eventLog)).toMatchObject([{ name: "items.changed", payload: { id: "one" } }]);
+    expect(await db.select().from(actionLog)).toMatchObject([
+      { actorId: "alice", input: { id: "one", secret: "[redacted]" }, result: { ok: true }, ok: true, errorCode: null },
     ]);
   });
 
@@ -198,7 +229,7 @@ describe("runAction", () => {
     const first = await run("vault.put", { id: "v", secret: "hunter2" });
     expect(first).toEqual(ok({ id: "v", token: "token-for-hunter2" }));
 
-    const changes = await db.select().from(recordChanges);
+    const changes = await db.select().from(changeLog);
     expect(changes.map((change) => change.op).toSorted()).toEqual(["delete", "insert", "update"]);
     const rows = changes.flatMap((change) => [change.before, change.after]).filter((row) => row !== null);
     expect(rows).toHaveLength(4);
@@ -215,7 +246,7 @@ describe("runAction", () => {
 
   it("logs inserts and deletes", async () => {
     await run("items.replace", { id: "one" });
-    const changes = await db.select({ op: recordChanges.op }).from(recordChanges);
+    const changes = await db.select({ op: changeLog.op }).from(changeLog);
     expect(changes.map((change) => change.op).toSorted()).toEqual(["delete", "insert"]);
   });
 
@@ -227,8 +258,8 @@ describe("runAction", () => {
     expect(result).toMatchObject({ ok: false, error: { code } });
     expect(JSON.stringify(result)).not.toContain("secret detail");
     expect(await amountOf("one")).toBe(1);
-    expect(await db.select().from(recordChanges)).toHaveLength(0);
-    expect(await db.select().from(auditLog)).toMatchObject([{ action: name, result: { ok: false } }]);
+    expect(await db.select().from(changeLog)).toHaveLength(0);
+    expect(await db.select().from(actionLog)).toMatchObject([{ action: name, result: { ok: false } }]);
   });
 
   it("replays a stored result without running again", async () => {
@@ -246,7 +277,7 @@ describe("runAction", () => {
   it("keeps fields the action does not know out of the audit log", async () => {
     await run("items.add", { id: "one", extra: "leak" });
     await run("items.add", { id: "one", extra: "leak" }, "k2", "mallory");
-    const audited = await db.select({ input: auditLog.input }).from(auditLog);
+    const audited = await db.select({ input: actionLog.input }).from(actionLog);
     expect(audited).toHaveLength(2);
     expect(JSON.stringify(audited)).not.toContain("leak");
   });
@@ -288,19 +319,19 @@ describe("runAction", () => {
 
   it("refuses an actor without the permission, and records the attempt", async () => {
     expect(await run("items.add", { id: "one" }, "k", "mallory")).toMatchObject({ error: { code: "forbidden" } });
-    expect(await db.select().from(auditLog).where(eq(auditLog.actorId, "mallory"))).toHaveLength(1);
+    expect(await db.select().from(actionLog).where(eq(actionLog.actorId, "mallory"))).toHaveLength(1);
     expect(handlerRuns).toBe(0);
   });
 
   it("does not audit rejected input", async () => {
     expect(await run("items.add", { amount: 1 })).toMatchObject({ error: { code: "invalid_input" } });
     expect(await run("items.add", { id: "one" }, null)).toMatchObject({ error: { code: "idempotency_required" } });
-    expect(await db.select().from(auditLog)).toHaveLength(0);
+    expect(await db.select().from(actionLog)).toHaveLength(0);
     expect(handlerRuns).toBe(0);
   });
 
   it("uses server-issued grants instead of the table when they are given", async () => {
-    const request = { actorId: "alice", requestId: "r", idempotencyKey: "k", grants: [] };
+    const request: RunRequest = { actorId: "alice", requestId: "r", idempotencyKey: "k", grants: [], via: "http" };
     expect(await runAction(db, actions, "items.add", { id: "one" }, request)).toMatchObject({
       error: { code: "forbidden" },
     });
@@ -325,5 +356,88 @@ describe("runAction", () => {
     expect(await run("items.startsWorkflow", { id: "one" })).toMatchObject({ error: { code: "internal" } });
     expect(await db.select().from(idempotencyKeys)).toHaveLength(0);
     bindWorkflowEnqueuer(undefined);
+  });
+
+  const surfaces: [Via, Partial<RunRequest>, string | null][] = [
+    ["http", { client: "web /items", ip: "203.0.113.9" }, "alice"],
+    ["mcp", { client: "claude-code" }, "alice"],
+    ["webhook", { viaRef: "payments:evt_1", grants: ["items.write"] }, null],
+    ["workflow", { viaRef: "w:1", grants: ["items.write"], onBehalfOf: "bob" }, "bob"],
+    ["schedule", { viaRef: "maintenance:2026-12-21", grants: ["items.write"] }, null],
+  ];
+  it.each(surfaces)(
+    "logs how a call arrived over %s, who it was for and how long it took",
+    async (via, more, actor) => {
+      expect(await run("items.add", { id: "one" }, "k", "alice", { via, ...more })).toMatchObject({ ok: true });
+      expect(await run("items.writeThenFail", { id: "one" }, "k2", "alice", { via, ...more })).toMatchObject({
+        ok: false,
+      });
+      const rows = await db.select().from(actionLog).orderBy(actionLog.createdAt);
+      expect(rows).toMatchObject([
+        { via, actorId: actor, ok: true, errorCode: null, viaRef: more.viaRef ?? null },
+        { via, actorId: actor, ok: false, errorCode: "conflict" },
+      ]);
+      for (const row of rows) expect(row.durationMs).toBeGreaterThanOrEqual(0);
+      expect(rows[0]?.client).toBe(more.client ?? null);
+    },
+  );
+
+  it("records the user a workflow run acts for", async () => {
+    bindWorkflowEnqueuer(async () => {});
+    expect(await run("items.startsWorkflow", { id: "one" })).toMatchObject({ ok: true });
+    bindWorkflowEnqueuer(undefined);
+    expect(await db.select().from(workflowRuns)).toMatchObject([{ runId: "w:1", workflow: "w", actorId: "alice" }]);
+  });
+
+  it("refuses writes to dstack's own tables from an action", async () => {
+    expect(await run("items.writesLog", { id: "one" })).toMatchObject({ error: { code: "internal" } });
+    expect(await db.select().from(eventLog)).toHaveLength(0);
+  });
+
+  it("numbers events in the order they were written", async () => {
+    await run("items.add", { id: "one" }, "a");
+    await run("items.add", { id: "two" }, "b");
+    const events = await db
+      .select({ seq: eventLog.seq, payload: eventLog.payload })
+      .from(eventLog)
+      .orderBy(eventLog.seq);
+    expect(events.map((event) => event.payload)).toEqual([{ id: "one" }, { id: "two" }]);
+    expect(events[1]?.seq).toBeGreaterThan(events[0]?.seq ?? Infinity);
+  });
+
+  it("reads a record's history through a read action", async () => {
+    await run("items.add", { id: "one" }, "a");
+    await run("items.replace", { id: "one" }, "b", "bob");
+    const history = await run("items.history", { id: "one" }, null);
+    if (!history.ok) throw new Error("history failed");
+    // Newest first. The delete and insert came from one call, so they share a time.
+    expect(history.value).toMatchObject({ actors: ["bob", "bob", "alice"] });
+    expect(history.value).toHaveProperty("ops", expect.arrayContaining(["insert", "delete"]));
+    expect(history.value).toHaveProperty("ops.2", "update");
+  });
+
+  it("scrubs one person's data from the logs", async () => {
+    await run("items.add", { id: "one", secret: "x" }, "a");
+    await run("items.add", { id: "two" }, "b", "bob");
+    await scrubPersonalData(db, { userId: "alice", records: [{ table: items, id: "one" }] });
+    const rows = await db.select().from(actionLog).orderBy(actionLog.createdAt);
+    expect(rows).toMatchObject([
+      { actorId: null, input: null, result: { ok: true }, ok: true },
+      { actorId: "bob", input: { id: "two" } },
+    ]);
+    expect(await db.select({ after: changeLog.after }).from(changeLog).where(eq(changeLog.recordId, "one"))).toEqual([
+      { after: null },
+    ]);
+  });
+
+  it("deletes log rows older than the retention settings", async () => {
+    await run("items.add", { id: "one" }, "a");
+    await pool.query("UPDATE dstack.action_log SET created_at = now() - interval '10 days'");
+    await pool.query("UPDATE dstack.change_log SET created_at = now() - interval '10 days'");
+    await run("items.add", { id: "two" }, "b");
+    const days = { actionLogDays: 5, changeLogDays: 5, eventLogDays: 30, workflowRunsDays: 30 };
+    expect(await applyRetention(db, days)).toBe(2);
+    expect(await db.select({ action: actionLog.action }).from(actionLog)).toHaveLength(1);
+    expect(await db.select().from(eventLog)).toHaveLength(2);
   });
 });

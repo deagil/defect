@@ -4,7 +4,14 @@ import { Cause, Effect, Option } from "effect";
 import { Sharding } from "effect/cluster";
 import { WorkflowEngine } from "effect/workflow";
 import { AppDb } from "../db/client.js";
-import { auditLog, domainEvents, idempotencyKeys, permissionGrants, recordChanges } from "../db/platform-schema.js";
+import {
+  actionLog,
+  changeLog,
+  eventLog,
+  idempotencyKeys,
+  permissionGrants,
+  workflowRuns,
+} from "../db/platform-schema.js";
 import {
   type ActionDef,
   type ActionRegistry,
@@ -32,15 +39,29 @@ function redact(action: ActionDef, value: unknown): unknown {
   );
 }
 
-function auditRow(action: ActionDef, input: unknown, result: Result<unknown>, request: RunRequest) {
+/** The user accountable for a call: the signed-in caller over HTTP and MCP, or whoever the caller names. */
+export function accountableUser(request: RunRequest): string | null {
+  if (request.onBehalfOf !== undefined) return request.onBehalfOf;
+  return request.via === "http" || request.via === "mcp" ? request.actorId : null;
+}
+
+function logRow(action: ActionDef, input: unknown, result: Result<unknown>, request: RunRequest, startedAt: number) {
   return {
     id: randomUUID(),
-    at: new Date(),
-    actorId: request.actorId,
+    createdAt: new Date(),
     action: action.name,
     kind: action.kind,
+    actorId: accountableUser(request),
+    via: request.via,
+    viaRef: request.viaRef ?? null,
+    client: request.client ?? null,
+    ip: request.ip ?? null,
+    traceId: request.traceId ?? null,
     input: redact(action, input),
     result: result.ok ? { ok: true, value: redact(action, result.value) } : result,
+    ok: result.ok,
+    errorCode: result.ok ? null : result.error.code,
+    durationMs: Math.round(performance.now() - startedAt),
     idempotencyKey: request.idempotencyKey,
     requestId: request.requestId,
   };
@@ -65,6 +86,7 @@ const runWrite = Effect.fn("runWrite")(function* (
   prepared: Prepared<WriteContext>,
   request: RunRequest,
   key: string,
+  startedAt: number,
 ) {
   const actor = request.actorId ?? "";
   const inputHash = hashInput(prepared.input);
@@ -90,6 +112,7 @@ const runWrite = Effect.fn("runWrite")(function* (
   const changes: RecordChange[] = [];
   const events: { name: string; payload: unknown }[] = [];
   const engine = yield* WorkflowEngine.WorkflowEngine;
+  const runs: { runId: string; workflow: string }[] = [];
   const value = yield* prepared.run({
     db: trackWrites(tx, changes),
     actorId: request.actorId,
@@ -102,33 +125,45 @@ const runWrite = Effect.fn("runWrite")(function* (
     // The engine saves the request with this transaction's connection, and servers only pick up
     // saved requests. Nothing can start before the commit, or at all after a rollback.
     startWorkflow: (workflow, input) =>
-      workflow.start(input).pipe(Effect.provideService(WorkflowEngine.WorkflowEngine, engine)),
+      workflow.start(input).pipe(
+        Effect.provideService(WorkflowEngine.WorkflowEngine, engine),
+        Effect.map((runId) => {
+          runs.push({ runId, workflow: workflow.name });
+        }),
+      ),
   });
 
-  const audit = auditRow(action, prepared.input, ok(value), request);
-  yield* tx.insert(auditLog).values(audit);
+  const log = logRow(action, prepared.input, ok(value), request, startedAt);
+  yield* tx.insert(actionLog).values(log);
   if (changes.length > 0) {
-    yield* tx.insert(recordChanges).values(
+    yield* tx.insert(changeLog).values(
       changes.map((change) => ({
         ...change,
         id: randomUUID(),
-        at: audit.at,
-        auditId: audit.id,
+        createdAt: log.createdAt,
+        actionLogId: log.id,
         before: toJson(change.before),
         after: toJson(change.after),
       })),
     );
   }
   if (events.length > 0) {
-    yield* tx.insert(domainEvents).values(
+    yield* tx.insert(eventLog).values(
       events.map((event) => ({
         id: randomUUID(),
-        at: audit.at,
-        auditId: audit.id,
+        createdAt: log.createdAt,
+        actionLogId: log.id,
         name: event.name,
         payload: toJson(event.payload),
       })),
     );
+  }
+  if (runs.length > 0) {
+    // Steps of each run are logged as acting for the user this action was accountable to.
+    yield* tx
+      .insert(workflowRuns)
+      .values(runs.map((run) => ({ ...run, actorId: log.actorId, actionLogId: log.id, createdAt: log.createdAt })))
+      .onConflictDoNothing();
   }
   yield* tx.insert(idempotencyKeys).values({
     actorId: actor,
@@ -137,12 +172,17 @@ const runWrite = Effect.fn("runWrite")(function* (
     inputHash,
     // Stored redacted, so a replay of this key returns "[redacted]" for those fields.
     response: redact(action, value),
-    createdAt: audit.at,
+    createdAt: log.createdAt,
   });
   return value;
 });
 
-const perform = Effect.fn("perform")(function* (action: ActionDef, rawInput: unknown, request: RunRequest) {
+const perform = Effect.fn("perform")(function* (
+  action: ActionDef,
+  rawInput: unknown,
+  request: RunRequest,
+  startedAt: number,
+) {
   const db = yield* AppDb;
   if (!(yield* isPermitted(action, request))) {
     return yield* failure("forbidden", `Requires the ${action.permission} permission`);
@@ -157,7 +197,7 @@ const perform = Effect.fn("perform")(function* (action: ActionDef, rawInput: unk
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;
   if (!key) return yield* failure("idempotency_required", "Writes require an idempotency key");
-  const value = yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key));
+  const value = yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key, startedAt));
   // A workflow started in the transaction was announced before the commit, when it could not yet be
   // read. Ask again now. Runs owned by another server are found by its regular poll.
   const sharding = yield* Effect.serviceOption(Sharding.Sharding);
@@ -177,11 +217,12 @@ export const runAction = Effect.fn("runAction")(function* (
   rawInput: unknown,
   request: RunRequest,
 ) {
+  const startedAt = performance.now();
   const action = findAction(actions, name);
   if (!action) return err("not_found", `Unknown action ${name}`);
   if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
 
-  const result: Result<unknown> = yield* perform(action, rawInput, request).pipe(
+  const result: Result<unknown> = yield* perform(action, rawInput, request, startedAt).pipe(
     Effect.map(ok),
     Effect.catchTag("ActionFailure", (error) => Effect.succeed(err(error.code, error.message))),
     Effect.catchCause((cause) =>
@@ -191,7 +232,7 @@ export const runAction = Effect.fn("runAction")(function* (
     ),
   );
 
-  // Successful writes were audited inside their transaction. Everything else is recorded here.
+  // Successful writes were logged inside their transaction. Everything else is recorded here.
   const rejectedEarly = !result.ok && badRequest.has(result.error.code);
   if (!rejectedEarly && (action.kind === "write" ? !result.ok : action.auditRead)) {
     const db = yield* AppDb;
@@ -201,11 +242,11 @@ export const runAction = Effect.fn("runAction")(function* (
       Effect.orElseSucceed(() => rawInput),
     );
     yield* db
-      .insert(auditLog)
-      .values(auditRow(action, input, result, request))
+      .insert(actionLog)
+      .values(logRow(action, input, result, request, startedAt))
       .pipe(
         Effect.catchCause((cause) =>
-          Effect.logError(`could not audit ${name} (request ${request.requestId})\n${Cause.pretty(cause)}`),
+          Effect.logError(`could not log ${name} (request ${request.requestId})\n${Cause.pretty(cause)}`),
         ),
       );
   }

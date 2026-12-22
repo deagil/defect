@@ -11,7 +11,7 @@ A person working through an agent should be able to trust the result without rea
 dstack apps share one shape:
 
 - `apps/server/src/actions/` is the single source of truth for business reads and writes.
-- `apps/server/src/core/` runs those actions, writes the audit log and record-change log in the same transaction, and projects the action list into `generated/`.
+- `apps/server/src/core/` runs those actions, writes the action log and change log in the same transaction, and projects the action list into `generated/`.
 - `apps/server/src/surfaces/` adapts HTTP, MCP, chat, and webhooks. Surfaces contain no business logic.
 - `apps/server/src/integrations/` is the only place an external SDK may be imported. Every outbound call has a deadline and an idempotency key.
 - `apps/server/src/workflows/` holds durable multi-step flows and scheduled cron.
@@ -51,7 +51,7 @@ CI splits those jobs, cancels superseded runs, and gives every required check a 
 
 ## Postgres-first portability
 
-Every dstack app runs anywhere `DATABASE_URL` points at Postgres. Auth, audit, change logs, idempotency keys, and durable workflow state live in that database.
+Every dstack app runs anywhere `DATABASE_URL` points at Postgres. Auth, the action and change logs, idempotency keys, and durable workflow state live in that database.
 
 No host, queue, or object store is required to boot the API. Plugins may add Stripe, Resend, or a model provider behind `integrations/`. Removing a plugin removes its adapter and leaves the action list intact.
 

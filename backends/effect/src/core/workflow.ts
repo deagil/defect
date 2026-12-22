@@ -1,7 +1,9 @@
 import { Context, Cron, Data, DateTime, Effect, Layer, Schedule, Schema } from "effect";
 import { ClusterCron, type Sharding } from "effect/cluster";
 import { Activity, Workflow, WorkflowEngine } from "effect/workflow";
-import type { AppDb } from "../db/client.js";
+import { eq } from "drizzle-orm";
+import { AppDb } from "../db/client.js";
+import { workflowRuns } from "../db/platform-schema.js";
 import type { ActionRegistry, WorkflowRef } from "./action.js";
 import { runAction } from "./runner.js";
 
@@ -80,6 +82,7 @@ export function defineWorkflow<I extends PlainStruct>(spec: Common<I> & Keyed<I>
       yield* engine
         .execute(workflow, { executionId, payload: input, discard: true, detached: true })
         .pipe(Effect.orDie);
+      return executionId;
     }),
     workflow,
     layer,
@@ -142,11 +145,21 @@ function makeActionStep<S extends Schema.Constraint>(
   const attempt = Effect.gen(function* () {
     const actions = yield* AppActions;
     const { executionId, workflow } = yield* WorkflowEngine.WorkflowInstance;
+    // A run an action started acts for that action's user. Other runs were started by a schedule.
+    const db = yield* AppDb;
+    const [started] = yield* db
+      .select({ actorId: workflowRuns.actorId })
+      .from(workflowRuns)
+      .where(eq(workflowRuns.runId, executionId))
+      .pipe(Effect.mapError((error) => new StepFailed({ message: error.message })));
     const result = yield* runAction(actions, options.name, options.input, {
       actorId: `workflow:${workflow._tag}`,
       requestId: executionId,
       idempotencyKey: `${executionId}:${options.name}`,
       grants: grants.permissions,
+      via: started ? "workflow" : "schedule",
+      viaRef: executionId,
+      onBehalfOf: started?.actorId ?? null,
     });
     if (result.ok) return result.value;
     const message = `${options.name} failed: ${result.error.code}: ${result.error.message}`;

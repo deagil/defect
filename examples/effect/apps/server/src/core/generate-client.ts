@@ -81,11 +81,23 @@ function isActionResult<T>(value: unknown): value is ActionResult<T> {
   return typeof value === "object" && value !== null && "ok" in value;
 }
 
-export function createClient(baseUrl: string, getHeaders?: () => Record<string, string>) {
+/**
+ * \`describeClient\` names the caller in the server's action log, such as \`web /invoices\`. It is a
+ * debugging hint and never grants anything.
+ */
+export function createClient(
+  baseUrl: string,
+  getHeaders?: () => Record<string, string>,
+  describeClient: () => string = () => "dstack-client",
+) {
   return {
     async call<K extends keyof Actions>(name: K, ...args: Arguments<K>): Promise<ActionResult<Actions[K]["output"]>> {
       const [input, idempotencyKey] = args;
-      const headers: Record<string, string> = { "content-type": "application/json", ...getHeaders?.() };
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+        "x-dstack-client": describeClient(),
+        ...getHeaders?.(),
+      };
       if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
       const response = await fetch(\`\${baseUrl}/actions/\${name}\`, {
         method: "POST",

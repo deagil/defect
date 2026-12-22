@@ -1,72 +1,27 @@
-import { boolean, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
-export const auditLog = pgTable("audit_log", {
-  id: uuid("id").primaryKey(),
-  at: instant("at").notNull(),
-  actorId: text("actor_id"),
-  action: text("action").notNull(),
-  kind: text("kind").notNull(),
-  input: jsonb("input"),
-  result: jsonb("result").notNull(),
-  idempotencyKey: text("idempotency_key"),
-  requestId: text("request_id").notNull(),
-});
+/** better-auth's tables. better-auth writes them; actions only read. */
+export const authSchema = pgSchema("auth");
 
-export const recordChanges = pgTable(
-  "record_changes",
-  {
-    id: uuid("id").primaryKey(),
-    at: instant("at").notNull(),
-    auditId: uuid("audit_id")
-      .notNull()
-      .references(() => auditLog.id),
-    tableName: text("table_name").notNull(),
-    recordId: text("record_id").notNull(),
-    op: text("op").notNull(),
-    before: jsonb("before"),
-    after: jsonb("after"),
-  },
-  (table) => [index("record_changes_record_idx").on(table.tableName, table.recordId)],
-);
+/** dstack's own tables. Only the runner writes them; apps read them through core helpers. */
+export const dstackSchema = pgSchema("dstack");
 
-export const domainEvents = pgTable("domain_events", {
-  id: uuid("id").primaryKey(),
-  at: instant("at").notNull(),
-  auditId: uuid("audit_id")
-    .notNull()
-    .references(() => auditLog.id),
-  name: text("name").notNull(),
-  payload: jsonb("payload"),
-});
-
-export const idempotencyKeys = pgTable(
-  "idempotency_keys",
-  {
-    actorId: text("actor_id").notNull(),
-    action: text("action").notNull(),
-    key: text("key").notNull(),
-    inputHash: text("input_hash").notNull(),
-    response: jsonb("response"),
-    createdAt: instant("created_at").notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.actorId, table.action, table.key] }),
-    index("idempotency_keys_created_at_idx").on(table.createdAt),
-  ],
-);
-
-export const permissionGrants = pgTable(
-  "permission_grants",
-  {
-    actorId: text("actor_id").notNull(),
-    permission: text("permission").notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.actorId, table.permission] })],
-);
-
-export const user = pgTable("user", {
+export const user = authSchema.table("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
@@ -76,7 +31,7 @@ export const user = pgTable("user", {
   updatedAt: instant("updated_at").notNull(),
 });
 
-export const session = pgTable("session", {
+export const session = authSchema.table("session", {
   id: text("id").primaryKey(),
   expiresAt: instant("expires_at").notNull(),
   token: text("token").notNull().unique(),
@@ -89,7 +44,7 @@ export const session = pgTable("session", {
     .references(() => user.id, { onDelete: "cascade" }),
 });
 
-export const account = pgTable("account", {
+export const account = authSchema.table("account", {
   id: text("id").primaryKey(),
   accountId: text("account_id").notNull(),
   providerId: text("provider_id").notNull(),
@@ -107,7 +62,7 @@ export const account = pgTable("account", {
   updatedAt: instant("updated_at").notNull(),
 });
 
-export const verification = pgTable("verification", {
+export const verification = authSchema.table("verification", {
   id: text("id").primaryKey(),
   identifier: text("identifier").notNull(),
   value: text("value").notNull(),
@@ -115,3 +70,115 @@ export const verification = pgTable("verification", {
   createdAt: instant("created_at"),
   updatedAt: instant("updated_at"),
 });
+
+/** How a call reached the runner. */
+const VIAS = ["http", "mcp", "webhook", "workflow", "schedule"] as const;
+export type Via = (typeof VIAS)[number];
+
+/** One row per action call that was recorded: every write attempt, and reads with `auditRead`. */
+export const actionLog = dstackSchema.table(
+  "action_log",
+  {
+    id: uuid("id").primaryKey(),
+    createdAt: instant("created_at").notNull(),
+    action: text("action").notNull(),
+    kind: text("kind").notNull(),
+    /** The accountable user. Workflow steps inherit the user who started the run. */
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    via: text("via").$type<Via>().notNull(),
+    /** Which webhook delivery, workflow run or schedule. */
+    viaRef: text("via_ref"),
+    /** What sent the call, as the caller describes it. A debugging hint, never used for permissions. */
+    client: text("client"),
+    ip: text("ip"),
+    traceId: text("trace_id"),
+    input: jsonb("input"),
+    result: jsonb("result").notNull(),
+    ok: boolean("ok").notNull(),
+    errorCode: text("error_code"),
+    durationMs: integer("duration_ms").notNull(),
+    idempotencyKey: text("idempotency_key"),
+    requestId: text("request_id").notNull(),
+  },
+  (table) => [
+    check("action_log_kind_check", sql`${table.kind} IN ('read', 'write')`),
+    check("action_log_via_check", sql`${table.via} IN ('http', 'mcp', 'webhook', 'workflow', 'schedule')`),
+    index("action_log_created_at_idx").on(table.createdAt),
+    index("action_log_actor_idx").on(table.actorId, table.createdAt),
+    index("action_log_request_idx").on(table.requestId),
+    index("action_log_via_ref_idx").on(table.viaRef),
+  ],
+);
+
+/** One row per changed record, with `before` and `after`. */
+export const changeLog = dstackSchema.table(
+  "change_log",
+  {
+    id: uuid("id").primaryKey(),
+    createdAt: instant("created_at").notNull(),
+    actionLogId: uuid("action_log_id").references(() => actionLog.id, { onDelete: "set null" }),
+    recordTable: text("record_table").notNull(),
+    recordId: text("record_id").notNull(),
+    op: text("op").notNull(),
+    before: jsonb("before"),
+    after: jsonb("after"),
+  },
+  (table) => [
+    check("change_log_op_check", sql`${table.op} IN ('insert', 'update', 'delete')`),
+    index("change_log_record_idx").on(table.recordTable, table.recordId),
+    index("change_log_action_log_idx").on(table.actionLogId),
+  ],
+);
+
+/** Events actions emitted, in the order `seq` gives them. */
+export const eventLog = dstackSchema.table(
+  "event_log",
+  {
+    id: uuid("id").primaryKey(),
+    seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity().notNull().unique(),
+    createdAt: instant("created_at").notNull(),
+    actionLogId: uuid("action_log_id").references(() => actionLog.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    payload: jsonb("payload"),
+  },
+  (table) => [index("event_log_action_log_idx").on(table.actionLogId), index("event_log_name_idx").on(table.name)],
+);
+
+/** Workflow runs started by actions, and the user each run acts for. */
+export const workflowRuns = dstackSchema.table(
+  "workflow_runs",
+  {
+    runId: text("run_id").primaryKey(),
+    workflow: text("workflow").notNull(),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    actionLogId: uuid("action_log_id").references(() => actionLog.id, { onDelete: "set null" }),
+    createdAt: instant("created_at").notNull(),
+  },
+  (table) => [index("workflow_runs_created_at_idx").on(table.createdAt)],
+);
+
+export const idempotencyKeys = dstackSchema.table(
+  "idempotency_keys",
+  {
+    /** The key space: the caller's id, or the workflow run or webhook delivery. */
+    actorId: text("actor_id").notNull(),
+    action: text("action").notNull(),
+    key: text("key").notNull(),
+    inputHash: text("input_hash").notNull(),
+    response: jsonb("response"),
+    createdAt: instant("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.actorId, table.action, table.key] }),
+    index("idempotency_keys_created_at_idx").on(table.createdAt),
+  ],
+);
+
+export const permissionGrants = dstackSchema.table(
+  "permission_grants",
+  {
+    actorId: text("actor_id").notNull(),
+    permission: text("permission").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.actorId, table.permission] })],
+);

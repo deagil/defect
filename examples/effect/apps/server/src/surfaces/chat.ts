@@ -3,7 +3,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { actions } from "../actions/index.js";
 import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
-import { type ActorOptions, resolveActor } from "./actor.js";
+import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 import { sendResult } from "./respond.js";
 
 const Message = Schema.Struct({ action: Schema.String, input: Schema.optionalKey(Schema.Unknown) });
@@ -28,6 +28,8 @@ export function chatRoutes(options: ActorOptions) {
         actorId: yield* Effect.promise(() => resolveActor(headers, options)),
         requestId: crypto.randomUUID(),
         idempotencyKey: headers.get("idempotency-key"),
+        via: "http",
+        ...callerDetails(headers),
       });
       return sendResult(result);
     }),

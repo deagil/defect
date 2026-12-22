@@ -28,8 +28,8 @@ for (const [index, file] of files.entries()) {
     process.exit(1);
   }
   const sql = readFileSync(join(dir, file), "utf8");
-  if (!sql.includes("audit_log") && index === 0) {
-    console.error("check-migrations: first migration must create audit_log");
+  if (!sql.includes("action_log") && index === 0) {
+    console.error("check-migrations: first migration must create action_log");
     process.exit(1);
   }
   if (seen.has(file)) {

@@ -29,15 +29,18 @@ describe("migrations", () => {
 
   it("produces exactly the columns the Drizzle schema describes", async () => {
     const { rows } = await pool.query<{ column: string }>(
-      `SELECT table_name || '.' || column_name || ' ' || is_nullable || ' ' ||
+      `SELECT table_schema || '.' || table_name || '.' || column_name || ' ' || is_nullable || ' ' ||
               CASE data_type WHEN 'timestamp with time zone' THEN 'timestamptz' ELSE data_type END AS column
          FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name <> 'dstack_migrations'`,
+        WHERE table_schema IN ('public', 'auth', 'dstack')
+          AND NOT (table_schema = 'dstack' AND table_name = 'migrations')`,
     );
     const described = tables.flatMap((table) =>
       Object.values(getTableColumns(table)).map((column) => {
         const type = column.getSQLType().replace("timestamp with time zone", "timestamptz");
-        return `${getTableConfig(table).name}.${column.name} ${column.notNull || column.primary ? "NO" : "YES"} ${type}`;
+        const config = getTableConfig(table);
+        const name = `${config.schema ?? "public"}.${config.name}`;
+        return `${name}.${column.name} ${column.notNull || column.primary ? "NO" : "YES"} ${type}`;
       }),
     );
     expect(rows.map((row) => row.column).toSorted()).toEqual(described.toSorted());

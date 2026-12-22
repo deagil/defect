@@ -43,7 +43,7 @@ A generated app is a monorepo with its deployables in `apps/`. Each folder has o
 | Path                            | Why it exists                                                                                          |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `apps/server/src/actions/`      | Single source of truth for business reads and writes. Each module is one `defineAction`.               |
-| `apps/server/src/core/`         | Action runner, transactional audit and record-change logs, and the spec projector.                     |
+| `apps/server/src/core/`         | Action runner, transactional action and change logs, and the spec projector.                           |
 | `apps/server/src/workflows/`    | Durable multi-step flows and scheduled cron. Steps may run again after a crash, so each is idempotent. |
 | `apps/server/src/surfaces/`     | Thin protocol adapters: HTTP, MCP, chat, webhooks. Surfaces parse, call the runner, and encode.        |
 | `apps/server/src/integrations/` | The only place a vendor SDK or `fetch` may be imported. Every outbound call has a deadline and a key.  |

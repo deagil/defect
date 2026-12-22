@@ -16,7 +16,7 @@ describe("approving and paying an invoice", () => {
 
   const boot = () => bootServer({ DATABASE_URL: database.url, PAYMENTS_URL: provider.url });
   const grant = (userId: string) =>
-    pool.query("INSERT INTO permission_grants VALUES ($1, 'invoices.approve')", [userId]);
+    pool.query("INSERT INTO dstack.permission_grants VALUES ($1, 'invoices.approve')", [userId]);
   const approve = (invoiceId: string, user = alice, key = `approve-${invoiceId}`) =>
     post(
       `${server.url}/actions/invoices.approve`,
@@ -64,8 +64,15 @@ describe("approving and paying an invoice", () => {
     await waitUntilPaid(id);
     expect(provider.charges() - chargesBefore).toBe(1);
     expect(await stepsOf(pool, id)).toEqual(["charge", "action:invoices.markPaid"]);
-    const changes = await pool.query("SELECT 1 FROM record_changes WHERE record_id = $1", [id]);
+    const changes = await pool.query("SELECT 1 FROM dstack.change_log WHERE record_id = $1", [id]);
     expect(changes.rowCount).toBe(2);
+    // The payout step is logged as done for the approver, by the workflow.
+    const logged = await pool.query<{ action: string; via: string; actor_id: string | null }>(
+      `SELECT action, via, actor_id FROM dstack.action_log
+        WHERE request_id IN (SELECT run_id FROM dstack.workflow_runs WHERE actor_id = $1) AND input->>'invoiceId' = $2`,
+      [alice.userId, id],
+    );
+    expect(logged.rows).toEqual([{ action: "invoices.markPaid", via: "workflow", actor_id: alice.userId }]);
   });
 
   it("requires a session and the permission", async () => {

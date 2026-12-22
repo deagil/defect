@@ -3,7 +3,14 @@ import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import type { Database, Executor } from "../db/client.js";
-import { auditLog, domainEvents, idempotencyKeys, permissionGrants, recordChanges } from "../db/platform-schema.js";
+import {
+  actionLog,
+  changeLog,
+  eventLog,
+  idempotencyKeys,
+  permissionGrants,
+  workflowRuns,
+} from "../db/platform-schema.js";
 import {
   type ActionDef,
   type ActionRegistry,
@@ -39,15 +46,29 @@ function redact(action: ActionDef, value: unknown): unknown {
   );
 }
 
-function auditRow(action: ActionDef, input: unknown, result: Result<unknown>, request: RunRequest) {
+/** The user accountable for a call: the signed-in caller over HTTP and MCP, or whoever the caller names. */
+export function accountableUser(request: RunRequest): string | null {
+  if (request.onBehalfOf !== undefined) return request.onBehalfOf;
+  return request.via === "http" || request.via === "mcp" ? request.actorId : null;
+}
+
+function logRow(action: ActionDef, input: unknown, result: Result<unknown>, request: RunRequest, startedAt: number) {
   return {
     id: randomUUID(),
-    at: new Date(),
-    actorId: request.actorId,
+    createdAt: new Date(),
     action: action.name,
     kind: action.kind,
+    actorId: accountableUser(request),
+    via: request.via,
+    viaRef: request.viaRef ?? null,
+    client: request.client ?? null,
+    ip: request.ip ?? null,
+    traceId: request.traceId ?? null,
     input: redact(action, input),
     result: result.ok ? { ok: true, value: redact(action, result.value) } : result,
+    ok: result.ok,
+    errorCode: result.ok ? null : result.error.code,
+    durationMs: Math.round(performance.now() - startedAt),
     idempotencyKey: request.idempotencyKey,
     requestId: request.requestId,
   };
@@ -77,6 +98,7 @@ async function runWrite(
   prepared: Prepared<WriteContext>,
   request: RunRequest,
   key: string,
+  startedAt: number,
 ): Promise<Result<unknown>> {
   const { input } = prepared;
   const tx: Executor = drizzle({ client });
@@ -123,30 +145,45 @@ async function runWrite(
   });
   if (!result.ok) throw new Rollback(result);
 
-  const audit = auditRow(action, input, result, request);
-  await tx.insert(auditLog).values(audit);
+  const log = logRow(action, input, result, request, startedAt);
+  await tx.insert(actionLog).values(log);
   if (changes.length > 0) {
-    await tx.insert(recordChanges).values(
+    await tx.insert(changeLog).values(
       changes.map((change) => ({
         ...change,
         id: randomUUID(),
-        at: audit.at,
-        auditId: audit.id,
+        createdAt: log.createdAt,
+        actionLogId: log.id,
         before: toJson(change.before),
         after: toJson(change.after),
       })),
     );
   }
   if (events.length > 0) {
-    await tx.insert(domainEvents).values(
+    await tx.insert(eventLog).values(
       events.map((event) => ({
         id: randomUUID(),
-        at: audit.at,
-        auditId: audit.id,
+        createdAt: log.createdAt,
+        actionLogId: log.id,
         name: event.name,
         payload: toJson(event.payload),
       })),
     );
+  }
+  if (workflows.length > 0) {
+    // Steps of each run are logged as acting for the user this action was accountable to.
+    await tx
+      .insert(workflowRuns)
+      .values(
+        workflows.map((workflow) => ({
+          runId: workflow.id,
+          workflow: workflow.name,
+          actorId: log.actorId,
+          actionLogId: log.id,
+          createdAt: log.createdAt,
+        })),
+      )
+      .onConflictDoNothing();
   }
   for (const workflow of workflows) await enqueueWorkflow(client, workflow);
   await tx.insert(idempotencyKeys).values({
@@ -156,7 +193,7 @@ async function runWrite(
     inputHash,
     // Stored redacted, so a replay of this key returns "[redacted]" for those fields.
     response: redact(action, result.value),
-    createdAt: audit.at,
+    createdAt: log.createdAt,
   });
   return result;
 }
@@ -190,6 +227,7 @@ export async function runAction(
   rawInput: unknown,
   request: RunRequest,
 ): Promise<Result<unknown>> {
+  const startedAt = performance.now();
   const action = findAction(actions, name);
   if (!action) return err("not_found", `Unknown action ${name}`);
   if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
@@ -213,7 +251,7 @@ export async function runAction(
       if (!prepared.ok) return err("invalid_input", prepared.message);
       if (!key) return err("idempotency_required", "Writes require an idempotency key");
       input = prepared.input;
-      result = await inTransaction(db, (client) => runWrite(client, action, prepared, request, key));
+      result = await inTransaction(db, (client) => runWrite(client, action, prepared, request, key, startedAt));
     }
   } catch (error) {
     if (error instanceof Rollback) {
@@ -224,16 +262,16 @@ export async function runAction(
     }
   }
 
-  // Successful writes were audited inside their transaction. Everything else is recorded here.
+  // Successful writes were logged inside their transaction. Everything else is recorded here.
   // Rejected input is not recorded.
   const rejectedEarly =
     !result.ok && (result.error.code === "invalid_input" || result.error.code === "idempotency_required");
   if (!rejectedEarly && (action.kind === "write" ? !result.ok : action.auditRead)) {
     await db
-      .insert(auditLog)
-      .values(auditRow(action, input, result, request))
+      .insert(actionLog)
+      .values(logRow(action, input, result, request, startedAt))
       .catch((error: unknown) => {
-        console.error(`could not audit ${action.name} (request ${request.requestId})`, error);
+        console.error(`could not log ${action.name} (request ${request.requestId})`, error);
       });
   }
   return result;

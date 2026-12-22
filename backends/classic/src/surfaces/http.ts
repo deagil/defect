@@ -6,7 +6,7 @@ import { runAction } from "../core/runner.js";
 import type { Database } from "../db/client.js";
 import openapi from "../generated/openapi.json" with { type: "json" };
 import { docsHtml } from "./docs-page.js";
-import { type ActorOptions, resolveActor } from "./actor.js";
+import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 
 export function sendResult(c: Context, result: Result<unknown>): Response {
   return c.json(result, httpStatus(result));
@@ -31,6 +31,8 @@ export function createHttpApp(options: ActorOptions & { db: Database }): Hono {
       actorId: needsActor ? await resolveActor(c.req.raw.headers, options) : null,
       requestId: c.req.header("x-request-id") ?? crypto.randomUUID(),
       idempotencyKey: c.req.header("idempotency-key") ?? null,
+      via: "http",
+      ...callerDetails(c.req.raw.headers),
     });
     return sendResult(c, result);
   });
