@@ -5,7 +5,7 @@
 // With a web app, it then starts the app and signs in through it, so ports 3000 and 3001 must be free.
 // It uses dstack as npx gets it from GitHub: packed, with only what `files` names, and installed elsewhere.
 // With --docker, the app starts its own database, as on a computer. Without, it gets one at DATABASE_URL.
-// With --shadcn, it first adds a few components as a person would, so the gate runs on them too. That needs
+// With --shadcn, it first adds every shadcn component, so the gate runs on them too. That needs
 // the internet.
 // Needs DATABASE_URL.
 import { spawn, spawnSync } from "node:child_process";
@@ -133,14 +133,13 @@ run("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], folde
 install();
 if (args.includes("--shadcn")) {
   const web = join(app, "apps/web");
-  const components = ["dialog", "dropdown-menu", "field", "input", "select", "sidebar", "table"];
   const [command, ...runner] = tool === "bun" ? ["bunx", "--bun"] : ["pnpm", "exec"];
-  run(command ?? "", [...runner, "shadcn", "add", ...components, "--yes", "--overwrite"], web);
+  run(command ?? "", [...runner, "shadcn", "add", "--all", "--yes", "--overwrite"], web);
   // shadcn also ends well when it stopped at a question and added nothing.
   const folderOf = existsSync(join(web, "src")) ? "src/components/ui" : "components/ui";
-  const missing = components.filter((name) => !existsSync(join(web, folderOf, `${name}.tsx`)));
-  if (missing.length > 0) {
-    console.error(`shadcn did not add ${missing.join(", ")}. The app is in ${app}`);
+  const added = readdirSync(join(web, folderOf)).length;
+  if (added < 20) {
+    console.error(`shadcn added only ${added} components. The app is in ${app}`);
     process.exit(1);
   }
   // As the pre-commit hook would.

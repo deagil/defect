@@ -127,6 +127,14 @@
           }
         ]
       }
+    },
+    {
+      "files": ["**/apps/web/**/components/ui/**", "**/apps/web/**/hooks/use-mobile.ts"],
+      "rules": {
+        "no-shadow": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+        "typescript/no-duplicate-type-constituents": "off"
+      }
     }
   ]
 }
