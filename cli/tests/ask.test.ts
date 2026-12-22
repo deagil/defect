@@ -175,8 +175,8 @@ void describe("dstack new, step by step", () => {
     assert.doesNotMatch(text, /None/);
     assert.equal(result?.install, true);
     assert.equal(
-      asCommand({ ...result.options, pointer: true }),
-      `${COMMAND} new --name shop --web next --runtime bun --without docs,mcp --preset nova --pointer`,
+      asCommand(result.options),
+      `${COMMAND} new --name shop --web next --runtime bun --without docs,mcp --preset nova`,
     );
   });
 

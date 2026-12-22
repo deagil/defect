@@ -5,7 +5,6 @@ import { needsGenerate } from "./change-feature.js";
 import type { Feature } from "./features/feature.js";
 import { features, withRequired } from "./features/index.js";
 import { COMMAND, INSIDE_DSTACK, isInDstack, usualPlace } from "./place.js";
-import { styleOf } from "./style.js";
 import type { NewOptions, Runtime, Web } from "./index.js";
 
 /** What the flags already said. The rest is asked. */
@@ -17,7 +16,6 @@ export type Given = {
   features?: string[] | undefined;
   multiTenant?: boolean | undefined;
   preset?: string;
-  pointer?: boolean;
 };
 /** Where to ask. The terminal, except in tests. */
 export type Terminal = { input?: Readable; output?: Writable };
@@ -44,7 +42,6 @@ export function asCommand(options: NewOptions): string {
     left.length > 0 ? `--without ${left.join(",")}` : "",
     options.multiTenant ? "--multi-tenant" : "",
     options.preset === undefined ? "" : `--preset ${options.preset}`,
-    options.preset !== undefined && options.pointer ? "--pointer" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -148,7 +145,10 @@ export async function ask(
     if (isCancel(install)) stop();
     const chosen = withRequired(answers.features);
     const dir = given.dir ?? usualPlace(answers.name);
-    return { options: { ...answers, features: chosen, dir, ...styleOf(given) }, install };
+    return {
+      options: { ...answers, features: chosen, dir, ...(given.preset === undefined ? {} : { preset: given.preset }) },
+      install,
+    };
   } catch (error) {
     if (!(error instanceof Stopped)) throw error;
     cancel("Stopped. Nothing was made.", terminal);

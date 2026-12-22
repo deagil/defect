@@ -102,6 +102,21 @@ describe("the running server", () => {
     await client.close();
   });
 
+  it("tells an MCP client that has called too often, as an error result", async () => {
+    const { userId, authorization } = await signUp(server.url);
+    await pool.query("INSERT INTO dstack.rate_limits (key, calls, created_at) VALUES ($1, 1000000, now())", [
+      `* person:${userId}`,
+    ]);
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), { requestInit: { headers: { authorization } } }),
+    );
+    const result = await client.callTool({ name: "health.get", arguments: { ping: "x" } });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("rate_limited");
+    await client.close();
+  });
+
   it("asks an MCP client without a sign-in to sign in", async () => {
     const response = await fetch(`${server.url}/mcp`, { method: "POST", body: "{}" });
     expect(response.status).toBe(401);

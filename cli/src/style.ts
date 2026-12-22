@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readManifest, writeManifest } from "./change-feature.js";
 import type { NewOptions } from "./index.js";
-import { editPackage } from "./package-json.js";
+import { editPackage, type PackageJson } from "./package-json.js";
 
 /**
  * `dstack new --preset` gives the web app a look from shadcn/create. shadcn does the work, in the app
@@ -20,32 +21,50 @@ export const STYLED_FILES = [
   "components/ui",
 ].map((path) => `apps/web/${path}`);
 
-/** What the template's own `cn` needs. shadcn puts its `cn` package in their place. */
-const REPLACED_PACKAGES = ["clsx", "tailwind-merge"];
+/** The look every app starts with, as its preset code. See SPEC section 9. */
+export const STARTING_PRESET = "b27Gcu70";
 
-export function removeReplaced(app: string): void {
-  editPackage(join(app, "apps/web/package.json"), (pkg) => {
-    for (const name of REPLACED_PACKAGES) delete pkg.dependencies?.[name];
+/** Packages of the look an app starts with, which another font or set of icons leaves unused. */
+const FONT = "@fontsource-variable/geist";
+const ICONS = "lucide-react";
+
+const webPackage = (app: string): string => join(app, "apps/web/package.json");
+
+function removePackages(app: string, names: string[]): void {
+  editPackage(webPackage(app), (pkg) => {
+    for (const name of names) delete pkg.dependencies?.[name];
   });
 }
 
+/** Takes out the font and icons that the app started with, if its new look has others. */
+function removeUnused(app: string): void {
+  const web = join(app, "apps/web");
+  const css = ["src/styles.css", "app/globals.css"].map((path) => join(web, path)).find((path) => existsSync(path));
+  const text = css === undefined ? "" : readFileSync(css, "utf8");
+  if (css !== undefined && !text.includes("Geist Variable")) {
+    writeFileSync(css, text.replace(`@import "${FONT}";\n`, ""));
+    removePackages(app, [FONT]);
+  }
+  const { iconLibrary }: { iconLibrary?: string } = JSON.parse(readFileSync(join(web, "components.json"), "utf8"));
+  if (iconLibrary !== "lucide") removePackages(app, [ICONS]);
+}
+
+/** Leaves out of a remade app what the look of the real one took out, so that an update does not miss it. */
+export function likeStyled(app: string, remade: string): void {
+  const { dependencies = {} }: PackageJson = JSON.parse(readFileSync(webPackage(app), "utf8"));
+  removePackages(
+    remade,
+    [FONT, ICONS].filter((name) => !(name in dependencies)),
+  );
+}
+
 /** What is wrong with the style asked for, if anything. Whether shadcn knows the code, only shadcn can say. */
-export function styleProblem(options: { preset?: string; pointer?: boolean; web?: string }): string | undefined {
-  const { preset, pointer, web } = options;
-  if (preset === undefined) return pointer ? "--pointer is part of a style. Give one with --preset" : undefined;
+export function styleProblem(preset: string, web?: string): string | undefined {
   if (web === "none") return "--preset styles the web app, and --web none leaves it out";
   if (!/^[a-zA-Z0-9]+$/.test(preset)) {
     return "--preset takes a code from https://ui.shadcn.com/create, or the name of a style, such as nova";
   }
   return undefined;
-}
-
-/** Just the style from some options, with nothing in it if they have none. */
-export function styleOf({ preset, pointer }: { preset?: string; pointer?: boolean }): {
-  preset?: string;
-  pointer?: boolean;
-} {
-  return preset === undefined ? {} : { preset, ...(pointer ? { pointer } : {}) };
 }
 
 /** Runs a program in the app, and says whether it worked. */
@@ -61,16 +80,16 @@ const runIn =
  * from the lockfile which package manager to use, and takes npm if there is none.
  */
 export function applyStyle(app: string, options: NewOptions, run: Run = runIn(app)): boolean {
-  const { preset, pointer, runtime } = options;
+  const { preset, runtime } = options;
   if (preset === undefined) return true;
-  // The template counts as radix to shadcn, which stops to ask before it changes to another base.
-  const answers = ["--base", "radix", "--force", "--reinstall", ...(pointer ? ["--pointer"] : [])];
+  // The base is the one the template has: shadcn stops to ask before it changes to another.
+  const answers = ["--base", "ui-sdk", "--force", "--reinstall"];
   // The latest, because an older shadcn reads a code with a newer style in it as a different style.
   const init = ["--yes", "shadcn@latest", "init", "--cwd", "apps/web", "--preset", preset, ...answers];
   if (!run("npx", init)) return false;
-  removeReplaced(app);
+  removeUnused(app);
   const manifest = readManifest(app);
-  const web = { ...manifest.features.web, ...styleOf(options) };
+  const web = { ...manifest.features.web, preset };
   writeManifest(app, { ...manifest, features: { ...manifest.features, web } });
   const tool = runtime === "bun" ? "bun" : "pnpm";
   return run(tool, ["install"]) && run(tool, ["run", "format"]);

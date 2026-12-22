@@ -13,7 +13,7 @@ import type { WebTemplate } from "./features/feature.js";
 import { choose, features, findFeature } from "./features/index.js";
 import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
-import { applyStyle, styleOf, styleProblem } from "./style.js";
+import { applyStyle, styleProblem } from "./style.js";
 import { requireCurrent, update } from "./update.js";
 
 export type Web = "tanstack" | "next" | "none";
@@ -30,8 +30,6 @@ export type NewOptions = {
   multiTenant?: boolean;
   /** A code from shadcn/create, or the name of one of its styles, for the web app. */
   preset?: string;
-  /** With a preset, a pointer cursor on buttons. */
-  pointer?: boolean;
 };
 
 const webs: Web[] = ["tanstack", "next", "none"];
@@ -71,14 +69,10 @@ function readGiven(args: string[]): Given {
   if (problem) throw new Error(`--name: ${problem}`);
   const web = readChoice(args, "--web", webs);
   const preset = args.includes("--preset") ? (readFlag(args, "--preset") ?? "") : undefined;
-  const style = {
-    ...(preset === undefined ? {} : { preset }),
-    ...(args.includes("--pointer") ? { pointer: true } : {}),
-  };
-  const wrong = styleProblem({ ...style, ...(web ? { web } : {}) });
+  const wrong = preset === undefined ? undefined : styleProblem(preset, web);
   if (wrong) throw new Error(wrong);
   return {
-    ...style,
+    ...(preset === undefined ? {} : { preset }),
     name,
     dir: readFlag(args, "--dir"),
     web,
@@ -98,7 +92,15 @@ async function newApp(args: string[]): Promise<void> {
     const name = given.name ?? "app";
     const { dir = usualPlace(name), web = "tanstack", runtime = "bun", multiTenant = false } = given;
     const chosen = given.features ?? usualFeatures;
-    const options = { name, dir, web, runtime, multiTenant, features: chosen, ...styleOf(given) };
+    const options = {
+      name,
+      dir,
+      web,
+      runtime,
+      multiTenant,
+      features: chosen,
+      ...(given.preset === undefined ? {} : { preset: given.preset }),
+    };
     make(options);
     const tool = runtime === "bun" ? "bun" : "pnpm";
     if (options.preset !== undefined) {
@@ -155,7 +157,7 @@ const USAGE = [
   "  dstack new                                            asks what you want, step by step",
   "  dstack new [--name NAME] [--dir DIR] [--web tanstack|next|none] [--runtime bun|node]",
   "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant] [--yes]",
-  "             [--preset CODE [--pointer]]               a look from https://ui.shadcn.com/create",
+  "             [--preset CODE]                           a look from https://ui.shadcn.com/create",
   "  dstack add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
   "  dstack remove FEATURE [--dir DIR]                     remove a feature and its code",
   "  dstack features [--dir DIR]                           list features, and which the app has",

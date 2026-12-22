@@ -20,8 +20,8 @@ export function isBodyTooLarge(error: unknown): boolean {
 }
 
 /** Reads a Web request body, stopping as soon as it exceeds MAX_BODY_BYTES. */
-async function requestWithinLimit(request: Request): Promise<Request | undefined> {
-  if (request.body === null) return request;
+async function requestWithinLimit(request: Request, headers: Headers): Promise<Request | undefined> {
+  if (request.body === null) return new Request(request.url, { method: request.method, headers });
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -48,21 +48,25 @@ async function requestWithinLimit(request: Request): Promise<Request | undefined
   // The original body is already consumed, so rebuild the request from its URL and headers.
   return new Request(request.url, {
     method: request.method,
-    headers: request.headers,
+    headers,
     body: size === 0 ? undefined : body,
   });
 }
 
 /**
  * Hands a Web handler a request whose body is already known to fit in MAX_BODY_BYTES.
- * `HttpEffect.fromWebHandler` streams the body and never consults MaxBodySize.
+ * `HttpEffect.fromWebHandler` streams the body and never consults MaxBodySize. On Bun it also passes
+ * on the request as it arrived, so the headers are taken from Effect's, where `clientAddress` has
+ * replaced what the caller claims about its address.
  */
 export function fromLimitedWebHandler(handler: (request: Request) => Promise<Response>) {
-  return HttpEffect.fromWebHandler(async (request) => {
-    const limited = await requestWithinLimit(request);
-    if (!limited) return HttpServerResponse.toWeb(sendResult(tooLarge));
-    return handler(limited);
-  });
+  return Effect.flatMap(HttpServerRequest.HttpServerRequest, ({ headers }) =>
+    HttpEffect.fromWebHandler(async (request) => {
+      const limited = await requestWithinLimit(request, new Headers(headers));
+      if (!limited) return HttpServerResponse.toWeb(sendResult(tooLarge));
+      return handler(limited);
+    }),
+  );
 }
 
 /**

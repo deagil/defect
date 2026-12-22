@@ -52,7 +52,7 @@ function makeOld(options: NewOptions): void {
   // Its first migration was among the app's.
   const migrations = join(app, SERVER, "db/migrations");
   writeFileSync(join(migrations, "0001_init.sql"), read(app, `${SERVER}/db/migrations/dstack/0001_init.sql`));
-  rmSync(join(migrations, "dstack"), { recursive: true });
+  rmSync(join(migrations, "dstack/0001_init.sql"));
   appendFileSync(join(app, CHECK), "// An older last line.\n");
   writeLock(app);
 }
@@ -163,7 +163,12 @@ const styles = ["components.json", "src/styles.css", "src/components/ui/button.t
 function makeOldWeb(options: NewOptions): void {
   makeOld(options);
   for (const path of styles) appendFileSync(join(options.dir, path), "\n");
-  edit(options.dir, "apps/web/package.json", '"clsx": "', '"clsx": "0.0.1-');
+  edit(
+    options.dir,
+    "apps/web/package.json",
+    '"@fontsource-variable/geist": "',
+    '"@fontsource-variable/geist": "0.0.1-',
+  );
   edit(options.dir, "apps/web/package.json", '"react": "', '"react": "0.0.1-');
 }
 
@@ -181,13 +186,13 @@ void describe("updating an app with a style", () => {
     app = options.dir;
     makeOldWeb(options);
     const ran: string[] = [];
-    const styled = applyStyle(app, { ...options, preset: "b0", pointer: true }, (command, args) => {
+    const styled = applyStyle(app, { ...options, preset: "b0" }, (command, args) => {
       ran.push([command, ...args].join(" "));
-      if (command === "npx") for (const path of styles) writeFileSync(join(app, path), "styled\n");
+      if (command === "npx") for (const path of styles) writeFileSync(join(app, path), '{ "iconLibrary": "tabler" }\n');
       return true;
     });
     assert.ok(styled);
-    assert.match(ran[0] ?? "", /^npx --yes shadcn@latest init --cwd apps\/web --preset b0 .*--pointer$/);
+    assert.match(ran[0] ?? "", /^npx --yes shadcn@latest init --cwd apps\/web --preset b0 /);
     assert.deepEqual(ran.slice(1), ["pnpm install", "pnpm run format"]);
     commit(app);
     result = mergeUpdate(app, NEW, makeOldWeb);
@@ -195,18 +200,18 @@ void describe("updating an app with a style", () => {
 
   void it("leaves the style alone, and updates the rest of the web app", () => {
     assert.deepEqual(result.conflicts, []);
-    for (const path of styles) assert.equal(read(app, path), "styled\n");
+    for (const path of styles) assert.equal(read(app, path), '{ "iconLibrary": "tabler" }\n');
     const { dependencies } = JSON.parse(read(app, "apps/web/package.json"));
-    assert.equal(dependencies.clsx, undefined);
+    assert.equal(dependencies["@fontsource-variable/geist"], undefined);
+    assert.equal(dependencies["lucide-react"], undefined);
     assert.doesNotMatch(dependencies.react, /^0\.0\.1-/);
-    assert.deepEqual(readManifest(app).features.web, { template: "tanstack", preset: "b0", pointer: true });
+    assert.deepEqual(readManifest(app).features.web, { template: "tanstack", preset: "b0" });
   });
 
   void it("takes only a code or a name, and only for a web app", () => {
-    assert.equal(styleProblem({ preset: "b4rK7dhwMC", web: "next" }), undefined);
-    assert.match(styleProblem({ preset: "nova", web: "none" }) ?? "", /--web none/);
-    assert.match(styleProblem({ preset: "--yes" }) ?? "", /takes a code/);
-    assert.match(styleProblem({ pointer: true }) ?? "", /--preset/);
+    assert.equal(styleProblem("b4rK7dhwMC", "next"), undefined);
+    assert.match(styleProblem("nova", "none") ?? "", /--web none/);
+    assert.match(styleProblem("--yes") ?? "", /takes a code/);
   });
 });
 

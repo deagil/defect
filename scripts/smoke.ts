@@ -1,15 +1,17 @@
 // Makes an app the way a person would, then runs its full gate:
-//   tsx scripts/smoke.ts --web none --runtime node [--without docs] [--round-trip mcp] [--docker]
+//   tsx scripts/smoke.ts --web none --runtime node [--without docs] [--round-trip mcp] [--docker] [--shadcn]
 // With --round-trip, it then removes each feature named, runs the full gate again, adds them back,
 // and checks every file but the lockfile is exactly as it was.
 // With a web app, it then starts the app and signs in through it, so ports 3000 and 3001 must be free.
 // With --update-from COMMIT, that past version of dstack makes the app, and dstack update brings it up to date.
 // It uses dstack as npx gets it from GitHub: packed, with only what `files` names, and installed elsewhere.
 // With --docker, the app starts its own database, as on a computer. Without, it gets one at DATABASE_URL.
+// With --shadcn, it first adds every shadcn component, so the gate runs on them too. That needs
+// the internet.
 // Needs DATABASE_URL.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -26,7 +28,7 @@ const updateFrom = flag("--update-from");
 const docker = args.includes("--docker");
 const newArgs = args.filter(
   (arg, index) =>
-    !["--docker", "--round-trip", "--update-from"].includes(arg) &&
+    !["--docker", "--shadcn", "--round-trip", "--update-from"].includes(arg) &&
     !["--round-trip", "--update-from"].includes(args[index - 1] ?? ""),
 );
 const folder = mkdtempSync(join(tmpdir(), "dstack-smoke-"));
@@ -172,6 +174,20 @@ if (updateFrom) makeAndUpdate(updateFrom);
 else run("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], folder);
 // A fresh app has no lockfile yet.
 install();
+if (args.includes("--shadcn")) {
+  const web = join(app, "apps/web");
+  const [command, ...runner] = tool === "bun" ? ["bunx", "--bun"] : ["pnpm", "exec"];
+  run(command ?? "", [...runner, "shadcn", "add", "--all", "--yes", "--overwrite"], web);
+  // shadcn also ends well when it stopped at a question and added nothing.
+  const folderOf = existsSync(join(web, "src")) ? "src/components/ui" : "components/ui";
+  const added = readdirSync(join(web, folderOf)).length;
+  if (added < 20) {
+    console.error(`shadcn added only ${added} components. The app is in ${app}`);
+    process.exit(1);
+  }
+  // As the pre-commit hook would.
+  run(tool, ["run", "format"], app);
+}
 run("git", ["add", "--all"], app);
 gate();
 

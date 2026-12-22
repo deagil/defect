@@ -22,8 +22,19 @@ describe("readEnv", () => {
     [{ PORT: "abc" }, /PORT/],
     [{ PORT: "70000" }, /PORT/],
     [{ DATABASE_URL: "" }, /DATABASE_URL/],
+    [{ TRUSTED_PROXIES: "10.0.0.0/8, my-proxy" }, /TRUSTED_PROXIES: "my-proxy"/],
   ])("names a wrong or missing setting: %j", (wrong, name) => {
     expect(() => readEnv({ DATABASE_URL, BETTER_AUTH_SECRET, ...wrong })).toThrow(name);
+  });
+
+  it("reads the proxies to trust, as addresses or networks", () => {
+    const { trustedProxies } = readEnv({
+      DATABASE_URL,
+      BETTER_AUTH_SECRET,
+      TRUSTED_PROXIES: "10.0.0.0/8, 192.0.2.7,::1",
+    });
+    expect(trustedProxies.map(String)).toHaveLength(3);
+    expect(readEnv({ DATABASE_URL, BETTER_AUTH_SECRET }).trustedProxies).toEqual([]);
   });
 
   it("fills in what may be left out", () => {

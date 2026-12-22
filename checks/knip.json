@@ -12,9 +12,20 @@
       "ignoreDependencies": ["@effect/language-service"]
     },
     "apps/web": {
-      "entry": ["src/routes/**/*.tsx", "{src/,}lib/utils.ts"],
+      "entry": [
+        "src/routes/**/*.tsx",
+        "{src/,}components/ui/*.tsx",
+        "{src/,}lib/utils.ts",
+        "{src/,}lib/highlighter.tsx",
+        "{src/,}hooks/*.ts"
+      ],
       "project": ["**/*.{ts,tsx,css}"],
-      "ignoreDependencies": ["@ui-sdk/core", "lucide-react|@(hugeicons|tabler|phosphor-icons|remixicon)/.+"]
+      "ignoreDependencies": [
+        "@ui-sdk/core",
+        "class-variance-authority",
+        "cn",
+        "lucide-react|@(hugeicons|tabler|phosphor-icons|remixicon)/.+"
+      ]
     }
   },
   "ignoreExportsUsedInFile": true

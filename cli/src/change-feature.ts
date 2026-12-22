@@ -3,17 +3,13 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { addService, ENV_FILE, envRegion, SERVICES_FILE, serviceRegion } from "./app-files.js";
 import type { AppManifest, Context, Feature, FeatureOptions, RegionSource } from "./features/feature.js";
 import { features, findFeature, withRequired } from "./features/index.js";
-import { editPackage, type PackageJson, writeJson } from "./package-json.js";
+import { editPackage, type PackageJson, writeJson, sorted } from "./package-json.js";
 import { repoRoot } from "./place.js";
 import { hasPlace, switchOff, switchOn } from "./regions.js";
 import { applyTenancy, resolveTenancy } from "./tenancy.js";
 
 /** The app's record of how it was made and which features it has. */
 export const MANIFEST = "dstack.json";
-
-function sorted(record: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(record).toSorted(([a], [b]) => a.localeCompare(b)));
-}
 
 // Imports that would break ----------------------------------------------------------------------
 

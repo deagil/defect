@@ -140,6 +140,15 @@ export const verification = authSchema.table("verification", {
   updatedAt: instant("updated_at"),
 });
 
+/** How often each address used each of better-auth's own routes. better-auth clears old rows itself. */
+export const authRateLimit = authSchema.table("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  /** Milliseconds since 1970. */
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
 /* Tables for better-auth plugins: passkeys, and the OAuth provider that MCP clients sign in through. They
    exist in every app, so turning those features on or off never needs a migration. */
 
@@ -514,6 +523,17 @@ export const idempotencyKeys = dstackSchema.table(
     // dstack:end single-tenant
     index("idempotency_keys_created_at_idx").on(table.createdAt),
   ],
+);
+
+/** Calls counted for the rate limits: who made them, how many, and since when (`core/rate-limit.ts`). */
+export const rateLimits = dstackSchema.table(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    calls: integer("calls").notNull(),
+    createdAt: instant("created_at").notNull(),
+  },
+  (table) => [index("rate_limits_created_at_idx").on(table.createdAt)],
 );
 
 /** Every permission the actions declare. The server refreshes this list when it starts. */

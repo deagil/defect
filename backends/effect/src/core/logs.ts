@@ -2,7 +2,15 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { Cause, Clock, Effect, Layer, Schedule } from "effect";
 import { AppDb } from "../db/client.js";
-import { actionLog, changeLog, errorLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
+import {
+  actionLog,
+  changeLog,
+  errorLog,
+  eventLog,
+  idempotencyKeys,
+  rateLimits,
+  workflowRuns,
+} from "../db/platform-schema.js";
 import { ReadDb } from "./context.js";
 import { fieldsSeen } from "./field-access.js";
 import { rulesFor } from "./rules.js";
@@ -80,7 +88,7 @@ const deleteOlderThan = Effect.fn("deleteOlderThan")(function* (tx: Executor, ta
 });
 
 /**
- * Deletes rows older than the retention settings from every log and the idempotency keys. One
+ * Deletes rows older than the retention settings from every log and the idempotency keys, and old rate limit counts. One
  * instance at a time: returns null without doing anything while another holds the lock.
  */
 export const applyRetention = Effect.fn("applyRetention")(function* (retention: Retention) {
@@ -98,6 +106,8 @@ export const applyRetention = Effect.fn("applyRetention")(function* (retention: 
         [actionLog, retention.actionLogDays],
         [idempotencyKeys, retention.idempotencyKeysDays],
         [errorLog, retention.errorLogDays],
+        // No limit covers more than a day, so older counts are over.
+        [rateLimits, 1],
       ];
       let removed = 0;
       for (const [table, days] of tables) removed += yield* deleteOlderThan(tx, table, days);

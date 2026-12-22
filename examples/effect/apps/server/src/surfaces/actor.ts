@@ -7,14 +7,14 @@ export type ActorOptions = {
 
 /**
  * Debugging details about the caller for the action log. `x-dstack-client` is set by the
- * generated client; other callers are described by their user agent. Never used for permissions.
+ * generated client; other callers are described by their user agent. `ip` is what `clientAddress`
+ * worked out, and also what anonymous callers are limited by. Never used for permissions.
  */
 export function callerDetails(headers: Headers): { client: string | null; ip: string | null } {
   const userAgent = headers.get("user-agent")?.split(" ")[0] ?? null;
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
   return {
     client: headers.get("x-dstack-client")?.slice(0, 200) ?? userAgent,
-    ip: forwarded ?? headers.get("x-real-ip"),
+    ip: headers.get("x-forwarded-for"),
   };
 }
 

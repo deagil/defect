@@ -76,8 +76,8 @@ jobs:
               runtime: node,
               extra: "--with workflows,otel,passkeys --round-trip mcp,docs,workflows,otel,passkeys",
             }
-          - { web: tanstack, runtime: bun, extra: "--without mcp --docker" }
-          - { web: next, runtime: bun, extra: "--without docs --with otel --docker" }
+          - { web: tanstack, runtime: bun, extra: "--without mcp --docker --shadcn" }
+          - { web: next, runtime: bun, extra: "--without docs --with otel --docker --shadcn" }
           - {
               web: none,
               runtime: node,
@@ -129,8 +129,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { web: tanstack, runtime: bun, style: "--preset b4rK7dhwMC --pointer" }
-          - { web: next, runtime: node, style: "--preset b4rK7dhwMC" }
+          - { web: tanstack, runtime: bun, style: "--preset b4rK7dhwMC" }
+          - { web: next, runtime: node, style: "--preset maia" }
     services:
       postgres:
         image: postgres:16

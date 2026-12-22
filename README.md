@@ -63,7 +63,6 @@ npx --allow-git=root github:deagil/stack new --name my-app --web tanstack --runt
 | `--with`         | Features to add: `workflows`, `passkeys`, `otel`                                                                                           |            |
 | `--without`      | Features to leave out: `mcp`, `docs`                                                                                                       |            |
 | `--preset`       | A look for the web app, from [shadcn/create](https://ui.shadcn.com/create): its code, or a style such as `nova`. Installs the packages too |            |
-| `--pointer`      | With `--preset`, a pointer cursor on buttons                                                                                               | off        |
 | `--dir`          | Where to put it                                                                                                                            | the name   |
 | `--yes`          | Take the defaults for the rest, and ask nothing                                                                                            | off        |
 

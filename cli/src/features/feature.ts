@@ -6,8 +6,6 @@ export type FeatureOptions = {
   template?: WebTemplate;
   /** The shadcn preset that the web app was styled with, if any. */
   preset?: string;
-  /** Styled with a pointer cursor on buttons, which a preset does not say. */
-  pointer?: boolean;
 };
 
 export type AppManifest = {
