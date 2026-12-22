@@ -1,6 +1,11 @@
 // Generated from actions/. Do not edit by hand.
 
 export type Actions = {
+  "errors.list": {
+    kind: "read";
+    input: { "fingerprint"?: string; "limit"?: number };
+    output: { "groups": Array<{ "fingerprint": string; "errorType": string; "source": string; "lastMessage": string; "count": number; "firstSeen": string; "lastSeen": string }>; "occurrences": Array<{ "id": string; "createdAt": string; "source": string; "sourceRef": string | null; "requestId": string | null; "traceId": string | null; "message": string; "stack": string | null; "context": unknown }> };
+  };
   "health.get": {
     kind: "read";
     input: { "ping": string };

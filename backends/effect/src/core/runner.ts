@@ -25,11 +25,23 @@ import {
   type RunRequest,
   type WriteContext,
 } from "./action.js";
+import { reportError } from "./errors.js";
 import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
 import { currentTraceId } from "./trace.js";
 import { err, ok, type Result } from "./result.js";
 import { type Executor, type RecordChange, trackWrites } from "./tracked-db.js";
+
+function redactedValues(action: ActionDef, input: unknown): Set<string> {
+  const values = new Set<string>();
+  if (!input || typeof input !== "object") return values;
+  for (const field of action.redact) {
+    const value: unknown = Reflect.get(input, field);
+    if (typeof value === "string") values.add(value);
+    else if (value != null) values.add(JSON.stringify(value));
+  }
+  return values;
+}
 
 function hashInput(input: unknown): string {
   return createHash("sha256")
@@ -100,6 +112,7 @@ const runWrite = Effect.fn("runWrite")(function* (
   request: RunRequest,
   key: string,
   startedAt: number,
+  secrets: Set<string>,
 ) {
   const actor = request.actorId ?? "";
   const inputHash = hashInput(prepared.input);
@@ -129,7 +142,7 @@ const runWrite = Effect.fn("runWrite")(function* (
   const runs: { runId: string; workflow: string }[] = [];
   // dstack:end workflows
   const value = yield* prepared.run({
-    db: trackWrites(tx, changes),
+    db: trackWrites(tx, changes, secrets),
     actorId: request.actorId,
     requestId: request.requestId,
     idempotencyKey: key,
@@ -201,6 +214,7 @@ const perform = Effect.fn("perform")(function* (
   rawInput: unknown,
   request: RunRequest,
   startedAt: number,
+  secrets: Set<string>,
 ) {
   const db = yield* AppDb;
   if (!(yield* isPermitted(action, request))) {
@@ -216,7 +230,7 @@ const perform = Effect.fn("perform")(function* (
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;
   if (!key) return yield* failure("idempotency_required", "Writes require an idempotency key");
-  const value = yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key, startedAt));
+  const value = yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key, startedAt, secrets));
   // dstack:feature workflows
   // A workflow started in the transaction was announced before the commit, when it could not yet be
   // read. Ask again now. Runs owned by another server are found by its regular poll.
@@ -271,15 +285,22 @@ const run = Effect.fnUntraced(function* (
   if (!action) return err("not_found", `Unknown action ${name}`);
   if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
 
-  const result: Result<unknown> = yield* perform(action, rawInput, request, startedAt).pipe(
+  // Redacted input fields and sensitive column values, kept out of any error report.
+  const secrets = redactedValues(action, rawInput);
+  const traceId = yield* currentTraceId;
+  const result: Result<unknown> = yield* perform(action, rawInput, request, startedAt, secrets).pipe(
     Effect.map(ok),
     Effect.catchTag("ActionFailure", (error) => Effect.succeed(err(error.code, error.message))),
     Effect.catchCause((cause) =>
-      Effect.sync(() =>
-        writeLog("error", "action failed unexpectedly", {
-          action: name,
+      // After the rollback, so the report survives it.
+      Effect.promise(() =>
+        reportError({
+          source: "action",
+          sourceRef: name,
           requestId: request.requestId,
-          cause: Cause.pretty(cause),
+          traceId,
+          error: Cause.squash(cause),
+          secrets,
         }),
       ).pipe(Effect.as(err("internal", "Something went wrong"))),
     ),

@@ -7,6 +7,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { actions } from "./actions/index.js";
 // dstack:end workflows
 import { createAuth } from "./auth.js";
+import { installErrorLog } from "./core/errors.js";
 import { log } from "./core/log.js";
 import { cleanupLayer } from "./core/logs.js";
 import { JsonLogs } from "./core/trace.js";
@@ -38,8 +39,16 @@ export const AppLive = Layer.unwrap(
     // dstack:end workflows
     yield* Effect.promise(() => migrate(env.databaseUrl));
     const pool = yield* Effect.acquireRelease(
-      Effect.sync(() => createPool(env.databaseUrl)),
-      (open) => Effect.promise(() => open.end()),
+      Effect.sync(() => {
+        const opened = createPool(env.databaseUrl);
+        installErrorLog(opened);
+        return opened;
+      }),
+      (open) =>
+        Effect.promise(() => {
+          installErrorLog(undefined);
+          return open.end();
+        }),
     );
     const actor = { auth: createAuth(pool, env.authSecret, env.authUrl), testAuth: env.testAuth };
 

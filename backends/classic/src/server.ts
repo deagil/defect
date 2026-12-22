@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { actions } from "./actions/index.js";
 // dstack:end workflows
 import { createAuth } from "./auth.js";
+import { installErrorLog, reportError } from "./core/errors.js";
 import { log } from "./core/log.js";
 import { startCleanup } from "./core/logs.js";
 import { err } from "./core/result.js";
@@ -62,6 +63,7 @@ export async function startServer(): Promise<Listener> {
   await migrate(env.databaseUrl);
   const pool = createPool(env.databaseUrl);
   const db = createDb(pool);
+  installErrorLog(pool);
   const auth = createAuth(db, env.authSecret, env.authUrl);
   const cleanup = startCleanup(db, retention);
   // dstack:feature workflows
@@ -71,7 +73,7 @@ export async function startServer(): Promise<Listener> {
   const app = new Hono();
   app.use(bodyLimit());
   app.onError((error, c) => {
-    log("error", "request failed", { method: c.req.method, path: c.req.path, error });
+    void reportError({ source: "process", sourceRef: `${c.req.method} ${c.req.path}`, error });
     return sendResult(c, err("internal", "Something went wrong"));
   });
   app.notFound((c) => sendResult(c, err("not_found", "No such route")));
@@ -95,6 +97,7 @@ export async function startServer(): Promise<Listener> {
       await runtime.stop();
       // dstack:end workflows
       cleanup.stop();
+      installErrorLog(undefined);
       await pool.end();
       // dstack:feature otel
       await tracing?.stop();

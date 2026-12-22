@@ -2,6 +2,7 @@
 
 Call POST /actions/:name. Writes require Idempotency-Key.
 
+- errors.list: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.
 - health.get: Return API health.
 - invoices.approve: Approve an open invoice and start its payout.
 - invoices.markPaid: Record that an approved invoice was paid.

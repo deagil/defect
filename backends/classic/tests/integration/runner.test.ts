@@ -11,7 +11,9 @@ import {
 } from "../../src/core/action.js";
 import { err, ok } from "../../src/core/result.js";
 import type { RunRequest } from "../../src/core/action.js";
+import { installErrorLog, reportError } from "../../src/core/errors.js";
 import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core/logs.js";
+import { defineIntegration, method } from "../../src/core/ports.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
 // dstack:feature workflows
@@ -22,6 +24,8 @@ import { migrate } from "../../src/db/migrate.js";
 import {
   actionLog,
   changeLog,
+  errorGroups,
+  errorLog,
   eventLog,
   idempotencyKeys,
   permissionGrants,
@@ -82,6 +86,10 @@ const list: ActionDef[] = [
   write("items.undeclaredEvent", async (ctx) => {
     ctx.emit("items.other", {});
     return ok({ amount: 1 });
+  }),
+  write("vault.leaks", async (ctx, input) => {
+    await ctx.db.insert(vault).values({ id: input.id, secret: `${input.secret ?? ""}-kept` });
+    throw new Error(`could not keep ${input.secret ?? ""} as ${input.secret ?? ""}-kept`);
   }),
   write("items.writesLog", async (ctx) => {
     await ctx.db.insert(eventLog).values({ id: crypto.randomUUID(), createdAt: new Date(), name: "forged" });
@@ -168,6 +176,19 @@ const list: ActionDef[] = [
 ];
 const actions = actionRegistry(list);
 
+/** Every call throws from the same line, so every error has the same fingerprint. */
+const sameFailure = () => new Error("same failure");
+
+const vendor = defineIntegration("vendor", {
+  fail: method({
+    deadline: 1000,
+    key: (id: string) => `fail:${id}`,
+    run: async () => {
+      throw new Error("vendor is down");
+    },
+  }),
+});
+
 describe("runAction", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let pool: ReturnType<typeof createPool>;
@@ -181,6 +202,7 @@ describe("runAction", () => {
     await pool.query(
       "CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); CREATE SEQUENCE items_seq; CREATE TABLE vault (id text PRIMARY KEY, secret text NOT NULL)",
     );
+    installErrorLog(pool);
     // The action log links to real users.
     await pool.query(
       `INSERT INTO auth."user" (id, name, email, email_verified, created_at, updated_at)
@@ -190,7 +212,7 @@ describe("runAction", () => {
   beforeEach(async () => {
     handlerRuns = 0;
     await pool.query(
-      "TRUNCATE items, vault, dstack.action_log, dstack.change_log, dstack.event_log, dstack.workflow_runs, dstack.idempotency_keys, dstack.permission_grants",
+      "TRUNCATE items, vault, dstack.error_log, dstack.action_log, dstack.change_log, dstack.event_log, dstack.workflow_runs, dstack.idempotency_keys, dstack.permission_grants",
     );
     await db.insert(items).values([
       { id: "one", amount: 1 },
@@ -201,6 +223,7 @@ describe("runAction", () => {
       .values(["alice", "bob"].map((actorId) => ({ actorId, permission: "items.write" })));
   });
   afterAll(async () => {
+    installErrorLog(undefined);
     await pool.end();
     await database.drop();
   });
@@ -399,6 +422,31 @@ describe("runAction", () => {
   });
   // dstack:end workflows
 
+  it("records an unexpected error after the rollback, with redacted and sensitive values scrubbed", async () => {
+    expect(await run("vault.leaks", { id: "v", secret: "hunter22" })).toMatchObject({ error: { code: "internal" } });
+    expect(await db.select().from(vault)).toHaveLength(0);
+    const rows = await db.select().from(errorLog);
+    expect(rows).toMatchObject([{ source: "action", sourceRef: "vault.leaks", requestId: "r", errorType: "Error" }]);
+    expect(rows[0]?.message).toBe("could not keep [redacted] as [redacted]");
+    expect(JSON.stringify(rows)).not.toContain("hunter22");
+  });
+
+  it("groups repeats of one error into one row of the view", async () => {
+    for (let batch = 0; batch < 10; batch += 1) {
+      await Promise.all(Array.from({ length: 100 }, () => reportError({ source: "process", error: sameFailure() })));
+    }
+    expect(await db.select().from(errorGroups)).toEqual([
+      expect.objectContaining({ count: 1000, errorType: "Error", lastMessage: "same failure", source: "process" }),
+    ]);
+  });
+
+  it("records a failing integration call", async () => {
+    await expect(vendor.fail("x")).rejects.toThrow("vendor is down");
+    expect(await db.select().from(errorLog)).toMatchObject([
+      { source: "integration", sourceRef: "vendor.fail", message: "vendor is down" },
+    ]);
+  });
+
   it("refuses writes to dstack's own tables from an action", async () => {
     expect(await run("items.writesLog", { id: "one" })).toMatchObject({ error: { code: "internal" } });
     expect(await db.select().from(eventLog)).toHaveLength(0);
@@ -451,6 +499,7 @@ describe("runAction", () => {
       eventLogDays: 30,
       workflowRunsDays: 30,
       idempotencyKeysDays: 30,
+      errorLogDays: 30,
     };
     expect(await applyRetention(db, days)).toBe(2);
     expect(await db.select({ action: actionLog.action }).from(actionLog)).toHaveLength(1);
@@ -460,7 +509,14 @@ describe("runAction", () => {
   it("leaves cleanup to the instance that holds the lock", async () => {
     const other = await pool.connect();
     await other.query("SELECT pg_advisory_lock(hashtextextended('dstack_cleanup', 0))");
-    const days = { actionLogDays: 0, changeLogDays: 0, eventLogDays: 0, workflowRunsDays: 0, idempotencyKeysDays: 0 };
+    const days = {
+      actionLogDays: 0,
+      changeLogDays: 0,
+      eventLogDays: 0,
+      workflowRunsDays: 0,
+      idempotencyKeysDays: 0,
+      errorLogDays: 0,
+    };
     expect(await applyRetention(db, days)).toBeNull();
     await other.query("SELECT pg_advisory_unlock_all()");
     other.release();

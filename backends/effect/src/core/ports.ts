@@ -1,3 +1,5 @@
+import { reportError } from "./errors.js";
+import { currentTraceId } from "./trace.js";
 import { Data, type Duration, Effect } from "effect";
 
 export class PortFailure extends Data.TaggedError("PortFailure")<{ port: string; cause: unknown }> {}
@@ -25,6 +27,20 @@ export function callPort<T>(call: PortCall<T>): Effect.Effect<T, PortFailure | D
       duration: call.deadline,
       orElse: () => Effect.fail(new DeadlineExceeded({ port: call.name })),
     }),
+    Effect.tapError((error) =>
+      currentTraceId.pipe(
+        Effect.flatMap((traceId) =>
+          Effect.promise(() =>
+            reportError({
+              source: "integration",
+              sourceRef: call.name,
+              traceId,
+              error: error._tag === "PortFailure" ? error.cause : error,
+            }),
+          ),
+        ),
+      ),
+    ),
     Effect.withSpan(`integration ${call.name}`, { attributes: { "dstack.integration": call.name } }),
   );
 }

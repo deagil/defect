@@ -7,4 +7,5 @@ export const retention: Retention = {
   eventLogDays: 90,
   workflowRunsDays: 90,
   idempotencyKeysDays: 30,
+  errorLogDays: 90,
 };

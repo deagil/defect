@@ -47,6 +47,7 @@ const sharedByBackends = [
   "src/app-info.ts",
   "src/core/generate-client.ts",
   "src/core/generate.ts",
+  "src/core/errors.ts",
   "src/core/json.ts",
   "src/core/log.ts",
   "src/core/result.ts",

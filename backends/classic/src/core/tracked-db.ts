@@ -1,6 +1,6 @@
 import { getTableColumns, type InferInsertModel, type InferSelectModel, type SQL } from "drizzle-orm";
 import { getTableConfig, type PgTable, type PgUpdateSetSource } from "drizzle-orm/pg-core";
-import { redactRow } from "./sensitive.js";
+import { redactRow, sensitiveValues } from "./sensitive.js";
 import type { Executor } from "../db/client.js";
 
 export type RecordChange = {
@@ -62,11 +62,19 @@ function requireWhere(where: SQL | undefined, verb: string, table: string): SQL 
   return where;
 }
 
-export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
+/**
+ * `secrets` collects the values of sensitive columns as they are written, so an error report can
+ * scrub them even when the write itself failed, for example on a unique violation.
+ */
+export function trackWrites(tx: Executor, changes: RecordChange[], secrets: Set<string> = new Set()): TrackedDb {
+  const keep = (table: PgTable, row: Row | null | undefined) => {
+    for (const value of sensitiveValues(table, row)) secrets.add(value);
+  };
   const tracked = {
     select: tx.select.bind(tx),
     insert: (table: PgTable) => ({
       values: async (values: Row | Row[]) => {
+        for (const value of Array.isArray(values) ? values : [values]) keep(table, value);
         const { name, idOf } = describeTable(table);
         const rows = asRows(await tx.insert(table).values(values).returning());
         for (const row of rows) {
@@ -84,6 +92,7 @@ export function trackWrites(tx: Executor, changes: RecordChange[]): TrackedDb {
     update: (table: PgTable) => ({
       set: (values: Row) => ({
         where: async (where: SQL | undefined) => {
+          keep(table, values);
           const { name, idOf } = describeTable(table);
           const filter = requireWhere(where, "update", name);
           const before = asRows(await tx.select().from(table).where(filter).for("update"));

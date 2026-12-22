@@ -81,22 +81,34 @@ Every call names how it arrived (`via`) and, through `action_log.actor_id`, the 
 
 dstack's tables live in the `dstack` Postgres schema and better-auth's (`user`, `session`, `account`, `verification`) in `auth`. App tables stay in `public`; the first migration pins the database's `search_path` to `public`, so a role named `dstack` still creates them there. Only the runner writes `dstack.*`: `ctx.db` refuses writes to `dstack` and `auth` tables. Apps read the logs through core helpers.
 
-| Table                      | Holds                                                                                                                                                                                        |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dstack.action_log`        | One row per recorded call: action, kind, `actor_id`, `via`, `via_ref`, `client`, `ip`, `trace_id`, redacted input and result, `ok`, `error_code`, `duration_ms`, idempotency key, request id |
-| `dstack.change_log`        | One row per changed record: `record_table`, `record_id`, `op`, `before` and `after`, linked to its `action_log` row                                                                          |
-| `dstack.event_log`         | Events an action emitted, numbered in order by `seq`. Nothing consumes them yet                                                                                                              |
-| `dstack.workflow_runs`     | Each workflow run an action started, and the user it acts for                                                                                                                                |
-| `dstack.idempotency_keys`  | Key space, action, key, input hash, and the redacted response. Kept 30 days by default                                                                                                       |
-| `dstack.permission_grants` | Which actor holds which permission                                                                                                                                                           |
-| `dstack.migrations`        | Applied migrations                                                                                                                                                                           |
+| Table                      | Holds                                                                                                                                                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dstack.action_log`        | One row per recorded call: action, kind, `actor_id`, `via`, `via_ref`, `client`, `ip`, `trace_id`, redacted input and result, `ok`, `error_code`, `duration_ms`, idempotency key, request id                |
+| `dstack.change_log`        | One row per changed record: `record_table`, `record_id`, `op`, `before` and `after`, linked to its `action_log` row                                                                                         |
+| `dstack.event_log`         | Events an action emitted, numbered in order by `seq`. Nothing consumes them yet                                                                                                                             |
+| `dstack.error_log`         | One row per unexpected error: `source` (action, workflow_step, integration, webhook, schedule, process), `source_ref`, `request_id`, `trace_id`, `fingerprint`, `error_type`, `message`, `stack`, `context` |
+| `dstack.error_groups`      | A view of `error_log` with one row per fingerprint: count, first and last seen, the latest message                                                                                                          |
+| `dstack.workflow_runs`     | Each workflow run an action started, and the user it acts for                                                                                                                                               |
+| `dstack.idempotency_keys`  | Key space, action, key, input hash, and the redacted response. Kept 30 days by default                                                                                                                      |
+| `dstack.permission_grants` | Which actor holds which permission                                                                                                                                                                          |
+| `dstack.migrations`        | Applied migrations                                                                                                                                                                                          |
 
 Every platform table that records a time calls it `created_at`.
+
+### Errors
+
+Unexpected errors go to `dstack.error_log` through `reportError` (`core/errors.ts`). It writes with its own connection, after the failing transaction has rolled back, so the report survives. It also writes the error as a JSON log line, which is all that remains when the database itself is failing.
+
+- **Where errors are captured:** an action that throws or dies (`source: action`); a failing workflow step (`workflow_step`, with `source_ref` `<run>:<step>`; a refusal from an action is not an error); a failing integration call (`integration`, `<name>.<method>`); a webhook source that throws while verifying (`webhook`); the cleanup timer (`schedule`); and anything nothing else caught (`process`).
+- **Linking:** an error links to its action call through `request_id`, and to its trace through `trace_id`. There are no foreign keys, because some errors have no action call. Link instead of copying: `context` holds extra detail, such as a vendor status code, never an action's input.
+- **Grouping:** `fingerprint` is the error type plus the file and line it was thrown from, so repeats group together in `dstack.error_groups`.
+- **Scrubbing:** values of an action's `redact` fields, and of sensitive columns written through `ctx.db`, are replaced with `"[redacted]"` in `message`, `stack` and `context`, even when the write itself was what failed.
+- **Reading:** `errors.list` is a read action behind the `errors.read` permission, so it is on HTTP and MCP. It returns the groups, or the latest occurrences of one fingerprint.
 
 ### Reading and keeping the logs
 
 - `recordHistory(ctx.db, table, id)` (from `core/logs.ts`) returns a record's changes, newest first, with the action and user behind each. Call it from a read action, so that action's permission decides who may see the history. Sensitive columns are already redacted.
-- `src/retention.ts` sets how many days each log, and the idempotency keys, are kept. Every server runs a cleanup timer from `core/logs.ts`, a minute after it starts and then daily, which deletes older rows in batches. A transaction-scoped advisory lock lets one server clean up at a time; the others skip that run. The tables are not partitioned; a high-volume app can partition them itself.
+- `src/retention.ts` sets how many days each log, the error log and the idempotency keys are kept. Every server runs a cleanup timer from `core/logs.ts`, a minute after it starts and then daily, which deletes older rows in batches. A transaction-scoped advisory lock lets one server clean up at a time; the others skip that run. The tables are not partitioned; a high-volume app can partition them itself.
 - `scrubPersonalData({ userId, records })` handles an erasure request: that user's `action_log` rows lose input, result, IP, client and the link to them, and `change_log` loses `before` and `after` for the records named.
 
 ## 4. Import graph

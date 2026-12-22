@@ -2,8 +2,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import type { PoolClient } from "pg";
 import type { Database } from "../db/client.js";
-import { actionLog, changeLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
-import { log } from "./log.js";
+import { actionLog, changeLog, errorLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
+import { reportError } from "./errors.js";
 import type { ReadDb } from "./tracked-db.js";
 
 export type HistoryEntry = {
@@ -52,6 +52,7 @@ export type Retention = {
   eventLogDays: number;
   workflowRunsDays: number;
   idempotencyKeysDays: number;
+  errorLogDays: number;
 };
 
 const BATCH = 5000;
@@ -98,6 +99,7 @@ export async function applyRetention(db: Database, retention: Retention): Promis
       [workflowRuns, retention.workflowRunsDays],
       [actionLog, retention.actionLogDays],
       [idempotencyKeys, retention.idempotencyKeysDays],
+      [errorLog, retention.errorLogDays],
     ];
     let removed = 0;
     for (const [table, days] of tables) removed += await deleteOlderThan(client, table, days);
@@ -121,7 +123,9 @@ export function startCleanup(
   timing = { firstAfterMs: 60_000, everyMs: DAY },
 ): { stop: () => void } {
   const run = () => {
-    applyRetention(db, retention).catch((error: unknown) => log("error", "cleanup failed", { error }));
+    applyRetention(db, retention).catch((error: unknown) =>
+      reportError({ source: "schedule", sourceRef: "cleanup", error }),
+    );
   };
   let repeat: NodeJS.Timeout | undefined;
   const first = setTimeout(() => {

@@ -33,6 +33,7 @@ describe("migrations", () => {
               CASE data_type WHEN 'timestamp with time zone' THEN 'timestamptz' ELSE data_type END AS column
          FROM information_schema.columns
         WHERE table_schema IN ('public', 'auth', 'dstack')
+          AND (table_schema, table_name) NOT IN (SELECT table_schema, table_name FROM information_schema.views)
           AND NOT (table_schema = 'dstack' AND table_name = 'migrations')`,
     );
     const described = tables.flatMap((table) =>
