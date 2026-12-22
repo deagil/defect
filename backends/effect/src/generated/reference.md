@@ -9,6 +9,7 @@ Unexpected errors, one group per fingerprint (error type and where it was thrown
 - route: GET /api/v1/errors
 - kind: read
 - access: the errors.read permission
+- mcp: a tool that only reads
 - errors: none of its own
 - events: none
 
@@ -19,6 +20,7 @@ Return API health.
 - route: GET /api/v1/health
 - kind: read
 - access: public
+- mcp: a tool that only reads
 - errors: none of its own
 - events: none
 
@@ -29,6 +31,7 @@ Give a person a role. You can only give a role whose permissions you all hold.
 - route: POST /api/v1/users/:userId/roles
 - kind: write
 - access: the roles.assign permission
+- mcp: not a tool
 - errors: none of its own
 - events: none
 
@@ -39,6 +42,7 @@ Every role with its permissions and the ids of the people who hold it, and every
 - route: GET /api/v1/roles
 - kind: read
 - access: the roles.read permission
+- mcp: a tool that only reads
 - errors: none of its own
 - events: none
 
@@ -49,6 +53,7 @@ Create a role, or replace an existing role's permissions. You can only include p
 - route: PUT /api/v1/roles/:name
 - kind: write
 - access: the roles.write permission
+- mcp: not a tool
 - errors: none of its own
 - events: none
 
@@ -59,5 +64,6 @@ Take a role from a person. You can only take a role whose permissions you all ho
 - route: DELETE /api/v1/users/:userId/roles/:role
 - kind: write
 - access: the roles.unassign permission
+- mcp: not a tool
 - errors: none of its own
 - events: none

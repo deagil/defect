@@ -21,6 +21,9 @@
           }
         },
         "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
       }
     },
     {
@@ -37,107 +40,9 @@
           "ping"
         ],
         "additionalProperties": true
-      }
-    },
-    {
-      "name": "org.invite",
-      "description": "Invite someone to the organisation by email, with the role they will hold. You can only give a role whose permissions you all hold. Send them the invitation id: signed in with that address, they accept it with POST /api/auth/organization/accept-invitation. It lasts seven days, and replaces any earlier one.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string",
-            "minLength": 1
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
-          }
-        },
-        "required": [
-          "email",
-          "idempotencyKey"
-        ],
-        "additionalProperties": true
-      }
-    },
-    {
-      "name": "org.removeMember",
-      "description": "Take someone out of the organisation, with their roles and direct grants. You can only remove a person whose permissions you all hold, and not the last admin. Remove yourself to leave.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
-          }
-        },
-        "required": [
-          "userId",
-          "idempotencyKey"
-        ],
-        "additionalProperties": true
-      }
-    },
-    {
-      "name": "org.setRole",
-      "description": "Give a member exactly one role, in place of any they hold. To add or take away single roles, use roles.assign and roles.unassign. You must hold every permission of the new role and of those they lose.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "role": {
-            "type": "string",
-            "minLength": 1
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
-          }
-        },
-        "required": [
-          "userId",
-          "role",
-          "idempotencyKey"
-        ],
-        "additionalProperties": true
-      }
-    },
-    {
-      "name": "roles.assign",
-      "description": "Give a person a role. You can only give a role whose permissions you all hold.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "role": {
-            "type": "string",
-            "minLength": 1
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
-          }
-        },
-        "required": [
-          "userId",
-          "role",
-          "idempotencyKey"
-        ],
-        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
       }
     },
     {
@@ -146,66 +51,9 @@
       "inputSchema": {
         "type": "object",
         "properties": {}
-      }
-    },
-    {
-      "name": "roles.save",
-      "description": "Create a role, or replace an existing role's permissions. You can only include permissions you hold. Managed roles follow the code and cannot be changed here.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 1000
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
-          }
-        },
-        "required": [
-          "name",
-          "permissions",
-          "idempotencyKey"
-        ],
-        "additionalProperties": true
-      }
-    },
-    {
-      "name": "roles.unassign",
-      "description": "Take a role from a person. You can only take a role whose permissions you all hold, and not the managed admin role from its last holder.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "role": {
-            "type": "string",
-            "minLength": 1
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
-          }
-        },
-        "required": [
-          "userId",
-          "role",
-          "idempotencyKey"
-        ],
-        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
       }
     }
   ]

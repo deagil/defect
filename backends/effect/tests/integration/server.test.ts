@@ -163,6 +163,37 @@ describe("the running server", () => {
     await client.close();
   });
 
+  it("tells MCP clients which tools only read", async () => {
+    const { authorization } = await signUp(server.url);
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), { requestInit: { headers: { authorization } } }),
+    );
+    const { tools } = await client.listTools();
+    expect(tools.find((tool) => tool.name === "errors.list")?.annotations).toEqual({ readOnlyHint: true });
+    await client.close();
+  });
+
+  it("keeps a hidden action from MCP clients, and still serves it over HTTP", async () => {
+    const { userId, authorization } = await signUp(server.url);
+    await grantPermission(pool, userId, "roles.write");
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`), { requestInit: { headers: { authorization } } }),
+    );
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).not.toContain("roles.save");
+    const role = { name: "hidden-from-mcp", permissions: [] };
+    const refused = await client.callTool({ name: "roles.save", arguments: { ...role, idempotencyKey: "k" } });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toContain("roles.save cannot be run over MCP");
+    await client.close();
+    const saved = await pool.query("SELECT 1 FROM dstack.role WHERE name = $1", [role.name]);
+    expect(saved.rowCount).toBe(0);
+    const overHttp = await callAction(server.url, "roles.save", role, { authorization, "idempotency-key": "k" });
+    expect(overHttp).toMatchObject({ status: 200, body: role });
+  });
+
   it("tells an MCP client that has called too often, as an error result", async () => {
     const { userId, authorization } = await signUp(server.url);
     await pool.query("INSERT INTO dstack.rate_limits (key, calls, created_at) VALUES ($1, 1000000, now())", [

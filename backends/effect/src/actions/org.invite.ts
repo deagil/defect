@@ -12,6 +12,7 @@ export const orgInvite = defineAction({
   kind: "write",
   http: "POST /org/invitations",
   access: permission("org.invite"),
+  mcp: "hidden",
   description:
     "Invite someone to the organisation by email, with the role they will hold. You can only give a role whose " +
     "permissions you all hold. Send them the invitation id: signed in with that address, they accept it with " +

@@ -23,6 +23,7 @@ export const orgRemoveMember = defineAction({
   kind: "write",
   http: "DELETE /org/members/:userId",
   access: permission("org.remove-member"),
+  mcp: "hidden",
   description:
     "Take someone out of the organisation, with their roles and direct grants. You can only remove a person whose " +
     "permissions you all hold, and not the last admin. Remove yourself to leave.",

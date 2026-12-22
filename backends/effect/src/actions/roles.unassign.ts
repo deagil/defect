@@ -12,6 +12,7 @@ export const rolesUnassign = defineAction({
   kind: "write",
   http: "DELETE /users/:userId/roles/:role",
   access: permission("roles.unassign"),
+  mcp: "hidden",
   description:
     "Take a role from a person. You can only take a role whose permissions you all hold, " +
     "and not the managed admin role from its last holder.",

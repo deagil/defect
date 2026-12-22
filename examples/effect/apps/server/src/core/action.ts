@@ -5,7 +5,7 @@ import type { Via } from "../db/platform-schema.js";
 import type { CallServices, CurrentActor, CurrentLink, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
 import { assertDistinct, type ErrorClass, type Forbidden, InvalidInput } from "./failures.js";
 import { toJson } from "./json.js";
-import { checkRoute, checkRoutes, type PathParams, type Route } from "./route.js";
+import { checkRoute, checkRoutes, parseRoute, type PathParams, type Route } from "./route.js";
 import { checkRateLimit, type RateLimit } from "./rate-limit.js";
 import type { Access, RecordAccess } from "./record-access.js";
 import { MAX_RESULT_BYTES } from "./result.js";
@@ -90,6 +90,16 @@ export type ActionSpec<
    * For things a person should do by hand, such as deleting their account.
    */
   sessionOnly?: boolean;
+  /**
+   * `"hidden"` keeps it from MCP clients: it is not in their list of tools, and calling it is refused.
+   * For administration, such as roles, that an agent should not do for someone. HTTP still has it.
+   */
+  mcp?: "hidden";
+  /**
+   * Whether it deletes or undoes something that cannot easily be brought back. MCP clients are told, and
+   * may ask the person first. Without it, only a write with a `DELETE` route is.
+   */
+  destructive?: K extends "write" ? boolean : never;
   description: string;
   input: I;
   output: O;
@@ -131,6 +141,8 @@ export type ActionDef<R = unknown> = {
   auth: Auth;
   access: Access;
   sessionOnly: boolean;
+  mcp: "hidden" | undefined;
+  destructive: boolean;
   http: string;
   description: string;
   input: InputCodec;
@@ -202,6 +214,8 @@ export function defineAction<
     auth: authOf(spec.access),
     access: spec.access,
     sessionOnly,
+    mcp: spec.mcp,
+    destructive: spec.destructive ?? parseRoute(http).method === "DELETE",
     http,
     description: spec.description,
     input: spec.input,

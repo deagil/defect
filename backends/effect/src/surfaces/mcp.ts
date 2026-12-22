@@ -1,11 +1,17 @@
-import { Server, type Tool, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
+import {
+  type CallToolResult,
+  Server,
+  type Tool,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { Effect, Layer } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { actions } from "../actions/index.js";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import { findAction, type RunRequest } from "../core/action.js";
 import { unknownInputs } from "../core/http-api.js";
-import { err } from "../core/result.js";
+import { isTool } from "../core/mcp-tools.js";
+import { err, type Result } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
 // dstack:multi-tenant
@@ -27,6 +33,11 @@ function splitKey(name: string, args: Record<string, unknown>) {
   return { input, idempotencyKey: typeof idempotencyKey === "string" ? idempotencyKey : null };
 }
 
+const answer = (result: Result<unknown>): CallToolResult => ({
+  content: [{ type: "text", text: JSON.stringify(result) }],
+  isError: !result.ok,
+});
+
 export function mcpRoutes(options: ActorOptions) {
   return Layer.unwrap(
     Effect.gen(function* () {
@@ -42,11 +53,11 @@ export function mcpRoutes(options: ActorOptions) {
           const { name, arguments: args = {} } = call.params;
           const { input, idempotencyKey } = splitKey(name, args);
           const action = findAction(actions, name);
-          const unknown = action && unknownInputs(action, input);
-          if (unknown) {
-            const refused = err("invalid_input", unknown);
-            return { content: [{ type: "text", text: JSON.stringify(refused) }], isError: true };
+          if (action && !isTool(action)) {
+            return answer(err("forbidden", `${name} cannot be run over MCP. Ask the person to do it in the app.`));
           }
+          const unknown = action && unknownInputs(action, input);
+          if (unknown) return answer(err("invalid_input", unknown));
           const result = await runPromise(
             run(name, input, {
               actorId,
@@ -60,7 +71,7 @@ export function mcpRoutes(options: ActorOptions) {
               ...callerDetails(request.headers),
             }),
           );
-          return { content: [{ type: "text", text: JSON.stringify(result) }], isError: !result.ok };
+          return answer(result);
         });
 
         // Stateless: each request gets its own server, so any instance can answer it.
