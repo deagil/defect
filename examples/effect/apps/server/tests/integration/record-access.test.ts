@@ -61,6 +61,7 @@ const actions = actionRegistry([
   defineAction({
     name: "companies.list",
     kind: "read",
+    http: "GET /companies/list",
     access: companyAccess.list,
     description: "x",
     input: Schema.Struct({}),
@@ -73,6 +74,7 @@ const actions = actionRegistry([
   defineAction({
     name: "companies.export",
     kind: "read",
+    http: "GET /companies/export",
     access: permission("companies.export", { everyRow: [company] }),
     description: "x",
     input: Schema.Struct({}),
@@ -85,6 +87,7 @@ const actions = actionRegistry([
   defineAction({
     name: "companies.notes",
     kind: "read",
+    http: "GET /companies/notes",
     access: companyAccess.view("companyId"),
     description: "Joins, an alias, and the history.",
     input: One,
@@ -105,6 +108,7 @@ const actions = actionRegistry([
   defineAction({
     name: "companies.rename",
     kind: "write",
+    http: "POST /companies/rename",
     access: companyAccess.edit("companyId"),
     description: "Also tries to rename every other company.",
     input: Schema.Struct({ companyId: Schema.String, name: Schema.String }),
@@ -121,6 +125,7 @@ const actions = actionRegistry([
   defineAction({
     name: "companies.archive",
     kind: "write",
+    http: "POST /companies/archive",
     access: companyAccess.can("archive", "companyId"),
     description: "x",
     input: One,
@@ -347,7 +352,13 @@ describe("mistakes in access rules", () => {
   it("refuses an ability no rule names, and an input the action does not have", () => {
     // @ts-expect-error No rule says who may delete.
     companyAccess.can("delete", "companyId");
-    const common = { kind: "read", description: "x", output: Schema.Void, handler: () => Effect.void } as const;
+    const common = {
+      kind: "read",
+      http: "GET /x",
+      description: "x",
+      output: Schema.Void,
+      handler: () => Effect.void,
+    } as const;
     // @ts-expect-error The input is called companyId.
     defineAction({ ...common, name: "a", input: One, access: companyAccess.view("id") });
     // @ts-expect-error `access` has no default.

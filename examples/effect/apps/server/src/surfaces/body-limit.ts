@@ -9,9 +9,9 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { err, MAX_BODY_BYTES } from "../core/result.js";
 import { sendResult } from "./respond.js";
 
-const tooLarge = err("too_large", `The body must be at most ${MAX_BODY_BYTES} bytes`);
+export const tooLarge = err("too_large", `The body must be at most ${MAX_BODY_BYTES} bytes`);
 
-function isBodyTooLarge(error: unknown): boolean {
+export function isBodyTooLarge(error: unknown): boolean {
   return (
     error instanceof HttpServerError.HttpServerError &&
     error.reason._tag === "RequestParseError" &&

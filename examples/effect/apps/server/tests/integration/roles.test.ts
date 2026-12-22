@@ -4,7 +4,7 @@ import { actions } from "../../src/actions/index.js";
 import { declaredPermissions, giveRole, syncAccess } from "../../src/core/access.js";
 import { roles } from "../../src/roles.js";
 import { temporaryDatabase } from "../support/database.js";
-import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
+import { bootServer, callAction, type RunningServer, signUp } from "../support/server.js";
 
 type Person = Awaited<ReturnType<typeof signUp>>;
 const permissions = declaredPermissions(Object.values(actions));
@@ -17,9 +17,9 @@ describe("roles", () => {
   let calls = 0;
 
   /** Runs an action as the person, with a fresh idempotency key. */
-  const act = (person: Person, name: string, input: unknown) => {
+  const act = (person: Person, name: string, input: object) => {
     calls += 1;
-    return post(`${server.url}/actions/${name}`, input, {
+    return callAction(server.url, name, input, {
       authorization: person.authorization,
       "idempotency-key": `call-${calls}`,
     });
@@ -46,17 +46,15 @@ describe("roles", () => {
     const listed = await act(admin, "roles.list", {});
     expect(listed.status).toBe(200);
     expect(listed.body).toMatchObject({
-      value: {
-        roles: expect.arrayContaining([
-          { name: "admin", description: expect.any(String), managed: true, permissions, holders: [admin.userId] },
-          expect.objectContaining({ name: "member", managed: false, permissions: [] }),
-          expect.objectContaining({
-            name: "auditor",
-            permissions: permissions.filter((name) => name.endsWith(".read")),
-          }),
-        ]),
-        permissions,
-      },
+      roles: expect.arrayContaining([
+        { name: "admin", description: expect.any(String), managed: true, permissions, holders: [admin.userId] },
+        expect.objectContaining({ name: "member", managed: false, permissions: [] }),
+        expect.objectContaining({
+          name: "auditor",
+          permissions: permissions.filter((name) => name.endsWith(".read")),
+        }),
+      ]),
+      permissions,
     });
   });
 
@@ -65,7 +63,7 @@ describe("roles", () => {
     expect((await act(support, "errors.list", {})).status).toBe(403);
 
     const saved = await act(admin, "roles.save", { name: "support", permissions: ["errors.read"] });
-    expect(saved).toMatchObject({ status: 200, body: { value: { name: "support", permissions: ["errors.read"] } } });
+    expect(saved).toMatchObject({ status: 200, body: { name: "support", permissions: ["errors.read"] } });
     expect((await act(admin, "roles.assign", { userId: support.userId, role: "support" })).status).toBe(200);
     expect((await act(support, "errors.list", {})).status).toBe(200);
 
@@ -84,7 +82,7 @@ describe("roles", () => {
     );
 
     expect((await act(admin, "roles.unassign", { userId: support.userId, role: "support" })).body).toMatchObject({
-      value: { removed: true },
+      removed: true,
     });
     expect((await act(support, "errors.list", {})).status).toBe(403);
   });

@@ -8,6 +8,7 @@ import { InvoiceInWrongStatus, Invoices } from "../services/invoices.js";
 export const invoicesMarkPaid = defineAction({
   name: "invoices.markPaid",
   kind: "write",
+  http: "POST /invoices/:invoiceId/payment",
   access: invoiceAccess.can("mark as paid", "invoiceId"),
   description: "Record that an approved invoice was paid.",
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString, chargeId: Schema.NonEmptyString }),

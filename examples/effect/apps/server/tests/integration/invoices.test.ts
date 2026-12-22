@@ -4,7 +4,7 @@ import { temporaryDatabase } from "../support/database.js";
 import { startPaymentsProvider } from "../support/payments-provider.js";
 import { stepsOf } from "../support/payout-steps.js";
 import { until } from "../support/until.js";
-import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
+import { bootServer, callAction, type RunningServer, signUp } from "../support/server.js";
 
 describe("approving and paying an invoice", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
@@ -20,8 +20,9 @@ describe("approving and paying an invoice", () => {
       userId,
     ]);
   const approve = (invoiceId: string, user = alice, key = `approve-${invoiceId}`) =>
-    post(
-      `${server.url}/actions/invoices.approve`,
+    callAction(
+      server.url,
+      "invoices.approve",
       { invoiceId },
       {
         authorization: user.authorization,
@@ -62,7 +63,7 @@ describe("approving and paying an invoice", () => {
 
   it("charges once and records each step", async () => {
     const id = await addInvoice();
-    expect(await approve(id)).toMatchObject({ status: 200, body: { value: { approvedBy: alice.userId } } });
+    expect(await approve(id)).toMatchObject({ status: 200, body: { approvedBy: alice.userId } });
     await waitUntilPaid(id);
     expect(provider.charges() - chargesBefore).toBe(1);
     expect(await stepsOf(pool, id)).toEqual(["charge", "action:invoices.markPaid"]);
@@ -91,10 +92,9 @@ describe("approving and paying an invoice", () => {
     const carol = await signUp(server.url);
     await pool.query("UPDATE invoices SET owner_id = $1 WHERE id = $2", [carol.userId, id]);
     const list = (user: typeof carol) =>
-      post(`${server.url}/actions/invoices.list`, { limit: 200 }, { authorization: user.authorization });
+      callAction(server.url, "invoices.list", { limit: 200 }, { authorization: user.authorization });
     expect((await list(carol)).body).toEqual({
-      ok: true,
-      value: { invoices: [{ id, status: "open", amountCents: 4200 }] },
+      invoices: [{ id, status: "open", amountCents: 4200 }],
     });
     const all = JSON.stringify((await list(alice)).body);
     expect([all.includes(id), all.includes(other)]).toEqual([true, true]);
@@ -107,7 +107,6 @@ describe("approving and paying an invoice", () => {
     expect(answers.map((answer) => answer.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
     const refused = answers.find((answer) => answer.status === 409);
     expect(refused?.body).toEqual({
-      ok: false,
       error: {
         code: "InvoiceInWrongStatus",
         message: `Invoice ${id} is approved, not open`,
@@ -147,8 +146,9 @@ describe("approving and paying an invoice", () => {
     const refundsBefore = provider.refunds();
     await approve(id);
     await provider.nextRequest();
-    const cancelled = await post(
-      `${server.url}/actions/invoices.cancel`,
+    const cancelled = await callAction(
+      server.url,
+      "invoices.cancel",
       { invoiceId: id },
       { authorization: alice.authorization, "idempotency-key": `cancel-${id}` },
     );

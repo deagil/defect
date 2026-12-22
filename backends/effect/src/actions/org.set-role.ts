@@ -11,6 +11,7 @@ import { heldBy, notHeld } from "./roles.save.js";
 export const orgSetRole = defineAction({
   name: "org.setRole",
   kind: "write",
+  http: "PUT /org/members/:userId/role",
   access: permission("org.set-role"),
   description:
     "Give a member exactly one role, in place of any they hold. To add or take away single roles, use roles.assign " +

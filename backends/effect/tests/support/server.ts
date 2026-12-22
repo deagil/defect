@@ -4,6 +4,8 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { z } from "zod";
+import { actions } from "../../src/actions/index.js";
+import { inUrl, parseRoute } from "../../src/core/route.js";
 
 const SignUp = z.object({ token: z.string(), user: z.object({ id: z.string() }) });
 
@@ -103,6 +105,30 @@ export async function post(url: string, body: unknown, headers: Record<string, s
   });
   const answer: unknown = await response.json();
   return { status: response.status, body: answer };
+}
+
+/** Runs an action through its route, with each input where the route wants it. */
+export async function callAction(url: string, name: string, input: object, headers: Record<string, string> = {}) {
+  const action = actions[name];
+  if (!action) throw new Error(`no action ${name}`);
+  const { method, path } = parseRoute(action.http);
+  const rest = new Map<string, unknown>(Object.entries(input));
+  const filled = path.replaceAll(/:([^/]+)/g, (_match, key: string) => {
+    const value = String(rest.get(key));
+    rest.delete(key);
+    return encodeURIComponent(value);
+  });
+  const query = new URLSearchParams([...rest].map(([key, value]): [string, string] => [key, String(value)]));
+  const sent = inUrl(method)
+    ? fetch(`${url}/api/v1${filled}?${query.toString()}`, { method, headers })
+    : fetch(`${url}/api/v1${filled}`, {
+        method,
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(Object.fromEntries(rest)),
+      });
+  const response = await sent;
+  const body: unknown = response.status === 204 ? null : await response.json();
+  return { status: response.status, body };
 }
 
 /** Signs up through the public API and returns a bearer token. */

@@ -53,12 +53,20 @@ export function typeOf(schema: JsonSchema): string {
 }
 
 type ClientError = { code: string; details: JsonSchema | null };
-type ClientAction = { name: string; kind: string; input: JsonSchema; output: JsonSchema; errors: ClientError[] };
+type ClientAction = {
+  name: string;
+  kind: string;
+  http: string;
+  input: JsonSchema;
+  output: JsonSchema;
+  errors: ClientError[];
+};
 
 const errorType = ({ code, details }: ClientError) =>
   `{ code: ${JSON.stringify(code)}; message: string${details ? `; details: ${typeOf(details)}` : ""} }`;
 
-export function typedClient(actions: ClientAction[], errorCodes: string[]): string {
+export function typedClient(actions: ClientAction[], errorCodes: string[], prefix: string): string {
+  const routes = actions.map((action) => `  ${JSON.stringify(action.name)}: ${JSON.stringify(action.http)},`);
   const entries = actions.map(
     (action) =>
       `  ${JSON.stringify(action.name)}: {\n` +
@@ -81,14 +89,45 @@ export type ActionResult<T, E = never> =
   | { ok: true; value: T }
   | { ok: false; error: { code: ErrorCode; message: string } | E };
 
-type ResultOf<K extends keyof Actions> = ActionResult<Actions[K]["output"], Actions[K]["errors"]>;
+type OutputOf<K extends keyof Actions> = Actions[K]["output"];
+type Refusal<K extends keyof Actions> = { code: ErrorCode; message: string } | Actions[K]["errors"];
+
+type ResultOf<K extends keyof Actions> = ActionResult<OutputOf<K>, Actions[K]["errors"]>;
 
 type Arguments<K extends keyof Actions> = Actions[K]["kind"] extends "write"
   ? [input: Actions[K]["input"], idempotencyKey: string]
   : [input: Actions[K]["input"]];
 
-function isActionResult<K extends keyof Actions>(value: unknown): value is ResultOf<K> {
-  return typeof value === "object" && value !== null && "ok" in value;
+/** Where each action lives. Inputs that are not in the path go in the query or the body. */
+const routes: Record<keyof Actions, string> = {
+${routes.join("\n")}
+};
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+// The server checks what it sends against the schemas these types come from, so only its presence is checked.
+const isOutput = <K extends keyof Actions>(value: unknown): value is OutputOf<K> => value !== undefined;
+const isRefusal = <K extends keyof Actions>(value: unknown): value is Refusal<K> => isObject(value) && "code" in value;
+
+/** In the query, a list repeats its name. */
+function toQuery(input: Record<string, unknown>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(input)) {
+    for (const each of Array.isArray(value) ? value : [value]) if (each !== undefined) query.append(key, String(each));
+  }
+  return query.size > 0 ? \`?\${query.toString()}\` : "";
+}
+
+function toRequest(route: string, input: Record<string, unknown>): { method: string; path: string; body?: string } {
+  const [method = "", pattern = ""] = route.split(" ");
+  const rest = { ...input };
+  const path = pattern.replaceAll(/:([^/]+)/g, (_match, key: string) => {
+    const value = rest[key];
+    delete rest[key];
+    return encodeURIComponent(String(value));
+  });
+  if (method === "GET" || method === "DELETE") return { method, path: \`\${path}\${toQuery(rest)}\` };
+  return { method, path, body: JSON.stringify(rest) };
 }
 
 /**
@@ -109,16 +148,17 @@ export function createClient(
         ...getHeaders?.(),
       };
       if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
-      const response = await fetch(\`\${baseUrl}/actions/\${name}\`, {
-        method: "POST",
+      const { method, path, body } = toRequest(routes[name], input);
+      const response = await fetch(\`\${baseUrl}${prefix}\${path}\`, {
+        method,
         headers,
         credentials: "include",
-        body: JSON.stringify(input),
+        ...(body === undefined ? {} : { body }),
       });
-      const body: unknown = await response.json().catch(() => null);
-      return isActionResult<K>(body)
-        ? body
-        : { ok: false, error: { code: "internal", message: \`Unexpected response (\${response.status})\` } };
+      const answer: unknown = response.status === 204 ? null : await response.json().catch(() => undefined);
+      if (response.ok && isOutput<K>(answer)) return { ok: true, value: answer };
+      if (isObject(answer) && isRefusal<K>(answer.error)) return { ok: false, error: answer.error };
+      return { ok: false, error: { code: "internal", message: \`Unexpected response (\${response.status})\` } };
     },
   };
 }

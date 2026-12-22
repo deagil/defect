@@ -6,7 +6,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { grantPermission } from "../support/access.js";
 import { temporaryDatabase } from "../support/database.js";
-import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
+import { bootServer, callAction, post, type RunningServer, signUp } from "../support/server.js";
 
 describe("the running server", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
@@ -28,12 +28,12 @@ describe("the running server", () => {
   });
 
   it("answers a public action", async () => {
-    const result = await post(`${server.url}/actions/health.get`, { ping: "x" });
-    expect(result).toMatchObject({ status: 200, body: { ok: true, value: { status: "ok", ping: "x" } } });
+    const result = await callAction(server.url, "health.get", { ping: "x" });
+    expect(result).toMatchObject({ status: 200, body: { status: "ok", ping: "x" } });
   });
 
   it("writes one JSON line per action, without its input", async () => {
-    await post(`${server.url}/actions/health.get`, { ping: "secret-looking-value" });
+    await callAction(server.url, "health.get", { ping: "secret-looking-value" });
     const lines = server
       .output()
       .split("\n")
@@ -53,26 +53,24 @@ describe("the running server", () => {
   });
 
   it.each([
-    ["/actions/health.get", "{not json", 400, "invalid_input"],
-    ["/actions/health.get", {}, 400, "invalid_input"],
-    ["/actions/nope", {}, 404, "not_found"],
-    ["/actions/constructor", {}, 404, "not_found"],
+    ["/api/v1/health", {}, 404, "not_found"],
+    ["/api/v1/constructor", {}, 404, "not_found"],
     ["/webhooks/health.get", { ping: "x" }, 401, "unauthenticated"],
     ["/chat", { nope: true }, 400, "invalid_input"],
     ["/nowhere", {}, 404, "not_found"],
   ])("POST %s with %j gives %i", async (path, body, status, code) => {
-    expect(await post(`${server.url}${path}`, body)).toMatchObject({ status, body: { ok: false, error: { code } } });
+    expect(await post(`${server.url}${path}`, body)).toMatchObject({ status, body: { error: { code } } });
   });
 
   it("lists errors over HTTP only for users with errors.read", async () => {
     const reader = await signUp(server.url);
-    expect(await post(`${server.url}/actions/errors.list`, {}, { authorization: reader.authorization })).toMatchObject({
+    expect(await callAction(server.url, "errors.list", {}, { authorization: reader.authorization })).toMatchObject({
       status: 403,
     });
     await grantPermission(pool, reader.userId, "errors.read");
-    expect(await post(`${server.url}/actions/errors.list`, {}, { authorization: reader.authorization })).toMatchObject({
+    expect(await callAction(server.url, "errors.list", {}, { authorization: reader.authorization })).toMatchObject({
       status: 200,
-      body: { ok: true, value: { groups: [], occurrences: [] } },
+      body: { groups: [], occurrences: [] },
     });
   });
 
@@ -113,7 +111,7 @@ describe("the running server", () => {
 
   it("serves the API description", async () => {
     const spec = await fetch(`${server.url}/openapi.json`);
-    expect(await spec.text()).toContain("/actions/health.get");
+    expect(await spec.text()).toContain("/api/v1/health");
   });
 
   // dstack:feature docs
@@ -125,12 +123,13 @@ describe("the running server", () => {
   // dstack:end docs
 
   it("refuses a body over 1 MB", async () => {
-    const result = await post(`${server.url}/actions/health.get`, { ping: "x".repeat(2 * 1024 * 1024) });
-    expect(result).toMatchObject({ status: 413, body: { ok: false, error: { code: "too_large" } } });
+    const result = await post(`${server.url}/chat`, { action: "x".repeat(2 * 1024 * 1024) });
+    expect(result).toMatchObject({ status: 413, body: { error: { code: "too_large" } } });
   });
 
   it.each([
-    "/actions/health.get",
+    "/api/v1/users/someone/roles",
+    "/chat",
     // dstack:feature mcp
     "/mcp",
     // dstack:end mcp
@@ -142,7 +141,12 @@ describe("the running server", () => {
         const request = httpRequest(`${server.url}${path}`, {
           method: "POST",
           // Signed in, so /mcp reads the body rather than asking for a sign-in.
-          headers: { "content-type": "application/json", connection: "close", authorization: signedIn },
+          headers: {
+            "content-type": "application/json",
+            connection: "close",
+            authorization: signedIn,
+            "idempotency-key": "k",
+          },
           agent: false,
         });
         const chunk = Buffer.alloc(64 * 1024, "x");
@@ -184,10 +188,10 @@ describe("the running server", () => {
         send();
       });
     const outcome = await sendChunked();
-    expect(outcome).toMatchObject({ status: 413, body: { ok: false, error: { code: "too_large" } } });
+    expect(outcome).toMatchObject({ status: 413, body: { error: { code: "too_large" } } });
     // A 413 can close a pooled fetch socket that still held an unread body; the next call may need a new one.
-    const alive = await post(`${server.url}/actions/health.get`, { ping: "still up" }).catch(() =>
-      post(`${server.url}/actions/health.get`, { ping: "still up" }),
+    const alive = await callAction(server.url, "health.get", { ping: "still up" }).catch(() =>
+      callAction(server.url, "health.get", { ping: "still up" }),
     );
     expect(alive).toMatchObject({ status: 200 });
   });
@@ -218,7 +222,7 @@ describe("starting and stopping", () => {
     const unread = await bootServer({ DATABASE_URL: database.url });
     unread.closeOutput();
     for (let call = 0; call < 5; call += 1) {
-      withoutReader.push((await post(`${unread.url}/actions/health.get`, { ping: "x" })).status);
+      withoutReader.push((await callAction(unread.url, "health.get", { ping: "x" })).status);
     }
     unread.signal("SIGTERM");
     await unread.exited;

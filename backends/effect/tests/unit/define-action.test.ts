@@ -13,9 +13,9 @@ class Clocks extends Context.Service<Clocks, { readonly now: number }>()("test/C
 
 const Done = Schema.Struct({ done: Schema.Boolean });
 const common = { description: "x", input: Schema.Struct({}), output: Done };
-const write = { ...common, kind: "write", access: permission("x") } as const;
-const read = { ...common, kind: "read", access: permission("x") } as const;
-const open = { ...common, kind: "write", access: "public" } as const;
+const write = { ...common, kind: "write", http: "POST /x", access: permission("x") } as const;
+const read = { ...common, kind: "read", http: "GET /x", access: permission("x") } as const;
+const open = { ...common, kind: "write", http: "POST /x", access: "public" } as const;
 
 const tick = defineAction({
   ...write,
@@ -26,6 +26,7 @@ const tick = defineAction({
   },
 });
 
+const handler = () => Effect.succeed({ done: true });
 const useDb = function* () {
   yield* Db;
   return { done: true };
@@ -93,7 +94,7 @@ describe("defineAction", () => {
   it("asks whoever runs an action for the services it uses", async () => {
     const actions = actionRegistry([
       tick,
-      defineAction({ ...write, name: "b", handler: () => Effect.succeed({ done: true }) }),
+      defineAction({ ...write, http: "POST /y", name: "b", handler: () => Effect.succeed({ done: true }) }),
     ]);
     const program = Effect.gen(function* () {
       const prepared = yield* actions["tick"]?.prepare({}) ?? Effect.die("no such action");
@@ -115,5 +116,24 @@ describe("defineAction", () => {
     const define = () =>
       defineAction({ ...write, name: "a", errors: [Archived, Same], handler: () => Effect.succeed({ done: true }) });
     expect(define).toThrow("a declares two errors called Archived");
+  });
+
+  it("refuses a route that does not fit the action", () => {
+    const one = { ...write, input: Schema.Struct({ billId: Schema.String, pin: Schema.String }), handler };
+    // @ts-expect-error A write is not a GET.
+    expect(() => defineAction({ ...one, name: "a", http: "GET /bills" })).toThrow(/a read is a GET/);
+    // @ts-expect-error A read is a GET.
+    expect(() => defineAction({ ...read, name: "b", http: "POST /bills", handler })).toThrow(/a read is a GET/);
+    // @ts-expect-error The input is called billId.
+    expect(() => defineAction({ ...one, name: "c", http: "POST /bills/:id" })).toThrow(/id is in the route but not/);
+    expect(() => defineAction({ ...one, name: "d", http: "POST /Bills//x" })).toThrow(/is not a route/);
+    expect(() => defineAction({ ...one, name: "e", http: "DELETE /bills/:billId", redact: ["pin"] })).toThrow(
+      /pin is in `redact`, so it cannot be in the URL/,
+    );
+    const list = [
+      defineAction({ ...one, name: "f", http: "PUT /bills/:billId" }),
+      defineAction({ ...one, name: "g", http: "PUT /bills/:pin" }),
+    ];
+    expect(() => actionRegistry(list)).toThrow("f and g share the route PUT /bills/:pin");
   });
 });

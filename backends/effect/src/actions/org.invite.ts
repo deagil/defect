@@ -10,6 +10,7 @@ import { heldBy, notHeld } from "./roles.save.js";
 export const orgInvite = defineAction({
   name: "org.invite",
   kind: "write",
+  http: "POST /org/invitations",
   access: permission("org.invite"),
   description:
     "Invite someone to the organisation by email, with the role they will hold. You can only give a role whose " +

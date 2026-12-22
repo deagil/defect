@@ -8,6 +8,7 @@ import { Invoices } from "../services/invoices.js";
 export const invoicesRecordProblem = defineAction({
   name: "invoices.recordProblem",
   kind: "write",
+  http: "POST /invoices/:invoiceId/problem",
   access: invoiceAccess.can("record a problem with", "invoiceId"),
   description:
     "Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check " +

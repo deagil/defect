@@ -4,6 +4,8 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { actions } from "../actions/index.js";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import { findAction, type RunRequest } from "../core/action.js";
+import { unknownInputs } from "../core/http-api.js";
+import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
 import { type ActorOptions, callerDetails } from "./actor.js";
@@ -36,6 +38,12 @@ export function mcpRoutes(options: ActorOptions) {
         server.setRequestHandler("tools/call", async (call) => {
           const { name, arguments: args = {} } = call.params;
           const { input, idempotencyKey } = splitKey(name, args);
+          const action = findAction(actions, name);
+          const unknown = action && unknownInputs(action, input);
+          if (unknown) {
+            const refused = err("invalid_input", unknown);
+            return { content: [{ type: "text", text: JSON.stringify(refused) }], isError: true };
+          }
           const result = await runPromise(
             run(name, input, {
               actorId,

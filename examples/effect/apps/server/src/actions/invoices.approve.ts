@@ -9,6 +9,7 @@ import { invoicePayout } from "../workflows/invoice-payout.workflow.js";
 export const invoicesApprove = defineAction({
   name: "invoices.approve",
   kind: "write",
+  http: "POST /invoices/:invoiceId/approve",
   access: invoiceAccess.can("approve", "invoiceId"),
   description: "Approve an open invoice and start its payout.",
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString }),

@@ -28,6 +28,7 @@ An action declares:
 
 - a stable name (`invoices.approve`)
 - `kind`: `read` or `write`
+- `http`: its address, such as `POST /invoices/:invoiceId/approve`
 - `access`: who may run it. `"public"`, `permission("invoices.export")`, or a rule of the record it is about (§3)
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the errors it may fail with, beyond the usual ones
@@ -86,6 +87,17 @@ export class InvoiceInWrongStatus extends Schema.TaggedError<InvoiceInWrongStatu
 Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `llms.txt` are projections of that list. Adding a capability means adding an action. Adding a surface means calling the action runner.
 
 Law: two surfaces that invoke the same action with the same input and actor produce equivalent results.
+
+### Over HTTP
+
+Each action has one route under `/api/v1`, made by Effect's `HttpApi` from its `http` line (`core/http-api.ts`).
+
+- A read is a `GET`, and a write is not. Name the thing and let the method say what happens to it: `PATCH /companies/:companyId`. For something that is not a plain change, add a word: `POST /invoices/:invoiceId/approve`.
+- Inputs named in the path come from the path. The rest are in the query for `GET` and `DELETE`, where a list repeats its name (`?status=open&status=paid`), and in a JSON body otherwise. If every field of the body is optional, no body is needed.
+- An input the action does not have is a 400 that names it, over HTTP and MCP alike.
+- The answer is the output itself with a 200, or a 204 if there is none. A failure is `{ "error": { "code", "message", "details"? } }` with its own status.
+- Writes need an `Idempotency-Key` header.
+- These do not compile or stop the server: two actions with one route, a path parameter that is not an input, and a `redact` field in the URL, where proxies and browsers would keep it.
 
 ### Who can see and change a record
 
@@ -272,7 +284,7 @@ defineWorkflow({
 
 Surfaces parse the protocol, call the runner, and encode the result.
 
-- `http` exposes `POST /actions/:name` and `GET /openapi.json`, and `/docs` with the `docs` feature. Errors use the matching HTTP status.
+- `http` exposes each action's route under `/api/v1`, and `GET /openapi.json`, and `/docs` with the `docs` feature. Errors use the matching HTTP status.
 - Every surface refuses a body over 1 MB (`MAX_BODY_BYTES`) with `too_large` (413).
 - `/docs` loads the Scalar script from a CDN, pinned to one version and checked against its sha384 hash. Upgrading means changing both in `surfaces/docs-page.ts`.
 - `mcp` (the `mcp` feature, on by default) is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument. Every call is signed in: see §8.
@@ -354,7 +366,7 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - Tailwind and `components.json` are set up for `shadcn add`.
 - `@ui-sdk/react` registers WebMCP tools in the browser.
 - TanStack Query calls the generated typed client, `@<app>/api/client`.
-- The browser uses one origin. The dev server passes `/actions` and `/api/auth` to the API. Route them the same way in production.
+- The browser uses one origin. The dev server passes `/api` to the API. Route it the same way in production.
 
 The web package does not import backend internals.
 
