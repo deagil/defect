@@ -1,11 +1,11 @@
 // Run with: pnpm test:repo
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { asCommand } from "../../cli/src/ask.js";
+import { asCommand, specIsStale } from "../../cli/src/ask.js";
 import { features, withRequired } from "../../cli/src/features/index.js";
 import type { Runtime, Web } from "../../cli/src/index.js";
 import { COMMAND } from "../../cli/src/place.js";
-import { type Choices, commandFor, presetOf } from "../../site/command.js";
+import { type Choices, commandFor, needsGenerate, presetOf } from "../../site/command.js";
 import { data } from "../../site/data.js";
 
 const webs: Web[] = ["tanstack", "next", "none"];
@@ -34,6 +34,7 @@ void describe("the page that builds a command", () => {
             const preset = multiTenant && web !== "none" ? { preset: presetOf(look) } : {};
             const options = { name: "shop", dir: "shop", web, runtime, multiTenant, features: set, ...preset };
             assert.equal(commandFor(choices, data).join(" "), asCommand(options).replace(' --dir "shop"', ""));
+            assert.equal(needsGenerate(choices, data), specIsStale(options), set.join(","));
           }
         }
       }
@@ -42,7 +43,7 @@ void describe("the page that builds a command", () => {
 
   void it("leaves the look out when it is the one every app starts with", () => {
     assert.equal(presetOf(data.starting), data.startingPreset);
-    const choices = {
+    const choices: Choices = {
       name: "a",
       web: "next",
       runtime: "bun",

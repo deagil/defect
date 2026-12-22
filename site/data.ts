@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import * as shadcn from "shadcn/preset";
+import { specIsStale, usualFeatures } from "../cli/src/ask.js";
 import { features } from "../cli/src/features/index.js";
 import { COMMAND } from "../cli/src/place.js";
 import { STARTING_PRESET } from "../cli/src/style.js";
@@ -21,13 +22,28 @@ const greys: readonly string[] = shadcn.PRESET_BASE_COLORS;
 const starting = shadcn.decodePreset(STARTING_PRESET);
 if (!starting) throw new Error(`shadcn does not know ${STARTING_PRESET}`);
 
+/** Whether an app with only this feature switched needs its generated files written again. */
+function regenerates(name: string, multiTenant: boolean): boolean {
+  const switched = usualFeatures.includes(name)
+    ? usualFeatures.filter((each) => each !== name)
+    : [...usualFeatures, name];
+  return specIsStale({ name: "app", dir: "app", web: "none", runtime: "bun", multiTenant, features: switched });
+}
+
 /** Everything the page shows that dstack or shadcn decides, so that a change there reaches the page by itself. */
 export const data = {
   product: "dstack",
   command: COMMAND,
   features: features
     .filter((feature) => feature.name !== "web")
-    .map(({ name, title, summary, onByDefault, requires = [] }) => ({ name, title, summary, onByDefault, requires })),
+    .map(({ name, title, summary, onByDefault, requires = [] }) => ({
+      name,
+      title,
+      summary,
+      onByDefault,
+      requires,
+      regenerates: { one: regenerates(name, false), many: regenerates(name, true) },
+    })),
   startingPreset: STARTING_PRESET,
   starting: { ...starting, theme: greys.includes(starting.theme) ? ("grey" as const) : starting.theme },
   styles: shadcn.PRESET_STYLES,

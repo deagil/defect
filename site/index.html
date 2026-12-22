@@ -26,6 +26,8 @@
         --amber: light-dark(#ffb400, #ffc02e);
         --green: light-dark(#00a05a, #22c07a);
         --violet: light-dark(#8a3ffc, #b184ff);
+        --teal: light-dark(#008d96, #2ec4cd);
+        --pink: light-dark(#e0218a, #ff6fb5);
       }
       :root[data-theme="light"] {
         color-scheme: light;
@@ -677,7 +679,7 @@
     <script>
       {
         /* command.ts */
-        const { commandFor, hasLook, presetOf } = dstack;
+        const { commandFor, hasLook, needsGenerate, presetOf } = dstack;
         const data = /* data.ts */ null;
 
         // Copied from the questions in cli/src/ask.ts, which does not export them. The first of each is the usual answer.
@@ -711,7 +713,15 @@
             ],
           },
         ];
-        const colours = { passkeys: "red", mcp: "blue", docs: "amber", workflows: "green", otel: "violet" };
+        const colours = {
+          passkeys: "red",
+          mcp: "blue",
+          docs: "amber",
+          workflows: "green",
+          otel: "violet",
+          storage: "teal",
+          email: "pink",
+        };
 
         const $ = (id) => document.getElementById(id);
         /** What shadcn gives each style to start from: icons, font, headings. Copied from its CLI's named presets. */
@@ -799,15 +809,20 @@
 
         function map() {
           const small = matchMedia("(max-width:679px)").matches;
-          // Heights: start of the lines, web app, sign-in, server, its height, the ends, their labels.
-          const [T, W, S, V, H, E, L] = small ? [34, 66, 98, 124, 36, 200, 228] : [60, 122, 188, 240, 50, 402, 440];
+          // Heights: start of the lines, web app, sign-in, server, its height, the ends, their labels, and the nearer ends.
+          const [T, W, S, V, H, E, L, N] = small
+            ? [34, 66, 98, 124, 36, 228, 256, 182]
+            : [60, 122, 188, 240, 50, 402, 440, 334];
           const mid = V + H / 2,
             low = V + H - 8,
             up = V + 8;
           const has = (n) => state.features.includes(n);
           const web = { tanstack: "TanStack Start", next: "Next.js" }[state.web];
+          // Nothing for a feature that this dstack does not have.
           const line = (n, d, rest) =>
-            `<g class="${has(n) ? "" : "no"}"><path d="${d}" style="stroke:var(--${colours[n]})"/>${rest}</g>`;
+            every.includes(n)
+              ? `<g class="${has(n) ? "" : "no"}"><path d="${d}" style="stroke:var(--${colours[n]})"/>${rest}</g>`
+              : "";
           const at = (x, y, title, sub, anchor = "start") =>
             `<text x="${x}" y="${y}" text-anchor="${anchor}">${title}</text>${small ? "" : `<text class="s" x="${x}" y="${y + 18}" text-anchor="${anchor}">${sub}</text>`}`;
           const beside = (y, title, sub) => at(54, small ? y + 5 : y - 3, title, sub);
@@ -815,7 +830,7 @@
           const red = (d) => `<path d="${d}" style="stroke:var(--red)"/>`;
           const top = small ? 16 : 22,
             many = state.tenants === "many";
-          $("map").setAttribute("viewBox", small ? "0 0 372 236" : "0 0 372 464");
+          $("map").setAttribute("viewBox", small ? "0 0 372 264" : "0 0 372 464");
           return (
             red(`M36 ${T}V${up}`) +
             stop(36, T) +
@@ -850,9 +865,20 @@
               stop(182, E) + at(182, L, "Workflows", has("workflows") ? "in background" : "off", "middle"),
             ) +
             line(
+              "storage",
+              `M100 ${low}V${N}`,
+              stop(100, N) + at(100, N + (small ? 24 : 28), "Storage", has("storage") ? "uploads" : "off", "middle"),
+            ) +
+            // From the workflows' line, because a workflow sends it.
+            line(
+              "email",
+              `M212 ${N - 30}L242 ${N}H254`,
+              stop(254, N) + at(254, N + (small ? 24 : 28), "Email", has("email") ? "by Resend" : "off", "middle"),
+            ) +
+            line(
               "otel",
-              small ? `M316 ${low}V${E}` : `M282 ${low}V340L316 374V${E}`,
-              stop(316, E) + at(316, L, "Traces", has("otel") ? "OpenTelemetry" : "off", "middle"),
+              `M330 ${low}V${E}`,
+              stop(330, E) + at(364, L, "Traces", has("otel") ? "OpenTelemetry" : "off", "end"),
             ) +
             `<rect x="8" y="${V}" width="356" height="${H}" rx="${H / 2}" style="fill:var(--bg);stroke:var(--ink);stroke-width:4"/><text x="32" y="${mid + 6}" style="font-size:18px;font-weight:800">Server</text><text class="s" x="340" y="${mid + 5}" text-anchor="end">${state.runtime === "bun" ? "Bun" : "Node"}, port ${web ? 3001 : 3000}</text>`
           );
@@ -929,7 +955,7 @@
           const tool = state.runtime === "bun" ? "bun" : "pnpm";
           const needs = `Needs Node, Docker and ${tool === "bun" ? "Bun 1.5 or newer" : "pnpm"}.`;
           $("then").textContent =
-            `${needs} Then: cd ${valid() ? appName() : "my-app"}, ${styled() ? "" : `${tool} install, `}${tool} dev.`;
+            `${needs} Then: cd ${valid() ? appName() : "my-app"}, ${styled() ? "" : `${tool} install, `}${!styled() && needsGenerate(choicesNow(), data) ? `${tool} spec:generate, ` : ""}${tool} dev.`;
           $("copy").disabled = !valid();
           $("copy").textContent = "Copy command";
         }
