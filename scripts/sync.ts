@@ -48,6 +48,7 @@ const sharedByBackends = [
   "src/core/generate-client.ts",
   "src/core/generate.ts",
   "src/core/json.ts",
+  "src/core/log.ts",
   "src/core/result.ts",
   "src/core/sensitive.ts",
   "src/db/migrate.ts",
@@ -89,7 +90,7 @@ const invoiceFiles = [
 
 function syncExample(example: string, backend: Backend, name: string, skill: string): void {
   // Examples keep every server feature, so they test all of the backend's code.
-  const features = ["docs", "mcp", "workflows"];
+  const features = ["docs", "mcp", "otel", "workflows"];
   const owned = invoiceFiles.map((path) => `${example}/apps/server/${path}`);
   for (const path of ["src", "tests", "tsconfig.json", "vitest.config.ts"]) {
     mirror(`backends/${backend}/${path}`, `${example}/apps/server/${path}`, owned);

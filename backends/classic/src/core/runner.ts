@@ -23,7 +23,9 @@ import {
   type WriteContext,
 } from "./action.js";
 import { canonicalJson, toJson } from "./json.js";
+import { log as writeLog } from "./log.js";
 import { err, ok, type Result } from "./result.js";
+import { currentTraceId, span } from "./trace.js";
 import { type RecordChange, trackWrites } from "./tracked-db.js";
 // dstack:feature workflows
 import { enqueueWorkflow } from "./workflow.js";
@@ -67,7 +69,7 @@ function logRow(action: ActionDef, input: unknown, result: Result<unknown>, requ
     viaRef: request.viaRef ?? null,
     client: request.client ?? null,
     ip: request.ip ?? null,
-    traceId: request.traceId ?? null,
+    traceId: request.traceId ?? currentTraceId(),
     input: redact(action, input),
     result: result.ok ? { ok: true, value: redact(action, result.value) } : result,
     ok: result.ok,
@@ -228,7 +230,8 @@ async function inTransaction<T>(db: Database, work: (client: PoolClient) => Prom
 
 /**
  * The only way to run an action. Returns a result for every outcome, including unexpected
- * failures, which are logged here and reported to the caller as "internal".
+ * failures, which are logged here and reported to the caller as "internal". Every call writes one
+ * JSON log line, without its input or output, and runs in an "action <name>" span.
  */
 export async function runAction(
   db: Database,
@@ -238,6 +241,32 @@ export async function runAction(
   request: RunRequest,
 ): Promise<Result<unknown>> {
   const startedAt = performance.now();
+  const attributes = { "dstack.action": name, "dstack.via": request.via, "dstack.request_id": request.requestId };
+  const result = await span(`action ${name}`, attributes, async (annotate) => {
+    const outcome = await run(db, actions, name, rawInput, request, startedAt);
+    annotate({ "dstack.ok": outcome.ok, "dstack.error_code": outcome.ok ? undefined : outcome.error.code });
+    return outcome;
+  });
+  writeLog(result.ok ? "info" : "warn", "action", {
+    action: name,
+    via: request.via,
+    requestId: request.requestId,
+    ok: result.ok,
+    errorCode: result.ok ? undefined : result.error.code,
+    durationMs: Math.round(performance.now() - startedAt),
+    traceId: currentTraceId() ?? undefined,
+  });
+  return result;
+}
+
+async function run(
+  db: Database,
+  actions: ActionRegistry,
+  name: string,
+  rawInput: unknown,
+  request: RunRequest,
+  startedAt: number,
+): Promise<Result<unknown>> {
   const action = findAction(actions, name);
   if (!action) return err("not_found", `Unknown action ${name}`);
   if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
@@ -267,7 +296,7 @@ export async function runAction(
     if (error instanceof Rollback) {
       result = error.result;
     } else {
-      console.error(`action ${action.name} failed (request ${request.requestId})`, error);
+      writeLog("error", "action failed unexpectedly", { action: action.name, requestId: request.requestId, error });
       result = err("internal", "Something went wrong");
     }
   }
@@ -281,7 +310,11 @@ export async function runAction(
       .insert(actionLog)
       .values(logRow(action, input, result, request, startedAt))
       .catch((error: unknown) => {
-        console.error(`could not log ${action.name} (request ${request.requestId})`, error);
+        writeLog("error", "could not write the action log", {
+          action: action.name,
+          requestId: request.requestId,
+          error,
+        });
       });
   }
   return result;

@@ -1,3 +1,4 @@
+import { log } from "./core/log.js";
 import { loadDotEnv } from "./env.js";
 import { startServer } from "./server.js";
 
@@ -10,9 +11,9 @@ let stopping = false;
 async function shutDown(signal: string): Promise<void> {
   if (stopping) return;
   stopping = true;
-  console.log(`${signal} received, finishing work in progress`);
+  log("info", `${signal} received, finishing work in progress`, { signal });
   setTimeout(() => {
-    console.error("shutdown took too long");
+    log("error", "shutdown took too long");
     process.exit(1);
   }, SHUTDOWN_LIMIT_MS).unref();
   // A signal may arrive while the server is still starting.
@@ -24,7 +25,7 @@ async function shutDown(signal: string): Promise<void> {
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
     shutDown(signal).catch((error: unknown) => {
-      console.error("shutdown failed", error);
+      log("error", "shutdown failed", { error });
       process.exit(1);
     });
   });

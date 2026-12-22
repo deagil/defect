@@ -1,3 +1,4 @@
+import { log } from "../core/log.js";
 import { PgClient } from "@effect/sql-pg";
 import { type EffectPgDatabase, makeWithDefaults } from "drizzle-orm/effect-postgres";
 import { Context, Layer, Redacted } from "effect";
@@ -8,7 +9,7 @@ export function createPool(databaseUrl: string): pg.Pool {
   const pool = new pg.Pool({ connectionString: databaseUrl });
   // Without a listener, a dropped idle connection would crash the process.
   pool.on("error", (error) => {
-    console.error("idle database connection failed", error);
+    log("error", "idle database connection failed", { error });
   });
   return pool;
 }

@@ -25,6 +25,20 @@ describe("the running server", () => {
     expect(result).toMatchObject({ status: 200, body: { ok: true, value: { status: "ok", ping: "x" } } });
   });
 
+  it("writes one JSON line per action, without its input", async () => {
+    await post(`${server.url}/actions/health.get`, { ping: "secret-looking-value" });
+    const lines = server
+      .output()
+      .split("\n")
+      .filter((line) => line.trim().startsWith("{"));
+    const entries = lines.map((line): Record<string, unknown> => JSON.parse(line));
+    expect(entries).toContainEqual(
+      expect.objectContaining({ level: "info", message: "action", action: "health.get", via: "http", ok: true }),
+    );
+    expect(entries.find((entry) => entry.message === "action")).toHaveProperty("durationMs");
+    expect(server.output()).not.toContain("secret-looking-value");
+  });
+
   it("signs a user up and recognises the session", async () => {
     const { userId, authorization } = await signUp(server.url);
     const session = await fetch(`${server.url}/api/auth/get-session`, { headers: { authorization } });

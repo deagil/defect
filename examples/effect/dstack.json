@@ -5,6 +5,7 @@
   "features": {
     "docs": {},
     "mcp": {},
+    "otel": {},
     "workflows": {}
   }
 }

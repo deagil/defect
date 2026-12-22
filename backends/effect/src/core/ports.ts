@@ -25,6 +25,7 @@ export function callPort<T>(call: PortCall<T>): Effect.Effect<T, PortFailure | D
       duration: call.deadline,
       orElse: () => Effect.fail(new DeadlineExceeded({ port: call.name })),
     }),
+    Effect.withSpan(`integration ${call.name}`, { attributes: { "dstack.integration": call.name } }),
   );
 }
 

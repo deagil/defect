@@ -1,9 +1,10 @@
-import { DBOS, DBOSClient } from "@dbos-inc/dbos-sdk";
+import { DBOS, DBOSClient, type DLogger } from "@dbos-inc/dbos-sdk";
 import { eq } from "drizzle-orm";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import type { Database } from "../db/client.js";
 import { workflowRuns } from "../db/platform-schema.js";
 import type { ActionRegistry } from "./action.js";
+import { log } from "./log.js";
 import { runAction } from "./runner.js";
 import { bindWorkflowEnqueuer, type WorkflowContext, type WorkflowDef } from "./workflow.js";
 
@@ -55,6 +56,20 @@ function contextFor(workflow: WorkflowDef, db: Database, actions: ActionRegistry
 
 export type WorkflowRuntime = { stop: () => Promise<void> };
 
+const text = (entry: unknown) => (typeof entry === "string" ? entry : JSON.stringify(entry));
+
+function dbosLogger(level: string): DLogger {
+  const verbose = level === "info" || level === "debug";
+  return {
+    debug: () => undefined,
+    info: (entry) => {
+      if (verbose) log("info", text(entry), { source: "dbos" });
+    },
+    warn: (entry) => log("warn", text(entry), { source: "dbos" }),
+    error: (error) => log("error", "workflow engine error", { source: "dbos", error }),
+  };
+}
+
 export async function startWorkflowRuntime(options: {
   databaseUrl: string;
   db: Database;
@@ -62,11 +77,16 @@ export async function startWorkflowRuntime(options: {
   workflows: WorkflowDef[];
 }): Promise<WorkflowRuntime> {
   const { databaseUrl, db, actions, workflows } = options;
+  const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
   DBOS.setConfig({
     name: APP_NAME,
     systemDatabaseUrl: databaseUrl,
     applicationVersion: APPLICATION_VERSION,
-    logLevel: process.env.DBOS_LOG_LEVEL ?? "warn",
+    // DBOS writes its own logs through the app's JSON logger.
+    logger: dbosLogger(process.env.DBOS_LOG_LEVEL ?? "warn"),
+    // With an OTLP endpoint, DBOS exports its workflow and step spans there itself.
+    enableOTLP: Boolean(otlpEndpoint),
+    ...(otlpEndpoint ? { otlpTracesEndpoints: [`${otlpEndpoint.replace(/\/$/, "")}/v1/traces`] } : {}),
   });
 
   const schedules = [];

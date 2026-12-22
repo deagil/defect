@@ -1,13 +1,15 @@
 import { createServer } from "node:http";
 import { BunHttpServer } from "@effect/platform-bun";
 import { NodeHttpServer } from "@effect/platform-node";
-import { Console, Effect, Layer } from "effect";
+import { Effect, Layer } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 // dstack:feature workflows
 import { actions } from "./actions/index.js";
 // dstack:end workflows
 import { createAuth } from "./auth.js";
+import { log } from "./core/log.js";
 import { cleanupLayer } from "./core/logs.js";
+import { JsonLogs } from "./core/trace.js";
 // dstack:feature workflows
 import { AppActions } from "./core/workflow.js";
 import { clusterSecret, workflowEngineLayer } from "./core/workflow-engine.js";
@@ -55,7 +57,14 @@ export const AppLive = Layer.unwrap(
         ? BunHttpServer.layer({ hostname: env.host, port: env.port })
         : NodeHttpServer.layer(createServer, { host: env.host, port: env.port });
 
-    return Layer.effectDiscard(Console.log(`listening on ${env.port}`)).pipe(
+    // dstack:feature otel
+    // Loaded only when there is somewhere to send traces, so OpenTelemetry costs nothing otherwise.
+    const tracing = process.env.OTEL_EXPORTER_OTLP_ENDPOINT
+      ? (yield* Effect.promise(() => import("./core/otel.js"))).tracingLayer()
+      : Layer.empty;
+    // dstack:end otel
+
+    return Layer.effectDiscard(Effect.sync(() => log("info", `listening on ${env.port}`, { port: env.port }))).pipe(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
       // dstack:feature workflows
       Layer.provideMerge(
@@ -65,6 +74,10 @@ export const AppLive = Layer.unwrap(
       // dstack:end workflows
       Layer.provideMerge(cleanupLayer(retention)),
       Layer.provide(databaseLayer(env.databaseUrl)),
+      // dstack:feature otel
+      Layer.provide(tracing),
+      // dstack:end otel
+      Layer.provide(JsonLogs),
     );
   }),
 );

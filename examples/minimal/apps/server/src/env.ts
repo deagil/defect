@@ -1,3 +1,4 @@
+import { log } from "./core/log.js";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +19,7 @@ function readAuthSecret(secret: string | undefined, development: boolean): strin
   if (!development) {
     throw new Error("BETTER_AUTH_SECRET is required. Set DSTACK_ENV=development to use a temporary one");
   }
-  console.warn("BETTER_AUTH_SECRET is not set. Using a temporary one, so sessions end when this process does");
+  log("warn", "BETTER_AUTH_SECRET is not set. Using a temporary one, so sessions end when this process does");
   return randomBytes(32).toString("base64url");
 }
 

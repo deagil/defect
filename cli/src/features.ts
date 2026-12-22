@@ -124,6 +124,33 @@ export const features: Feature[] = [
     serverPackages: ({ manifest }) => ({ dependencies: manifest.backend === "classic" ? ["@dbos-inc/dbos-sdk"] : [] }),
   },
   {
+    name: "otel",
+    summary: "OpenTelemetry traces over OTLP when OTEL_EXPORTER_OTLP_ENDPOINT is set: actions, SQL, integrations",
+    onByDefault: false,
+    files: ({ manifest }) =>
+      ["src/core/otel.ts", "tests/integration/tracing.test.ts"].map((path) => server(manifest, path)),
+    regions: ({ manifest }) => [server(manifest, "src/server.ts")],
+    serverPackages: ({ manifest }) => ({
+      dependencies:
+        manifest.backend === "classic"
+          ? [
+              "@opentelemetry/api",
+              "@opentelemetry/context-async-hooks",
+              "@opentelemetry/exporter-trace-otlp-http",
+              "@opentelemetry/resources",
+              "@opentelemetry/sdk-trace",
+            ]
+          : [
+              "@effect/opentelemetry",
+              "@opentelemetry/api",
+              "@opentelemetry/exporter-trace-otlp-http",
+              "@opentelemetry/resources",
+              "@opentelemetry/sdk-trace",
+              "@opentelemetry/semantic-conventions",
+            ],
+    }),
+  },
+  {
     name: "web",
     summary: "A web app in apps/web that calls the actions through the generated client (--web tanstack|next)",
     onByDefault: false,

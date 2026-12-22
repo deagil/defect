@@ -1,3 +1,5 @@
+import { span } from "./trace.js";
+
 export type PortCall<T> = {
   name: string;
   deadlineMs: number;
@@ -22,17 +24,19 @@ export async function callPort<T>(call: PortCall<T>): Promise<T> {
     throw new Error(`${call.name} requires a positive deadline`);
   }
 
-  const controller = new AbortController();
-  const deadline = Promise.withResolvers<never>();
-  const timer = setTimeout(() => {
-    deadline.reject(new DeadlineExceeded(`${call.name} exceeded deadline of ${call.deadlineMs}ms`));
-    controller.abort();
-  }, call.deadlineMs);
-  try {
-    return await Promise.race([call.run(controller.signal), deadline.promise]);
-  } finally {
-    clearTimeout(timer);
-  }
+  return span(`integration ${call.name}`, { "dstack.integration": call.name }, async () => {
+    const controller = new AbortController();
+    const deadline = Promise.withResolvers<never>();
+    const timer = setTimeout(() => {
+      deadline.reject(new DeadlineExceeded(`${call.name} exceeded deadline of ${call.deadlineMs}ms`));
+      controller.abort();
+    }, call.deadlineMs);
+    try {
+      return await Promise.race([call.run(controller.signal), deadline.promise]);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
 }
 
 /** One method of an integration: its deadline, how its key comes from the input, and the vendor call. */
