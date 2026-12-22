@@ -26,6 +26,7 @@ import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
 import { writeGuard } from "./field-access.js";
 import { columnOf } from "./links.js";
+import { refuseOverLimit } from "./rate-limit.js";
 import { type Access, checkRecord, type LinkAccess, limitRows } from "./record-access.js";
 import { hashSecret } from "./secret-link.js";
 import type { Reach } from "./rules.js";
@@ -389,11 +390,14 @@ const run = Effect.fnUntraced(function* <R>(
 ) {
   const action = findAction(actions, name);
   if (!action) return err("not_found", `Unknown action ${name}`);
+  if (action.auth === "session" && !received.actorId) return err("unauthenticated", "Sign in required");
+  // Before anything else is looked up, so guessing at secret links is limited too.
+  const refused = yield* refuseOverLimit(action, received);
+  if (refused) return { ok: false as const, error: refused };
   const { access } = action;
   const request =
     access !== "public" && access.kind === "link" ? yield* Effect.orDie(followLink(access, received)) : received;
   if (!request) return err("not_found", "This link does not work. It may have expired or been replaced.");
-  if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
   if (action.sessionOnly && request.credential !== "session") {
     return err("forbidden", "Only someone signed in to the app itself can do this, not an access token or a workflow");
   }

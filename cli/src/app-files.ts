@@ -201,6 +201,9 @@ BETTER_AUTH_URL=http://localhost:3000
 BETTER_AUTH_SECRET=
 # Never set this to development on a server other people can reach.
 DSTACK_ENV=development
+# Proxies in front of the server, as addresses or networks, comma separated. Without this, everyone
+# behind a proxy counts as one address, and shares its rate limits.
+# TRUSTED_PROXIES=10.0.0.0/8
 ${options.multiTenant ? "" : ADMIN_ENV}${featureParts(options, envRegion)}`;
 
 function rootPackage(options: NewOptions): string {

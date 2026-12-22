@@ -76,8 +76,8 @@ jobs:
               runtime: node,
               extra: "--with workflows,otel,passkeys,storage --round-trip mcp,docs,storage,workflows,otel,passkeys",
             }
-          - { web: tanstack, runtime: bun, extra: "--without mcp --docker" }
-          - { web: next, runtime: bun, extra: "--without docs --with otel --docker" }
+          - { web: tanstack, runtime: bun, extra: "--without mcp --docker --shadcn" }
+          - { web: next, runtime: bun, extra: "--without docs --with otel --docker --shadcn" }
           - {
               web: none,
               runtime: node,

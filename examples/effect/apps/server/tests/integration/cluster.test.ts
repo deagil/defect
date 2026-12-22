@@ -27,7 +27,7 @@ describe("the port servers use to talk to each other", () => {
     const port = await freePort();
     clusterUrl = `http://127.0.0.1:${port}/`;
     server = await bootServer({ DATABASE_URL: database.url, CLUSTER_PORT: String(port), CLUSTER_SECRET: secret });
-  });
+  }, 60_000);
 
   afterAll(async () => {
     server.signal("SIGTERM");
@@ -56,16 +56,26 @@ describe("the port servers use to talk to each other", () => {
   });
 });
 
+/** Why a server with these settings does not start. */
+const refusal = (env: Record<string, string>) =>
+  bootServer({ DATABASE_URL: "postgres://unused/unused", ...env }).then(
+    () => "it started",
+    (error: unknown) => String(error),
+  );
+
 describe("starting a server other machines can reach", () => {
-  it("refuses without CLUSTER_SECRET", async () => {
-    await expect(bootServer({ DATABASE_URL: "postgres://unused/unused", CLUSTER_HOST: "10.0.0.5" })).rejects.toThrow(
-      /Set CLUSTER_SECRET/,
-    );
+  const refused = { without: "", short: "" };
+
+  beforeAll(async () => {
+    refused.without = await refusal({ CLUSTER_HOST: "10.0.0.5" });
+    refused.short = await refusal({ CLUSTER_SECRET: "short" });
+  }, 60_000);
+
+  it("refuses without CLUSTER_SECRET", () => {
+    expect(refused.without).toMatch(/Set CLUSTER_SECRET/);
   });
 
-  it("refuses a short CLUSTER_SECRET", async () => {
-    await expect(bootServer({ DATABASE_URL: "postgres://unused/unused", CLUSTER_SECRET: "short" })).rejects.toThrow(
-      /at least 32 characters/,
-    );
+  it("refuses a short CLUSTER_SECRET", () => {
+    expect(refused.short).toMatch(/at least 32 characters/);
   });
 });
