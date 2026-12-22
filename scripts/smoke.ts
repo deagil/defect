@@ -10,7 +10,7 @@
 // Needs DATABASE_URL.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -135,7 +135,14 @@ if (args.includes("--shadcn")) {
   const web = join(app, "apps/web");
   const components = ["dialog", "dropdown-menu", "field", "input", "select", "sidebar", "table"];
   const [command, ...runner] = tool === "bun" ? ["bunx", "--bun"] : ["pnpm", "exec"];
-  run(command ?? "", [...runner, "shadcn", "add", ...components, "--yes"], web);
+  run(command ?? "", [...runner, "shadcn", "add", ...components, "--yes", "--overwrite"], web);
+  // shadcn also ends well when it stopped at a question and added nothing.
+  const folderOf = existsSync(join(web, "src")) ? "src/components/ui" : "components/ui";
+  const missing = components.filter((name) => !existsSync(join(web, folderOf, `${name}.tsx`)));
+  if (missing.length > 0) {
+    console.error(`shadcn did not add ${missing.join(", ")}. The app is in ${app}`);
+    process.exit(1);
+  }
   // As the pre-commit hook would.
   run(tool, ["run", "format"], app);
 }
