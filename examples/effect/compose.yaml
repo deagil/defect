@@ -1,0 +1,19 @@
+# Postgres for development: docker compose up -d --wait
+# Not needed if you have one already. Then set DATABASE_URL in .env.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: dstack
+      POSTGRES_PASSWORD: dstack
+      POSTGRES_DB: dstack-effect
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dstack -d dstack-effect"]
+      interval: 1s
+      retries: 30
+volumes:
+  postgres:
