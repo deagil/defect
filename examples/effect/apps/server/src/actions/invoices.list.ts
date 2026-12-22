@@ -1,7 +1,8 @@
-import { desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { Schema } from "effect";
 import { invoiceAccess } from "../access/invoices.js";
 import { defineAction } from "../core/action.js";
+import { descending, pageInput, pageOutput } from "../core/paging.js";
 import { invoices } from "../db/schema.js";
 
 const Status = Schema.Literals(invoices.status.enumValues);
@@ -16,7 +17,7 @@ export const invoicesList = defineAction({
     "Only the latter get the payment note.",
   input: Schema.Struct({
     status: Schema.optionalKey(Status),
-    limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
+    ...pageInput,
   }),
   output: Schema.Struct({
     invoices: Schema.Array(
@@ -27,13 +28,14 @@ export const invoicesList = defineAction({
         paymentNote: Schema.optionalKey(Schema.NullOr(Schema.String)),
       }),
     ),
+    ...pageOutput,
   }),
-  handler: function* ({ status, limit = 50 }) {
-    const rows = yield* invoiceAccess.select({
+  handler: function* ({ status, ...page }) {
+    const { rows, nextCursor } = yield* invoiceAccess.page({
+      ...page,
       where: status && eq(invoices.status, status),
-      orderBy: desc(invoices.id),
-      limit,
+      by: descending(invoices.id),
     });
-    return { invoices: rows };
+    return { invoices: rows, nextCursor };
   },
 });
