@@ -52,7 +52,9 @@ function contextFor(workflow: WorkflowDef, db: Database, actions: ActionRegistry
       step(`action:${name}`, async () => {
         // A run an action started acts for that action's user. Other runs were started by a schedule.
         const [started] = await db
-          .select({ actorId: workflowRuns.actorId })
+          .select({
+            actorId: workflowRuns.actorId,
+          })
           .from(workflowRuns)
           .where(eq(workflowRuns.runId, workflowId));
         const result = await runAction(db, actions, name, input, {

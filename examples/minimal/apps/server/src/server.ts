@@ -84,7 +84,10 @@ export async function startServer(): Promise<Listener> {
   });
   app.notFound((c) => sendResult(c, err("not_found", "No such route")));
 
-  const actor = { auth, testAuth: env.testAuth };
+  const actor = {
+    auth,
+    testAuth: env.testAuth,
+  };
   app.route("/", createHttpApp({ db, ...actor }));
   // dstack:feature mcp
   app.route("/", createMcpApp({ db, ...actor }));

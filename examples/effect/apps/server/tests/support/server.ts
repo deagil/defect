@@ -25,6 +25,8 @@ const authSecret = randomBytes(32).toString("base64url");
 export type RunningServer = {
   url: string;
   output: () => string;
+  /** Stops reading what the server prints, as a log collector does when it dies. */
+  closeOutput: () => void;
   signal: (signal: NodeJS.Signals) => void;
   exited: Promise<number | NodeJS.Signals>;
 };
@@ -61,6 +63,11 @@ async function bootOnce(env: Record<string, string>, port: number): Promise<Runn
     stdio: ["ignore", "pipe", "pipe"],
   });
 
+  // A test that times out never reaches its own cleanup.
+  const stop = () => void child.kill("SIGKILL");
+  process.once("exit", stop);
+  child.once("exit", () => process.off("exit", stop));
+
   let output = "";
   const ready = Promise.withResolvers<undefined>();
   for (const stream of [child.stdout, child.stderr]) {
@@ -76,7 +83,16 @@ async function bootOnce(env: Record<string, string>, port: number): Promise<Runn
       throw new Error(`server exited with ${code} before it was ready:\n${output}`);
     }),
   ]);
-  return { url, output: () => output, signal: (signal) => void child.kill(signal), exited };
+  return {
+    url,
+    output: () => output,
+    closeOutput: () => {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    },
+    signal: (signal) => void child.kill(signal),
+    exited,
+  };
 }
 
 export async function post(url: string, body: unknown, headers: Record<string, string> = {}) {

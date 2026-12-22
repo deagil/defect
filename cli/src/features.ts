@@ -3,6 +3,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { envExample } from "./app-files.js";
 import type { Backend, Runtime } from "./index.js";
+import { applyTenancy, resolveTenancy } from "./tenancy.js";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -18,6 +19,8 @@ export type AppManifest = {
   backend: Backend;
   runtime: Runtime;
   features: Record<string, FeatureOptions>;
+  /** Fixed when the app was made. Left out of single-tenant apps. */
+  multiTenant?: boolean;
 };
 
 type Context = { app: string; manifest: AppManifest; options: FeatureOptions };
@@ -84,6 +87,7 @@ export const features: Feature[] = [
       server(manifest, "src/server.ts"),
       server(manifest, "src/auth.ts"),
       server(manifest, "tests/integration/server.test.ts"),
+      ...(manifest.multiTenant ? [server(manifest, "tests/integration/tenancy.test.ts")] : []),
     ],
     serverPackages: () => ({
       dependencies: ["@better-auth/oauth-provider", "@modelcontextprotocol/server"],
@@ -108,7 +112,7 @@ export const features: Feature[] = [
       ["tests/integration/passkeys.test.ts", "tests/support/webauthn.ts"].map((path) => server(manifest, path)),
     regions: ({ manifest }) => [
       server(manifest, "src/auth.ts"),
-      { to: ".env.example", text: envExample(manifest.backend) },
+      { to: ".env.example", text: envExample(manifest.backend, manifest.multiTenant) },
     ],
     serverPackages: () => ({ dependencies: ["@better-auth/passkey"] }),
   },
@@ -359,10 +363,17 @@ export function addFeature(app: string, name: string, options: FeatureOptions = 
     mkdirSync(dirname(target), { recursive: true });
     cpSync(join(repoRoot, from), target, { recursive: true, filter: (path) => !SKIP.has(basename(path)) });
   }
+  const multiTenant = manifest.multiTenant ?? false;
+  applyTenancy(
+    app,
+    multiTenant,
+    feature.files(context).map(({ to }) => to),
+  );
   for (const region of feature.regions(context)) {
     const target = join(app, region.to);
     const source = "text" in region ? region.text : readFileSync(join(repoRoot, region.from), "utf8");
-    writeFileSync(target, switchOn(readFileSync(target, "utf8"), source, name, region.to));
+    const resolved = resolveTenancy(source, multiTenant, region.to);
+    writeFileSync(target, switchOn(readFileSync(target, "utf8"), resolved, name, region.to));
   }
   editServerPackages(app, context, feature, true);
   editScripts(app, context, feature, true);

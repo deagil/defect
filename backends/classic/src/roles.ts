@@ -2,7 +2,7 @@
  * The roles every copy of the app starts with. The server creates any that are missing when it starts.
  *
  * - `"all"`: a managed role. It holds every permission the actions declare, now and later, and
- *   cannot be edited. There must be one named admin: `ADMIN_EMAIL` and the grant script give it.
+ *   cannot be edited. There must be one named admin, for the first person in charge.
  * - A list or a test: the permissions the role starts with. After that, admins change it with
  *   `roles.save` like any other role, and the code no longer touches it.
  */

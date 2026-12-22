@@ -71,7 +71,7 @@ jobs:
 
   # What a person gets from the CLI, tested the way they would use it.
   generated-app:
-    name: generated app (${{ matrix.backend }}, ${{ matrix.web }}, ${{ matrix.runtime }})
+    name: generated app (${{ matrix.backend }}, ${{ matrix.web }}, ${{ matrix.runtime }}${{ matrix.tenancy }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -92,6 +92,20 @@ jobs:
               extra: "--with workflows,otel,passkeys --round-trip mcp,docs,workflows,otel,passkeys",
             }
           - { backend: effect, web: tanstack, runtime: bun, extra: "--without mcp" }
+          - {
+              backend: classic,
+              web: none,
+              runtime: node,
+              tenancy: ", multi-tenant",
+              extra: "--multi-tenant --with workflows,passkeys,otel --round-trip mcp,workflows",
+            }
+          - {
+              backend: effect,
+              web: tanstack,
+              runtime: bun,
+              tenancy: ", multi-tenant",
+              extra: "--multi-tenant --with workflows",
+            }
     services:
       postgres:
         image: postgres:16

@@ -8,7 +8,14 @@ export type WorkflowContext = {
   /** Runs once and stores the output. May run again after a crash, so make it idempotent. */
   step: <T>(name: string, run: () => Promise<T>, options?: StepOptions) => Promise<T>;
   /** Runs an action as a step, with an idempotency key derived from this workflow. */
-  runAction: (name: string, input: unknown) => Promise<unknown>;
+  // dstack:multi-tenant
+  runAction: (name: string, input: unknown, options?: { orgId?: string }) => Promise<unknown>;
+  /** Every organisation's id, read once per run. For scheduled workflows, which act for none until they name one. */
+  orgIds: () => Promise<string[]>;
+  // dstack:end multi-tenant
+  // dstack:single-tenant
+  // runAction: (name: string, input: unknown) => Promise<unknown>;
+  // dstack:end single-tenant
   /** True for runs that reach this point on the new code, false for runs already past it. */
   patch: (name: string) => Promise<boolean>;
   sleep: (ms: number) => Promise<void>;

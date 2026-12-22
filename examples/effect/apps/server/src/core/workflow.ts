@@ -148,7 +148,10 @@ export function step<S extends Schema.Constraint, E, R>(options: {
   });
 }
 
-type ActionStepOptions = { name: string; input: unknown };
+type ActionStepOptions = {
+  name: string;
+  input: unknown;
+};
 
 function makeActionStep<S extends Schema.Constraint>(
   options: ActionStepOptions,
@@ -161,7 +164,9 @@ function makeActionStep<S extends Schema.Constraint>(
     // A run an action started acts for that action's user. Other runs were started by a schedule.
     const db = yield* AppDb;
     const [started] = yield* db
-      .select({ actorId: workflowRuns.actorId })
+      .select({
+        actorId: workflowRuns.actorId,
+      })
       .from(workflowRuns)
       .where(eq(workflowRuns.runId, executionId))
       .pipe(Effect.mapError((error) => new StepFailed({ message: error.message })));

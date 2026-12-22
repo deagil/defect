@@ -31,6 +31,9 @@ const fast: Check[] = [
   { name: "determinism", command: script("check-determinism") },
   { name: "primitives", command: script("check-primitives") },
   { name: "migrations", command: script("check-migrations") },
+  // dstack:multi-tenant
+  { name: "tenancy", command: script("check-tenancy") },
+  // dstack:end multi-tenant
   { name: "contracts", command: script("check-contracts") },
   { name: "imports", command: tool("depcruise", "--config", "checks/dependency-cruiser.mjs", "apps") },
   { name: "unused code", command: tool("knip", "--config", "checks/knip.json") },
@@ -96,4 +99,5 @@ const results = await Promise.all(fast.map(run));
 if (mode === "full") {
   for (const check of slow) results.push(await run(check));
 }
-if (results.includes(false)) process.exit(1);
+// Not process.exit(), which can cut off output that is still being written to a pipe.
+if (results.includes(false)) process.exitCode = 1;

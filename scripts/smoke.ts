@@ -17,15 +17,13 @@ const folder = mkdtempSync(join(tmpdir(), "dstack-smoke-"));
 const app = join(folder, "smoke-app");
 const cli = join(import.meta.dirname, "../cli/dist/index.js");
 
-function run(command: string, commandArgs: string[], cwd: string): string {
+function run(command: string, commandArgs: string[], cwd: string): void {
   console.log(`> ${command} ${commandArgs.join(" ")}`);
-  const result = spawnSync(command, commandArgs, { cwd, stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" });
-  process.stdout.write(result.stdout);
+  const result = spawnSync(command, commandArgs, { cwd, stdio: "inherit" });
   if (result.status !== 0) {
     console.error(`failed. The app is in ${app}`);
     process.exit(1);
   }
-  return result.stdout;
 }
 
 const install = () => run(tool, tool === "bun" ? ["install"] : ["install", "--no-frozen-lockfile"], app);
@@ -46,7 +44,8 @@ if (roundTrip.length > 0) {
   install();
   // The package manager may resolve transitive versions differently when packages come back, so
   // lockfiles are left out. Every package.json, which dstack writes, must be exactly as it was.
-  const changed = run("git", ["status", "--porcelain", "--", ".", ":!pnpm-lock.yaml", ":!bun.lock"], app).trim();
+  const status = ["status", "--porcelain", "--", ".", ":!pnpm-lock.yaml", ":!bun.lock"];
+  const changed = spawnSync("git", status, { cwd: app, encoding: "utf8" }).stdout.trim();
   if (changed) {
     console.error(`Adding the features back did not restore the app:\n${changed}`);
     process.exit(1);

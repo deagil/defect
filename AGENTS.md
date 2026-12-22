@@ -18,6 +18,12 @@ This file is the operating manual for coding agents in a dstack repository or a 
 - New table: `apps/server/src/db/schema.ts` and the next numbered file in `db/migrations/`. A test compares the two.
 - UI: `apps/web/`. Use the generated client and TanStack Query.
 
+<!-- dstack:multi-tenant -->
+
+This app is multi-tenant. Give each new table a required `org_id`, and include it in unique constraints. `ctx.db` filters by it and fills it in, so do neither by hand. See SPEC section 8.
+
+<!-- dstack:end multi-tenant -->
+
 Do not hand-edit `apps/server/src/generated/`. Do not edit a migration that has been applied.
 
 Code between `// dstack:feature NAME` and `// dstack:end NAME` belongs to a feature, and `dstack add` or `dstack remove` replaces it whole. Put your own code outside these regions, and keep the `// dstack:feature NAME (off)` markers. `dstack.json` lists the app's features.

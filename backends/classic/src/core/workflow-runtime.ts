@@ -2,6 +2,9 @@ import { DBOS, DBOSClient, type DLogger } from "@dbos-inc/dbos-sdk";
 import { eq } from "drizzle-orm";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import type { Database } from "../db/client.js";
+// dstack:multi-tenant
+import { organisation } from "../db/platform-schema.js";
+// dstack:end multi-tenant
 import { workflowRuns } from "../db/platform-schema.js";
 import type { ActionRegistry } from "./action.js";
 import { reportError } from "./errors.js";
@@ -48,11 +51,21 @@ function contextFor(workflow: WorkflowDef, db: Database, actions: ActionRegistry
   return {
     workflowId,
     step,
-    runAction: (name, input) =>
+    // dstack:single-tenant
+    // runAction: (name, input) =>
+    // dstack:end single-tenant
+    // dstack:multi-tenant
+    runAction: (name, input, options) =>
+      // dstack:end multi-tenant
       step(`action:${name}`, async () => {
         // A run an action started acts for that action's user. Other runs were started by a schedule.
         const [started] = await db
-          .select({ actorId: workflowRuns.actorId })
+          .select({
+            actorId: workflowRuns.actorId,
+            // dstack:multi-tenant
+            orgId: workflowRuns.orgId,
+            // dstack:end multi-tenant
+          })
           .from(workflowRuns)
           .where(eq(workflowRuns.runId, workflowId));
         const result = await runAction(db, actions, name, input, {
@@ -63,11 +76,22 @@ function contextFor(workflow: WorkflowDef, db: Database, actions: ActionRegistry
           via: started ? "workflow" : "schedule",
           viaRef: workflowId,
           onBehalfOf: started?.actorId ?? null,
+          // dstack:multi-tenant
+          // A run started in an organisation stays in it.
+          orgId: started ? started.orgId : (options?.orgId ?? null),
+          // dstack:end multi-tenant
         });
         if (result.ok) return result.value;
         const message = `${name} failed: ${result.error.code}: ${result.error.message}`;
         throw result.error.code === "internal" ? new Error(message) : new ActionRefused(message);
       }),
+    // dstack:multi-tenant
+    orgIds: () =>
+      step("org-ids", async () => {
+        const rows = await db.select({ id: organisation.id }).from(organisation).orderBy(organisation.id);
+        return rows.map((row) => row.id);
+      }),
+    // dstack:end multi-tenant
     patch: (name) => DBOS.patch(name),
     sleep: (ms) => DBOS.sleep(ms),
   };

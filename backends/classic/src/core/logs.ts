@@ -4,7 +4,7 @@ import type { PoolClient } from "pg";
 import type { Database } from "../db/client.js";
 import { actionLog, changeLog, errorLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
 import { reportError } from "./errors.js";
-import type { ReadDb } from "./tracked-db.js";
+import { type ReadDb, recordTableName } from "./tracked-db.js";
 
 export type HistoryEntry = {
   createdAt: Date;
@@ -40,7 +40,7 @@ export async function recordHistory(
     })
     .from(changeLog)
     .leftJoin(actionLog, eq(actionLog.id, changeLog.actionLogId))
-    .where(and(eq(changeLog.recordTable, getTableConfig(table).name), eq(changeLog.recordId, recordId)))
+    .where(and(eq(changeLog.recordTable, recordTableName(table)), eq(changeLog.recordId, recordId)))
     .orderBy(desc(changeLog.createdAt), desc(changeLog.id))
     .limit(options.limit ?? 100);
 }
@@ -167,7 +167,7 @@ export async function scrubPersonalData(
       await tx
         .update(changeLog)
         .set({ before: null, after: null })
-        .where(and(eq(changeLog.recordTable, getTableConfig(record.table).name), eq(changeLog.recordId, record.id)));
+        .where(and(eq(changeLog.recordTable, recordTableName(record.table)), eq(changeLog.recordId, record.id)));
     }
   });
 }

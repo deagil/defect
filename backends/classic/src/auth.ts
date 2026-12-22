@@ -1,6 +1,11 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins";
+// dstack:multi-tenant
+import { organization } from "better-auth/plugins/organization";
+import { CLOSED_AUTH_PATHS, organisationOptions } from "./core/tenancy.js";
+import { roles } from "./roles.js";
+// dstack:end multi-tenant
 // dstack:feature mcp
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { jwt } from "better-auth/plugins/jwt";
@@ -12,7 +17,13 @@ import { APP_NAME } from "./app-info.js";
 import type { Database } from "./db/client.js";
 import {
   account,
+  // dstack:multi-tenant
+  invitation,
+  // dstack:end multi-tenant
   jwks,
+  // dstack:multi-tenant
+  member,
+  // dstack:end multi-tenant
   oauthAccessToken,
   oauthClient,
   oauthClientAssertion,
@@ -20,6 +31,9 @@ import {
   oauthConsent,
   oauthRefreshToken,
   oauthResource,
+  // dstack:multi-tenant
+  organisation,
+  // dstack:end multi-tenant
   passkey as passkeyTable,
   session,
   user,
@@ -55,7 +69,13 @@ export function createAuth(db: Database, secret: string, baseURL: string) {
       provider: "pg",
       schema: {
         account,
+        // dstack:multi-tenant
+        invitation,
+        // dstack:end multi-tenant
         jwks,
+        // dstack:multi-tenant
+        member,
+        // dstack:end multi-tenant
         oauthAccessToken,
         oauthClient,
         oauthClientAssertion,
@@ -63,6 +83,9 @@ export function createAuth(db: Database, secret: string, baseURL: string) {
         oauthConsent,
         oauthRefreshToken,
         oauthResource,
+        // dstack:multi-tenant
+        organisation,
+        // dstack:end multi-tenant
         passkey: passkeyTable,
         session,
         user,
@@ -70,9 +93,16 @@ export function createAuth(db: Database, secret: string, baseURL: string) {
       },
     }),
     emailAndPassword: { enabled: true },
+    // dstack:multi-tenant
+    disabledPaths: CLOSED_AUTH_PATHS,
+    // dstack:end multi-tenant
     plugins: [
       // Lets scripts send the session token as "Authorization: Bearer".
       bearer(),
+      // dstack:multi-tenant
+      // Organisations, members, invitations and which organisation a session is in.
+      organization(organisationOptions(db.$client, roles)),
+      // dstack:end multi-tenant
       // dstack:feature mcp
       // MCP clients sign in with OAuth and call /mcp with an access token (surfaces/mcp-auth.ts).
       jwt(),

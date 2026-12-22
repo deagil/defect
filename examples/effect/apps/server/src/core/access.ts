@@ -2,7 +2,7 @@ import type pg from "pg";
 import type { RoleSeed } from "../roles.js";
 import { log } from "./log.js";
 
-/** The role `ADMIN_EMAIL` and the grant script give. */
+/** The managed role that holds every permission. */
 export const ADMIN_ROLE = "admin";
 
 /** Every permission the given actions declare, sorted and without repeats. */
@@ -20,19 +20,56 @@ function seededPermissions(seed: RoleSeed, permissions: string[]): string[] {
     : permissions.filter((name) => wanted.includes(name));
 }
 
+type SeedOptions = {
+  permissions: string[];
+  roles: RoleSeed[];
+};
+
+/** Creates any role from `roles` that is missing. Managed roles get every permission each time. */
+export async function seedRoles(client: pg.PoolClient, options: SeedOptions): Promise<void> {
+  const { permissions } = options;
+  for (const seed of options.roles) {
+    const managed = seed.permissions === "all";
+    const created = await client.query<{ id: string }>(
+      `INSERT INTO dstack.role (name, description, managed) VALUES ($1, $2, $3)
+       ON CONFLICT (name) DO NOTHING RETURNING id`,
+      [seed.name, seed.description, managed],
+    );
+    if (!managed && created.rows.length === 0) continue;
+    const found = await client.query<{ id: string }>("SELECT id FROM dstack.role WHERE name = $1", [seed.name]);
+    const id = found.rows[0]?.id;
+    if (managed) {
+      await client.query("DELETE FROM dstack.role_permission WHERE role_id = $1 AND NOT (permission = ANY($2))", [
+        id,
+        permissions,
+      ]);
+      await client.query("UPDATE dstack.role SET managed = true WHERE id = $1", [id]);
+    }
+    await client.query(
+      `INSERT INTO dstack.role_permission (role_id, permission)
+       SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
+      [id, seededPermissions(seed, permissions)],
+    );
+  }
+}
+
 /**
  * Brings the permission list and the roles in line with the code. Runs when the server starts, in one
  * transaction that other instances wait for:
  *
  * 1. Adds the permissions the actions declare.
- * 2. Creates any role from `roles` that is missing. Managed roles get every permission each time.
+ * 2. Runs `seedRoles`: missing roles are created, and managed roles brought up to date.
  * 3. Drops permissions no action declares any more. If a role or a direct grant still uses one, it
  *    stops with an error naming them, so the deploy fails rather than leaving a dangling grant.
- * 4. With `adminEmail`, gives the admin role to the person who signed up with that address.
  */
 export async function syncAccess(
   pool: pg.Pool,
-  options: { permissions: string[]; roles: RoleSeed[]; adminEmail?: string | undefined },
+  options: {
+    permissions: string[];
+    roles: RoleSeed[];
+    /** Gives the admin role to the person who signed up with this address. */
+    adminEmail?: string | undefined;
+  },
 ): Promise<void> {
   const { permissions } = options;
   const client = await pool.connect();
@@ -43,29 +80,7 @@ export async function syncAccess(
       permissions,
     ]);
 
-    for (const seed of options.roles) {
-      const managed = seed.permissions === "all";
-      const created = await client.query<{ id: string }>(
-        `INSERT INTO dstack.role (name, description, managed) VALUES ($1, $2, $3)
-         ON CONFLICT (name) DO NOTHING RETURNING id`,
-        [seed.name, seed.description, managed],
-      );
-      if (!managed && created.rows.length === 0) continue;
-      const roleId = await client.query<{ id: string }>("SELECT id FROM dstack.role WHERE name = $1", [seed.name]);
-      const id = roleId.rows[0]?.id;
-      if (managed) {
-        await client.query("DELETE FROM dstack.role_permission WHERE role_id = $1 AND NOT (permission = ANY($2))", [
-          id,
-          permissions,
-        ]);
-        await client.query("UPDATE dstack.role SET managed = true WHERE id = $1", [id]);
-      }
-      await client.query(
-        `INSERT INTO dstack.role_permission (role_id, permission)
-         SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
-        [id, seededPermissions(seed, permissions)],
-      );
-    }
+    await seedRoles(client, { permissions, roles: options.roles });
 
     const stale = await client.query<{ name: string }>(
       "SELECT name FROM dstack.permission WHERE NOT (name = ANY($1)) ORDER BY name",
@@ -73,8 +88,9 @@ export async function syncAccess(
     );
     const staleNames = stale.rows.map((row) => row.name);
     if (staleNames.length > 0) {
+      const holder = "'role ' || r.name";
       const users = await client.query<{ permission: string; holder: string }>(
-        `SELECT rp.permission, 'role ' || r.name AS holder
+        `SELECT rp.permission, ${holder} AS holder
            FROM dstack.role_permission rp JOIN dstack.role r ON r.id = rp.role_id
           WHERE rp.permission = ANY($1)
          UNION ALL

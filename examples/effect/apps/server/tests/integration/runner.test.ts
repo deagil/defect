@@ -20,6 +20,7 @@ import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core
 import { defineIntegration, method } from "../../src/core/ports.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
+import { recordTableName } from "../../src/core/tracked-db.js";
 // dstack:feature workflows
 import { Data } from "effect";
 import { actionStep, AppActions, defineWorkflow, step } from "../../src/core/workflow.js";
@@ -37,16 +38,23 @@ import {
 } from "../../src/db/platform-schema.js";
 import { temporaryDatabase } from "../support/database.js";
 
-const items = pgTable("items", { id: text("id").primaryKey(), amount: integer("amount").notNull() });
+const items = pgTable("items", {
+  id: text("id").primaryKey(),
+  amount: integer("amount").notNull(),
+});
 const Input = Schema.Struct({
   id: Schema.String,
   amount: Schema.optionalKey(Schema.Finite),
   secret: Schema.optionalKey(Schema.String),
 });
 const Output = Schema.Struct({ amount: Schema.Finite });
-const vault = sensitive(pgTable("vault", { id: text("id").primaryKey(), secret: text("secret").notNull() }), [
-  "secret",
-]);
+const vault = sensitive(
+  pgTable("vault", {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+  }),
+  ["secret"],
+);
 const Positive = Schema.Struct({ amount: Schema.Finite.check(Schema.isGreaterThan(0)) });
 
 let handlerRuns = 0;
@@ -194,6 +202,14 @@ const vendor = defineIntegration("vendor", {
 const connect = (pool: ReturnType<typeof createPool>) => drizzle({ client: pool });
 const start = (url: string) => ManagedRuntime.make(Layer.merge(databaseLayer(url), WorkflowEngine.layerMemory));
 
+const request = (key: string | null, actorId: string | null, more: Partial<RunRequest>): RunRequest => ({
+  actorId,
+  requestId: "r",
+  idempotencyKey: key,
+  via: "http",
+  ...more,
+});
+
 describe("runAction", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let pool: ReturnType<typeof createPool>;
@@ -244,10 +260,7 @@ describe("runAction", () => {
     key: string | null = "k",
     actorId: string | null = "alice",
     more: Partial<RunRequest> = {},
-  ) =>
-    runtime.runPromise(
-      runAction(actions, name, input, { actorId, requestId: "r", idempotencyKey: key, via: "http", ...more }),
-    );
+  ) => runtime.runPromise(runAction(actions, name, input, request(key, actorId, more)));
   const amountOf = async (id: string) => (await db.select().from(items).where(eq(items.id, id)))[0]?.amount;
 
   it("writes the change log, event and audit row with the change", async () => {
@@ -370,8 +383,9 @@ describe("runAction", () => {
   });
 
   it("uses server-issued grants instead of the table when they are given", async () => {
-    const request: RunRequest = { actorId: "alice", requestId: "r", idempotencyKey: "k", grants: [], via: "http" };
-    expect(await runtime.runPromise(runAction(actions, "items.add", { id: "one" }, request))).toMatchObject({
+    expect(
+      await runtime.runPromise(runAction(actions, "items.add", { id: "one" }, request("k", "alice", { grants: [] }))),
+    ).toMatchObject({
       error: { code: "forbidden" },
     });
   });
@@ -464,6 +478,10 @@ describe("runAction", () => {
     expect(history.value).toHaveProperty("ops.2", "update");
   });
 
+  it("names a table in the history as the change log does", () => {
+    expect([recordTableName(items), recordTableName(eventLog)]).toEqual(["items", "dstack.event_log"]);
+  });
+
   it("scrubs one person's data from the logs", async () => {
     await run("items.add", { id: "one", secret: "x" }, "a");
     await run("items.add", { id: "two" }, "b", "bob");
@@ -528,7 +546,11 @@ const addInWorkflow = defineWorkflow({
   key: ({ id }) => id,
   permissions: ["items.write"],
   handler: function* ({ id }) {
-    const added: { readonly amount: number } = yield* actionStep({ name: "items.add", input: { id }, success: Output });
+    const added: { readonly amount: number } = yield* actionStep({
+      name: "items.add",
+      input: { id },
+      success: Output,
+    });
     returned.push(added.amount);
   },
 });

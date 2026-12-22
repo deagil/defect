@@ -12,6 +12,10 @@ export type ErrorReport = {
   sourceRef?: string | null | undefined;
   requestId?: string | null | undefined;
   traceId?: string | null | undefined;
+  // dstack:multi-tenant
+  /** Whose error it was. Without one, only operators with database access see it. */
+  orgId?: string | null | undefined;
+  // dstack:end multi-tenant
   error: unknown;
   /** Extra detail, such as a vendor status code. Never an action's input: link with requestId. */
   context?: Record<string, unknown>;
@@ -83,22 +87,26 @@ export async function reportError(report: ErrorReport): Promise<void> {
   log("error", message, { ...entry, stack: stack ?? undefined, context: context ?? undefined });
   if (!target) return;
   try {
+    const row = {
+      id: randomUUID(),
+      created_at: new Date(),
+      // dstack:multi-tenant
+      org_id: report.orgId ?? null,
+      // dstack:end multi-tenant
+      source: report.source,
+      source_ref: report.sourceRef ?? null,
+      request_id: report.requestId ?? null,
+      trace_id: report.traceId ?? null,
+      fingerprint,
+      error_type: described.type,
+      message,
+      stack,
+      context: context === null ? null : JSON.stringify(context),
+    };
+    const slots = Object.keys(row).map((_, index) => `$${index + 1}`);
     await target.query(
-      `INSERT INTO dstack.error_log
-         (id, created_at, source, source_ref, request_id, trace_id, fingerprint, error_type, message, stack, context)
-       VALUES ($1, now(), $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [
-        randomUUID(),
-        report.source,
-        report.sourceRef ?? null,
-        report.requestId ?? null,
-        report.traceId ?? null,
-        fingerprint,
-        described.type,
-        message,
-        stack,
-        context === null ? null : JSON.stringify(context),
-      ],
+      `INSERT INTO dstack.error_log (${Object.keys(row).join(", ")}) VALUES (${slots.join(", ")})`,
+      Object.values(row),
     );
   } catch (cause) {
     log("error", "could not write the error log", { error: cause, fingerprint });

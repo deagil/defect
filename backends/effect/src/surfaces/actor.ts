@@ -1,6 +1,16 @@
 import type { Auth } from "../auth.js";
+// dstack:multi-tenant
+import type pg from "pg";
+import { resolveOrg } from "../core/tenancy.js";
+// dstack:end multi-tenant
 
-export type ActorOptions = { auth: Auth; testAuth: boolean };
+export type ActorOptions = {
+  auth: Auth;
+  testAuth: boolean;
+  // dstack:multi-tenant
+  pool: pg.Pool;
+  // dstack:end multi-tenant
+};
 
 /**
  * Debugging details about the caller for the action log. `x-dstack-client` is set by the
@@ -23,3 +33,18 @@ export async function resolveActor(headers: Headers, options: ActorOptions): Pro
   const session = await options.auth.api.getSession({ headers });
   return session?.user.id ?? null;
 }
+// dstack:multi-tenant
+
+/** The organisation a call acts in, for a caller `resolveActor` or `resolveMcpActor` has identified. */
+export async function callerOrg(
+  headers: Headers,
+  actorId: string | null,
+  options: ActorOptions,
+): Promise<string | null> {
+  const named = headers.get("x-dstack-org");
+  if (named || !actorId) return resolveOrg(options.pool, actorId, named);
+  const session = await options.auth.api.getSession({ headers });
+  const active = session?.user.id === actorId ? session.session.activeOrganizationId : null;
+  return (active ? await resolveOrg(options.pool, actorId, active) : null) ?? resolveOrg(options.pool, actorId, null);
+}
+// dstack:end multi-tenant

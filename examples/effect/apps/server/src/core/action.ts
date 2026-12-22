@@ -41,7 +41,10 @@ export type WorkflowRef<Input> = {
 // dstack:end workflows
 
 /** The actor is a string in session actions, because the runner refuses them without one. */
-type BaseContext<Actor> = { actorId: Actor; requestId: string };
+type BaseContext<Actor> = {
+  actorId: Actor;
+  requestId: string;
+};
 
 export type ReadContext<Actor extends string | null = string | null> = BaseContext<Actor> & { db: ReadDb };
 
@@ -163,7 +166,9 @@ function preparer<C, I extends Codec, O extends Codec>(spec: Describe<I, O>, han
     );
 }
 
-function signedIn<C extends { actorId: string | null }>(ctx: C): ctx is C & { actorId: string } {
+type Caller<Actor> = Omit<BaseContext<Actor>, "requestId">;
+
+function signedIn<C extends Caller<string | null>>(ctx: C): ctx is C & Caller<string> {
   return ctx.actorId !== null;
 }
 
@@ -181,9 +186,9 @@ function wrap<C, I extends Codec, O extends Codec>(name: string, handler: Handle
 }
 
 /** A session handler, given only contexts with an actor. The runner has refused the others already. */
-function withActor<C extends { actorId: string | null }, I extends Codec, O extends Codec>(
+function withActor<C extends Caller<string | null>, I extends Codec, O extends Codec>(
   name: string,
-  handler: Handler<C & { actorId: string }, I, O>,
+  handler: Handler<C & Caller<string>, I, O>,
 ): Run<C, I, O> {
   const run = wrap(name, handler);
   return (ctx, input) =>

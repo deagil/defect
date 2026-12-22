@@ -17,6 +17,7 @@ import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core
 import { defineIntegration, method } from "../../src/core/ports.js";
 import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
+import { recordTableName } from "../../src/core/tracked-db.js";
 // dstack:feature workflows
 import { bindWorkflowEnqueuer } from "../../src/core/workflow.js";
 // dstack:end workflows
@@ -36,12 +37,19 @@ import {
 } from "../../src/db/platform-schema.js";
 import { temporaryDatabase } from "../support/database.js";
 
-const items = pgTable("items", { id: text("id").primaryKey(), amount: integer("amount").notNull() });
+const items = pgTable("items", {
+  id: text("id").primaryKey(),
+  amount: integer("amount").notNull(),
+});
 const Input = z.object({ id: z.string(), amount: z.number().optional(), secret: z.string().optional() });
 const Output = z.object({ amount: z.number() });
-const vault = sensitive(pgTable("vault", { id: text("id").primaryKey(), secret: text("secret").notNull() }), [
-  "secret",
-]);
+const vault = sensitive(
+  pgTable("vault", {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+  }),
+  ["secret"],
+);
 
 let handlerRuns = 0;
 
@@ -189,6 +197,14 @@ const vendor = defineIntegration("vendor", {
   }),
 });
 
+const request = (key: string | null, actorId: string | null, more: Partial<RunRequest>): RunRequest => ({
+  actorId,
+  requestId: "r",
+  idempotencyKey: key,
+  via: "http",
+  ...more,
+});
+
 describe("runAction", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let pool: ReturnType<typeof createPool>;
@@ -240,7 +256,7 @@ describe("runAction", () => {
     key: string | null = "k",
     actorId: string | null = "alice",
     more: Partial<RunRequest> = {},
-  ) => runAction(db, actions, name, input, { actorId, requestId: "r", idempotencyKey: key, via: "http", ...more });
+  ) => runAction(db, actions, name, input, request(key, actorId, more));
   const amountOf = async (id: string) => (await db.select().from(items).where(eq(items.id, id)))[0]?.amount;
 
   it("writes the change log, event and audit row with the change", async () => {
@@ -371,8 +387,9 @@ describe("runAction", () => {
   });
 
   it("uses server-issued grants instead of the table when they are given", async () => {
-    const request: RunRequest = { actorId: "alice", requestId: "r", idempotencyKey: "k", grants: [], via: "http" };
-    expect(await runAction(db, actions, "items.add", { id: "one" }, request)).toMatchObject({
+    expect(
+      await runAction(db, actions, "items.add", { id: "one" }, request("k", "alice", { grants: [] })),
+    ).toMatchObject({
       error: { code: "forbidden" },
     });
   });
@@ -483,6 +500,10 @@ describe("runAction", () => {
     expect(history.value).toMatchObject({ actors: ["bob", "bob", "alice"] });
     expect(history.value).toHaveProperty("ops", expect.arrayContaining(["insert", "delete"]));
     expect(history.value).toHaveProperty("ops.2", "update");
+  });
+
+  it("names a table in the history as the change log does", () => {
+    expect([recordTableName(items), recordTableName(eventLog)]).toEqual(["items", "dstack.event_log"]);
   });
 
   it("scrubs one person's data from the logs", async () => {

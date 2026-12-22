@@ -31,8 +31,9 @@ export function createHttpApp(options: ActorOptions & { db: Database }): Hono {
     if (input === invalidJson) return sendResult(c, err("invalid_input", "The body must be valid JSON"));
 
     const needsActor = findAction(actions, name)?.auth === "session";
+    const actorId = needsActor ? await resolveActor(c.req.raw.headers, options) : null;
     const result = await runAction(options.db, actions, name, input, {
-      actorId: needsActor ? await resolveActor(c.req.raw.headers, options) : null,
+      actorId,
       requestId: c.req.header("x-request-id") ?? crypto.randomUUID(),
       idempotencyKey: c.req.header("idempotency-key") ?? null,
       via: "http",

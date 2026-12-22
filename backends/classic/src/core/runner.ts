@@ -29,6 +29,9 @@ import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
 import { err, ok, type Result } from "./result.js";
 import { currentTraceId, span } from "./trace.js";
+// dstack:multi-tenant
+import { scopeToOrg } from "./tenancy.js";
+// dstack:end multi-tenant
 import { type RecordChange, trackWrites } from "./tracked-db.js";
 // dstack:feature workflows
 import { enqueueWorkflow } from "./workflow.js";
@@ -79,6 +82,9 @@ function logRow(action: ActionDef, input: unknown, result: Result<unknown>, requ
     action: action.name,
     kind: action.kind,
     actorId: accountableUser(request),
+    // dstack:multi-tenant
+    orgId: request.orgId,
+    // dstack:end multi-tenant
     via: request.via,
     viaRef: request.viaRef ?? null,
     client: request.client ?? null,
@@ -98,24 +104,63 @@ async function isPermitted(db: Database, action: ActionDef, request: RunRequest)
   if (action.auth === "public") return true;
   if (!action.permission || !request.actorId) return false;
   if (request.grants) return request.grants.includes(action.permission);
+  // dstack:multi-tenant
+  if (!request.orgId) return false;
+  // dstack:end multi-tenant
   // From a role the person holds, or from a direct grant.
   const viaRole = db
     .select({ permission: rolePermission.permission })
     .from(userRole)
     .innerJoin(rolePermission, eq(rolePermission.roleId, userRole.roleId))
-    .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, action.permission)));
+    // dstack:single-tenant
+    // .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, action.permission)));
+    // dstack:end single-tenant
+    // dstack:multi-tenant
+    .where(
+      and(
+        eq(userRole.orgId, request.orgId),
+        eq(userRole.userId, request.actorId),
+        eq(rolePermission.permission, action.permission),
+      ),
+    );
+  // dstack:end multi-tenant
   const direct = db
     .select({ permission: permissionGrants.permission })
     .from(permissionGrants)
-    .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, action.permission)));
+    // dstack:single-tenant
+    // .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, action.permission)));
+    // dstack:end single-tenant
+    // dstack:multi-tenant
+    .where(
+      and(
+        eq(permissionGrants.orgId, request.orgId),
+        eq(permissionGrants.actorId, request.actorId),
+        eq(permissionGrants.permission, action.permission),
+      ),
+    );
+  // dstack:end multi-tenant
   const rows = await viaRole.unionAll(direct).limit(1);
   return rows.length > 0;
 }
 
 async function runRead(db: Database, prepared: Prepared<ReadContext>, request: RunRequest) {
-  return db.transaction((tx) => prepared.run({ db: tx, actorId: request.actorId, requestId: request.requestId }), {
-    accessMode: "read only",
-  });
+  // dstack:multi-tenant
+  return db.transaction(
+    (tx) =>
+      prepared.run({
+        db: scopeToOrg(tx, request.orgId),
+        actorId: request.actorId,
+        orgId: request.orgId,
+        requestId: request.requestId,
+      }),
+    { accessMode: "read only" },
+  );
+  // dstack:end multi-tenant
+  // dstack:single-tenant
+  // return db.transaction((tx) => prepared.run({ db: tx, actorId: request.actorId, requestId: request.requestId }), {
+  //   accessMode: "read only",
+  // });
+  // dstack:end single-tenant
 }
 
 async function runWrite(
@@ -133,13 +178,29 @@ async function runWrite(
   const inputHash = hashInput(input);
 
   // Simultaneous calls with the same key queue here, so the handler runs once.
-  const lock = canonicalJson([actor, action.name, key]);
+  // dstack:multi-tenant
+  const org = request.orgId ?? "";
+  const lock = canonicalJson([org, actor, action.name, key]);
+  // dstack:end multi-tenant
+  // dstack:single-tenant
+  // const lock = canonicalJson([actor, action.name, key]);
+  // dstack:end single-tenant
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`);
   const [stored] = await tx
     .select()
     .from(idempotencyKeys)
     .where(
-      and(eq(idempotencyKeys.actorId, actor), eq(idempotencyKeys.action, action.name), eq(idempotencyKeys.key, key)),
+      // dstack:multi-tenant
+      and(
+        eq(idempotencyKeys.orgId, org),
+        eq(idempotencyKeys.actorId, actor),
+        eq(idempotencyKeys.action, action.name),
+        eq(idempotencyKeys.key, key),
+      ),
+      // dstack:end multi-tenant
+      // dstack:single-tenant
+      // and(eq(idempotencyKeys.actorId, actor), eq(idempotencyKeys.action, action.name), eq(idempotencyKeys.key, key)),
+      // dstack:end single-tenant
     );
   if (stored) {
     if (stored.inputHash !== inputHash) {
@@ -156,7 +217,13 @@ async function runWrite(
   const workflows: { name: string; id: string; input: unknown }[] = [];
   // dstack:end workflows
   const result = await prepared.run({
-    db: trackWrites(tx, changes, secrets),
+    // dstack:multi-tenant
+    db: trackWrites(scopeToOrg(tx, request.orgId), changes, secrets),
+    orgId: request.orgId,
+    // dstack:end multi-tenant
+    // dstack:single-tenant
+    // db: trackWrites(tx, changes, secrets),
+    // dstack:end single-tenant
     actorId: request.actorId,
     requestId: request.requestId,
     idempotencyKey: key,
@@ -168,7 +235,13 @@ async function runWrite(
     startWorkflow: (workflow, workflowInput) => {
       workflows.push({
         name: workflow.name,
-        id: `${workflow.name}:${workflow.key(workflowInput)}`,
+        // dstack:multi-tenant
+        // With the organisation, so that two with the same key each get their own run.
+        id: `${workflow.name}:${request.orgId ?? ""}:${workflow.key(workflowInput)}`,
+        // dstack:end multi-tenant
+        // dstack:single-tenant
+        // id: `${workflow.name}:${workflow.key(workflowInput)}`,
+        // dstack:end single-tenant
         input: workflowInput,
       });
     },
@@ -185,6 +258,9 @@ async function runWrite(
         id: randomUUID(),
         createdAt: log.createdAt,
         actionLogId: log.id,
+        // dstack:multi-tenant
+        orgId: log.orgId,
+        // dstack:end multi-tenant
         before: toJson(change.before),
         after: toJson(change.after),
       })),
@@ -196,6 +272,9 @@ async function runWrite(
         id: randomUUID(),
         createdAt: log.createdAt,
         actionLogId: log.id,
+        // dstack:multi-tenant
+        orgId: log.orgId,
+        // dstack:end multi-tenant
         name: event.name,
         payload: toJson(event.payload),
       })),
@@ -211,6 +290,9 @@ async function runWrite(
           runId: workflow.id,
           workflow: workflow.name,
           actorId: log.actorId,
+          // dstack:multi-tenant
+          orgId: log.orgId,
+          // dstack:end multi-tenant
           actionLogId: log.id,
           createdAt: log.createdAt,
         })),
@@ -220,6 +302,9 @@ async function runWrite(
   for (const workflow of workflows) await enqueueWorkflow(client, workflow);
   // dstack:end workflows
   await tx.insert(idempotencyKeys).values({
+    // dstack:multi-tenant
+    orgId: org,
+    // dstack:end multi-tenant
     actorId: actor,
     action: action.name,
     key,
@@ -291,6 +376,11 @@ async function run(
   const action = findAction(actions, name);
   if (!action) return err("not_found", `Unknown action ${name}`);
   if (action.auth === "session" && !request.actorId) return err("unauthenticated", "Sign in required");
+  // dstack:multi-tenant
+  if (action.auth === "session" && !request.orgId) {
+    return err("forbidden", "Choose an organisation you belong to: set it active, or name it in x-dstack-org");
+  }
+  // dstack:end multi-tenant
 
   const key = request.idempotencyKey;
   let input = rawInput;
@@ -327,6 +417,9 @@ async function run(
         sourceRef: action.name,
         requestId: request.requestId,
         traceId: currentTraceId(),
+        // dstack:multi-tenant
+        orgId: request.orgId,
+        // dstack:end multi-tenant
         error,
         secrets,
       });

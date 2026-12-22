@@ -8,6 +8,7 @@ import { dirname, join, relative } from "node:path";
 import { appFiles } from "../cli/src/app-files.js";
 import { LOCK_FILE, lockText } from "../cli/src/checks-lock.js";
 import type { Backend } from "../cli/src/index.js";
+import { MULTI_TENANT_FILES, resolveTenancy } from "../cli/src/tenancy.js";
 
 const root = join(import.meta.dirname, "..");
 const check = process.argv.includes("--check");
@@ -29,13 +30,26 @@ function put(path: string, contents: Buffer): void {
   writeFileSync(path, contents);
 }
 
+/** What a file is in an example. Examples are single-tenant, as most apps are. */
+function inExample(path: string, contents: Buffer): Buffer {
+  if (!/\.(ts|tsx|sql|md)$/.test(path)) return contents;
+  return Buffer.from(resolveTenancy(contents.toString(), false, relative(root, path)));
+}
+
 /** Makes `to` match `from`, removing extra files. Paths starting with an `owned` prefix are left alone. */
 function mirror(from: string, to: string, owned: string[] = []): void {
   const source = join(root, from);
   const target = join(root, to);
   const isOwned = (path: string) => owned.some((prefix) => relative(root, path).startsWith(prefix));
-  const wanted = files(source).map((file) => ({ file, path: join(target, relative(source, file)) }));
-  for (const { file, path } of wanted) if (!isOwned(path)) put(path, readFileSync(file));
+  const example = to.startsWith("examples/") ? join(root, ...to.split("/").slice(0, 2)) : undefined;
+  const wanted = files(source)
+    .map((file) => ({ file, path: join(target, relative(source, file)) }))
+    .filter(({ path }) => !example || !MULTI_TENANT_FILES.includes(relative(example, path)));
+  for (const { file, path } of wanted) {
+    if (isOwned(path)) continue;
+    const contents = readFileSync(file);
+    put(path, example ? inExample(path, contents) : contents);
+  }
   for (const path of files(target)) {
     if (isOwned(path) || wanted.some((entry) => entry.path === path)) continue;
     differences.push(relative(root, path));
@@ -53,6 +67,7 @@ const sharedByBackends = [
   "src/core/log.ts",
   "src/core/result.ts",
   "src/core/sensitive.ts",
+  "src/core/tenancy.ts",
   "src/db/migrate.ts",
   "src/db/migrations",
   "src/db/platform-schema.ts",
@@ -71,6 +86,8 @@ const sharedByBackends = [
   "tests/integration/roles.test.ts",
   "tests/integration/migrations.test.ts",
   "tests/integration/server.test.ts",
+  "tests/integration/tenancy.test.ts",
+  "tests/support/access.ts",
   "tests/support/database.ts",
   "tests/support/server.ts",
   "tests/support/webauthn.ts",
@@ -107,8 +124,8 @@ function syncExample(example: string, backend: Backend, name: string, skill: str
   const skills = ["dstack-core", "fast-ci-checks", skill].map((folder) => `.agents/skills/${folder}`);
   mirror("checks", `${example}/checks`, [`${example}/${LOCK_FILE}`]);
   for (const path of ["AGENTS.md", "docs/SPEC.md", ...skills]) mirror(path, `${example}/${path}`);
-  // The source checks/ has the same files as the example's, so its fingerprints are the example's lock.
-  put(join(root, example, LOCK_FILE), Buffer.from(lockText(root)));
+  // The example's checks/ was copied just above, so its own fingerprints are its lock.
+  put(join(root, example, LOCK_FILE), Buffer.from(lockText(join(root, example))));
   const manifest = { name, backend, runtime: "node", features: Object.fromEntries(features.map((f) => [f, {}])) };
   put(join(root, example, "dstack.json"), Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
 

@@ -313,10 +313,11 @@ CREATE TABLE dstack.permission (
 -- Roles hold permissions, and people hold roles. A managed role's permissions follow the code.
 CREATE TABLE dstack.role (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name text NOT NULL UNIQUE,
+  name text NOT NULL,
   description text NOT NULL DEFAULT '',
   managed boolean NOT NULL DEFAULT false,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT role_name_key UNIQUE (name)
 );
 
 CREATE TABLE dstack.role_permission (

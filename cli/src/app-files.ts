@@ -120,7 +120,9 @@ BETTER_AUTH_URL=http://localhost:3000
 BETTER_AUTH_SECRET=
 # Never set this to development on a server other people can reach.
 DSTACK_ENV=development
-# Gives the admin role to whoever signed up with this address, when the server starts.
+`;
+
+const ADMIN_ENV = `# Gives the admin role to whoever signed up with this address, when the server starts.
 # Sign up first, start the server once, then unset it.
 # ADMIN_EMAIL=you@example.com
 `;
@@ -140,9 +142,11 @@ PASSKEY_ORIGINS=
 `;
 
 /** Features take their settings in and out of .env.example: workflows the cluster ones, passkeys the origins. */
-export function envExample(backend: NewOptions["backend"]): string {
+export function envExample(backend: NewOptions["backend"], multiTenant = false): string {
   const workflows = backend === "effect" ? `# dstack:feature workflows\n${CLUSTER_ENV}# dstack:end workflows\n` : "";
-  return `${ENV_EXAMPLE}${workflows}# dstack:feature passkeys\n${PASSKEY_ENV}# dstack:end passkeys\n`;
+  // In a multi-tenant app, whoever creates an organisation is its admin.
+  const admin = multiTenant ? "" : ADMIN_ENV;
+  return `${ENV_EXAMPLE}${admin}${workflows}# dstack:feature passkeys\n${PASSKEY_ENV}# dstack:end passkeys\n`;
 }
 
 function rootPackage(options: NewOptions): string {
@@ -191,6 +195,22 @@ function readme(options: NewOptions): string {
     options.backend === "effect"
       ? "\nThe Effect backend is experimental: the Effect modules it uses for HTTP, SQL and workflows are still marked unstable.\n"
       : "";
+  const access = options.multiTenant
+    ? `This app is multi-tenant: every row belongs to one organisation, and organisations never see each other's.
+Signed-in users can do nothing until they belong to one. Create one with
+\`POST /api/auth/organization/create\`, and you are its admin. Invite people with the \`org.invite\` action.
+
+Actions declare permissions, roles hold permissions, and people hold roles, separately in each organisation.
+The roles an organisation starts with are in \`apps/server/src/roles.ts\`. Manage them with the \`roles.list\`,
+\`roles.save\`, \`roles.assign\`, \`roles.unassign\` and \`org.setRole\` actions. Nobody can give out a permission
+they do not hold.`
+    : `Signed-in users can do nothing until they hold a role. Actions declare permissions, roles hold permissions,
+and people hold roles. The roles an app starts with are in \`apps/server/src/roles.ts\`: admin holds every
+permission.
+
+Make yourself admin: sign up, then run \`${run} grant you@example.com\` (or set \`ADMIN_EMAIL\` and restart).
+After that, manage roles with the \`roles.list\`, \`roles.save\`, \`roles.assign\` and \`roles.unassign\` actions.
+Nobody can give out a permission they do not hold.`;
   return `# ${options.name}
 
 Made with \`dstack new\` (backend: ${options.backend}, runtime: ${options.runtime}).
@@ -205,13 +225,7 @@ ${effectNote}
 
 ## Who can do what
 
-Signed-in users can do nothing until they hold a role. Actions declare permissions, roles hold permissions,
-and people hold roles. The roles an app starts with are in \`apps/server/src/roles.ts\`: admin holds every
-permission.
-
-Make yourself admin: sign up, then run \`${run} grant you@example.com\` (or set \`ADMIN_EMAIL\` and restart).
-After that, manage roles with the \`roles.list\`, \`roles.save\`, \`roles.assign\` and \`roles.unassign\` actions.
-Nobody can give out a permission they do not hold.
+${access}
 
 ## Check your work
 
@@ -241,7 +255,7 @@ export function appFiles(options: NewOptions): Record<string, string> {
   return {
     ".oxfmtrc.json": FORMAT_CONFIG,
     ".prettierignore": FORMAT_IGNORE,
-    ".env.example": envExample(options.backend),
+    ".env.example": envExample(options.backend, options.multiTenant),
     ".github/workflows/ci.yml": ciWorkflow(isBun),
     ".gitignore": GITIGNORE,
     "README.md": readme(options),

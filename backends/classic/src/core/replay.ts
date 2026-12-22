@@ -49,6 +49,11 @@ async function replayPrefix(workflow: WorkflowDef, history: WorkflowHistory, len
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     step: async <T>(name: string) => next(name) as T,
     runAction: async (name) => next(`action:${name}`),
+    // dstack:multi-tenant
+    // The saved output came from this step, so it is a list of ids.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    orgIds: async () => next("org-ids") as string[],
+    // dstack:end multi-tenant
     sleep: async () => {
       next("DBOS.sleep");
     },

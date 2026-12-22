@@ -8,7 +8,14 @@ import type { WorkflowRef } from "./workflow.js";
 // dstack:end workflows
 
 /** The actor is a string in session actions, because the runner refuses them without one. */
-type BaseContext<Actor> = { actorId: Actor; requestId: string };
+type BaseContext<Actor> = {
+  actorId: Actor;
+  // dstack:multi-tenant
+  /** The organisation the call acts in. `ctx.db` is limited to it. */
+  orgId: Actor;
+  // dstack:end multi-tenant
+  requestId: string;
+};
 
 export type ReadContext<Actor extends string | null = string | null> = BaseContext<Actor> & { db: ReadDb };
 
@@ -134,14 +141,19 @@ function preparer<C, I extends z.ZodType, O extends z.ZodType>(spec: Describe<I,
   };
 }
 
-function signedIn<C extends { actorId: string | null }>(ctx: C): ctx is C & { actorId: string } {
+type Caller<Actor> = Omit<BaseContext<Actor>, "requestId">;
+
+function signedIn<C extends Caller<string | null>>(ctx: C): ctx is C & Caller<string> {
+  // dstack:multi-tenant
+  if (ctx.orgId === null) return false;
+  // dstack:end multi-tenant
   return ctx.actorId !== null;
 }
 
 /** A session handler, given only contexts with an actor. The runner has refused the others already. */
-function withActor<C extends { actorId: string | null }, I extends z.ZodType, O extends z.ZodType>(
+function withActor<C extends Caller<string | null>, I extends z.ZodType, O extends z.ZodType>(
   name: string,
-  handler: Handler<C & { actorId: string }, I, O>,
+  handler: Handler<C & Caller<string>, I, O>,
 ): Handler<C, I, O> {
   return async (ctx, input) => {
     if (!signedIn(ctx)) throw new Error(`${name} is a session action and ran without an actor`);
@@ -182,6 +194,10 @@ export type RunRequest = {
    * `ctx.actorId`.
    */
   actorId: string | null;
+  // dstack:multi-tenant
+  /** The organisation the call acts in. Session actions need one. Checked by the surface, not the runner. */
+  orgId: string | null;
+  // dstack:end multi-tenant
   requestId: string;
   idempotencyKey: string | null;
   /**

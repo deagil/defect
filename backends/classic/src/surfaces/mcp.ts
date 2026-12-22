@@ -6,6 +6,9 @@ import { findAction } from "../core/action.js";
 import { runAction } from "../core/runner.js";
 import type { Database } from "../db/client.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
+// dstack:multi-tenant
+import { callerOrg } from "./actor.js";
+// dstack:end multi-tenant
 import { type ActorOptions, callerDetails } from "./actor.js";
 import { mcpAuthRoutes, mcpUnauthorized, resolveMcpActor } from "./mcp-auth.js";
 
@@ -35,6 +38,9 @@ export function createMcpApp(options: ActorOptions & { db: Database }): Hono {
       const { name, arguments: args = {} } = request.params;
       const result = await runAction(options.db, actions, name, splitKey(name, args).input, {
         actorId,
+        // dstack:multi-tenant
+        orgId: await callerOrg(c.req.raw.headers, actorId, options),
+        // dstack:end multi-tenant
         requestId: crypto.randomUUID(),
         idempotencyKey: splitKey(name, args).idempotencyKey,
         via: "mcp",

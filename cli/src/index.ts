@@ -21,6 +21,8 @@ export type NewOptions = {
   runtime: Runtime;
   /** Server features to keep, besides web. */
   features: string[];
+  /** Fixed when the app is made: every table has an org_id, and organisations never see each other's rows. */
+  multiTenant?: boolean;
 };
 
 const backends: Backend[] = ["classic", "effect"];
@@ -71,19 +73,28 @@ async function parseNew(args: string[]): Promise<NewOptions> {
   const chosen = new Set([...features.filter((f) => f.onByDefault).map((f) => f.name), ...list("--with")]);
   for (const feature of [...chosen, ...without]) findFeature(feature);
   if (chosen.has("web") || without.includes("web")) throw new Error("Choose the web app with --web, not --with");
-  return { name, dir, backend, web, runtime, features: [...chosen].filter((feature) => !without.includes(feature)) };
+  return {
+    name,
+    dir,
+    backend,
+    web,
+    runtime,
+    features: [...chosen].filter((feature) => !without.includes(feature)),
+    multiTenant: args.includes("--multi-tenant"),
+  };
 }
 
 const USAGE = [
   "Usage:",
   "  dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]",
-  "             [--with FEATURE,...] [--without FEATURE,...]",
+  "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant]",
   "  dstack add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
   "  dstack remove FEATURE [--dir DIR]                     remove a feature and its code",
   "  dstack features [--dir DIR]                           list features, and which the app has",
   "  dstack lock [--dir DIR]   record the current checks/ files as the locked ones",
   "",
-  "The backend and runtime are fixed when the app is made. Features can be added or removed later.",
+  "The backend, the runtime and --multi-tenant are fixed when the app is made. Features can be added or removed later.",
+  "With --multi-tenant, the app serves many organisations from one database and keeps their rows apart.",
 ].join("\n");
 
 /** Regenerates generated/ if the app's packages are installed, since a feature can change the actions. */

@@ -19,6 +19,14 @@ export type ReadDb = Pick<Executor, "select">;
 
 type Rows<T extends PgTable> = Effect.Effect<InferSelectModel<T>[], EffectDrizzleQueryError>;
 
+// dstack:multi-tenant
+/** `ctx.db` fills in the organisation. */
+type InsertValues<T extends PgTable> = Omit<InferInsertModel<T>, "orgId">;
+// dstack:end multi-tenant
+// dstack:single-tenant
+// type InsertValues<T extends PgTable> = InferInsertModel<T>;
+// dstack:end single-tenant
+
 /**
  * The write handle given to action handlers. Every method writes its own change-log
  * entries, so a handler cannot change a row without leaving a record of it.
@@ -27,7 +35,7 @@ export type TrackedDb = ReadDb & {
   insert: <T extends PgTable>(
     table: T,
   ) => {
-    values: (values: InferInsertModel<T> | InferInsertModel<T>[]) => Rows<T>;
+    values: (values: InsertValues<T> | InsertValues<T>[]) => Rows<T>;
   };
   update: <T extends PgTable>(
     table: T,
@@ -53,11 +61,22 @@ const ACTION_WRITABLE = new Set([
   "dstack.role_permission",
   "dstack.user_role",
   "dstack.permission_grants",
+  // dstack:multi-tenant
+  // The org actions change these. better-auth only adds to them.
+  "auth.member",
+  "auth.invitation",
+  // dstack:end multi-tenant
 ]);
+
+/** What the change log calls a table: with its schema, unless that is the app's own. */
+export function recordTableName(table: PgTable): string {
+  const { schema, name } = getTableConfig(table);
+  return schema ? `${schema}.${name}` : name;
+}
 
 function describeTable(table: PgTable) {
   const config = getTableConfig(table);
-  const qualified = config.schema ? `${config.schema}.${config.name}` : config.name;
+  const qualified = recordTableName(table);
   if (config.schema && PROTECTED_SCHEMAS.has(config.schema) && !ACTION_WRITABLE.has(qualified)) {
     throw new Error(`${qualified} cannot be written from an action`);
   }

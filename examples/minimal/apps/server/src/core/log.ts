@@ -16,6 +16,10 @@ function serialize(value: unknown): unknown {
   return value;
 }
 
+// When whatever reads the output goes away, each write fails. That must not stop the server, and
+// must not be reported as an uncaught error either: reporting writes a line, which would fail again.
+for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
+
 export function log(level: Level, message: string, fields: Record<string, unknown> = {}): void {
   const entry: Record<string, unknown> = { time: new Date().toISOString(), level, message };
   for (const [key, value] of Object.entries(fields)) if (value !== undefined) entry[key] = serialize(value);
