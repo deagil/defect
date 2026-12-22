@@ -1,177 +1,239 @@
 # dstack
 
-dstack takes the thought out of starting a backend. One command makes a TypeScript app with sign-in, roles, logs, workflows and a typed API already done, on plain Postgres, in a shape coding agents can change safely. Agents take the shortest path; the repository makes that path the correct one. Business reads and writes live in `actions/`. HTTP, MCP, OpenAPI, and the web client are projections of that list. Every app runs anywhere `DATABASE_URL` points at Postgres. Auth, audit, change logs, idempotency keys, and durable workflow state live in that database. No host, queue, or object store is required to boot the API.
+dstack takes the thought out of starting a backend. One command gives you a TypeScript server with the boring but important parts already done, the same way every time: sign-in, roles, organisations, logs, background work, a REST API, MCP tools and a typed client.
 
-`VISION.md` says why. `docs/SPEC.md` names the laws a conforming app must keep. `AGENTS.md` is the operating manual.
+Think of it as `shadcn create` for backends. The code is copied into your project and is yours to change. It runs anywhere there is Postgres, with no other service needed to start.
 
-## Quick start
+- [`VISION.md`](VISION.md): why it exists, and what belongs in it
+- [`docs/SPEC.md`](docs/SPEC.md): the rules every app keeps
+- [`AGENTS.md`](AGENTS.md): how coding agents should work here
 
-The CLI package in `cli/` is private. Build it from this repository:
+## Where it is going
+
+dstack is a thin framework on top of [Effect](https://effect.website). You define a capability once, and dstack turns it into an API, an MCP tool, documentation and a client, with the same permission check and audit log behind each. Inside a definition you write ordinary Effect and Drizzle. There is no private language to learn.
+
+It is built for code that agents write and people do not read line by line. So the easy way has to be the right way, and mistakes should fail to compile, stop the server from starting, or fail a check.
+
+| Stage                                                             | What it gives                                                                            |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [M1](https://github.com/deagil/stack/milestone/1) Core            | Done. Actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing     |
+| [M2](https://github.com/deagil/stack/milestone/2) On plain Effect | Now. Services, declared errors, access rules and REST. Field-level access rules are next |
+| [M3](https://github.com/deagil/stack/milestone/3) Batteries       | Email, account screens, file storage, rate limiting, more ways to sign in                |
+| [M4](https://github.com/deagil/stack/milestone/4) First real app  | Build something real, deploy it, and update apps already made                            |
+| [M5](https://github.com/deagil/stack/milestone/5) More features   | Billing, AI chat, live updates                                                           |
+| [M6](https://github.com/deagil/stack/milestone/6) Later           | Deeper testing, and publishing                                                           |
+
+It is not published yet, and has not run a real product. Some of the Effect modules it uses are still marked unstable, so versions are pinned.
+
+## Start an app
+
+You need Node, pnpm and Postgres, and Bun if you choose it as the runtime. Build the CLI from this repository:
 
 ```sh
 pnpm install
-pnpm --filter dstack build
+pnpm build
 pnpm dstack new --name my-app --web tanstack --runtime bun
 ```
 
-`pnpm build` is the same as `pnpm --filter dstack build`. The CLI also accepts `--dir DIR` (default: the app name). Omit a switch on a TTY to be prompted.
-
-| Switch      | Values                           | Default    |
-| ----------- | -------------------------------- | ---------- |
-| `--web`     | `tanstack` \| `next` \| `none`   | `tanstack` |
-| `--runtime` | `bun` \| `node`                  | `bun`      |
-| `--with`    | features to add, comma-separated |            |
-| `--without` | features to leave out            |            |
-
-Add `--multi-tenant` for an app that serves many organisations from one database: every table gets an `org_id`, `Db` filters by it, and organisations have their own members, invitations and roles. Without it, the app has none of this.
-
-The runtime and `--multi-tenant` are fixed once the app exists. The rest are features, which `dstack add` and `dstack remove` change later, from inside the app:
-
-```sh
-pnpm dstack features --dir my-app        # mcp and docs are on by default; web follows --web
-pnpm dstack remove mcp --dir my-app
-pnpm dstack add web --web next --dir my-app
-```
-
-The server is written with [Effect](https://effect.website). The Effect modules it uses for HTTP, SQL, and workflows are still marked unstable, so their versions are pinned. An earlier backend on Hono, Zod and DBOS is kept on the `classic` branch and gets no new work.
-
-Then start Postgres, check `DATABASE_URL` in `.env`, and run the app. The CLI writes `.env` with a generated `BETTER_AUTH_SECRET`.
+Then check `DATABASE_URL` in the app's `.env` and run it:
 
 ```sh
 cd my-app
-bun install          # pnpm install when --runtime node
-bun run dev          # pnpm run dev when --runtime node
+bun install     # pnpm install with --runtime node
+bun run dev     # the API, on http://localhost:3000, with its reference at /docs
+bun run dev:web # the web app, on port 3001, in a second terminal
 ```
 
-The API listens on [http://localhost:3000](http://localhost:3000). The reference is at `/docs`. When `--web` is not `none`, run `bun run dev:web` (or `pnpm dev:web`) in a second terminal; the web app is on port 3001 and proxies `/actions` and `/api/auth` to the API.
+| Switch           | Values                                                         | Default    |
+| ---------------- | -------------------------------------------------------------- | ---------- |
+| `--web`          | `tanstack`, `next` or `none`                                   | `tanstack` |
+| `--runtime`      | `bun` or `node`. Fixed once the app exists                     | `bun`      |
+| `--multi-tenant` | One database for many organisations. Fixed once the app exists | off        |
+| `--with`         | Features to add: `workflows`, `passkeys`, `otel`               |            |
+| `--without`      | Features to leave out: `mcp`, `docs`                           |            |
+| `--dir`          | Where to put it                                                | the name   |
 
-A generated app also gets `docs/SPEC.md`, `AGENTS.md`, `checks/`, and the skills for the server (and `frontend-web` when there is a web package).
+Features can change later: `pnpm dstack add workflows --dir my-app`, or `remove`, or `features` for the list.
 
-## Generated app layout
+## The framework
 
-A generated app is a monorepo with its deployables in `apps/`. Each folder has one job so the shortest edit is also the legal one.
+An app is made of four kinds of definition. Each says what something is, and dstack does the parts that would otherwise be written again each time.
 
-| Path                            | Why it exists                                                                                          |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `apps/server/src/actions/`      | Single source of truth for business reads and writes. Each module is one `defineAction`.               |
-| `apps/server/src/core/`         | Action runner, transactional action and change logs, and the spec projector.                           |
-| `apps/server/src/workflows/`    | Durable multi-step flows and scheduled cron. Steps may run again after a crash, so each is idempotent. |
-| `apps/server/src/surfaces/`     | Thin protocol adapters: HTTP, MCP, chat, webhooks. Surfaces parse, call the runner, and encode.        |
-| `apps/server/src/integrations/` | The only place a vendor SDK or `fetch` may be imported. Every outbound call has a deadline and a key.  |
-| `apps/server/src/generated/`    | `openapi.json`, `mcp-tools.json`, `events.json`, `reference.md`, `llms.txt`, and the typed client.     |
-| `apps/web/`                     | React UI, present only when `--web` is not `none`. Uses the generated client and TanStack Query.       |
+| Definition          | Answers                                     | What dstack adds                                                                  |
+| ------------------- | ------------------------------------------- | --------------------------------------------------------------------------------- |
+| `defineAction`      | What can this app do?                       | Route, MCP tool, docs, client, access check, transaction, audit log, safe repeats |
+| `defineAccess`      | Who can see and change which records?       | The check before each action, and a filter on every query                         |
+| `defineWorkflow`    | What must finish, even if the server stops? | Saved steps, retries, schedules                                                   |
+| `defineIntegration` | How do we call that vendor?                 | A deadline, an idempotency key and an error report for each call                  |
 
-`generated/` is never hand-edited. After changing an action, run `spec:generate`. CI fails on drift.
+They fit together like this:
 
-Allowed imports:
-
+```mermaid
+flowchart LR
+  web[Web app] & rest[REST] & mcp[MCP] & hook[Webhook] --> runner
+  subgraph runner [Action runner]
+    direction TB
+    check[Check access and input] --> handler[Your handler] --> save[Save data and logs together]
+  end
+  runner --> workflow[Workflow] --> vendor[Integration]
+  workflow -- its steps run actions --> runner
 ```
-surfaces  -> actions -> workflows -> integrations
-surfaces, actions, workflows, integrations -> core -> db
-actions -> db (schema only)
+
+The examples below are cut down from [`examples/effect`](examples/effect), an invoice app you can run.
+
+### `defineAction`: what the app can do
+
+Every read and write of the business is an action.
+
+```ts
+export const invoicesApprove = defineAction({
+  name: "invoices.approve",
+  kind: "write",
+  http: "POST /invoices/:invoiceId/approve",
+  access: invoiceAccess.can("approve", "invoiceId"),
+  description: "Approve an open invoice and start its payout.",
+  input: Schema.Struct({ invoiceId: Schema.String }),
+  output: Schema.Struct({ invoiceId: Schema.String, approvedBy: Schema.String }),
+  errors: [InvoiceInWrongStatus, NotFound],
+  handler: function* ({ invoiceId }) {
+    const invoices = yield* Invoices;
+    const actor = yield* CurrentActor;
+    const { amountCents } = yield* invoices.lockIn(invoiceId, ["open"]);
+    yield* invoices.update(invoiceId, { status: "approved", approvedBy: actor.id });
+    yield* startWorkflow(invoicePayout, { invoiceId, amountCents });
+    return { invoiceId, approvedBy: actor.id };
+  },
+});
 ```
 
-Vendor calls belong in a workflow step. A write action holds a database transaction open, and a remote call cannot be rolled back.
+That gives you `POST /api/v1/invoices/:invoiceId/approve`, an MCP tool, an entry in the API reference, and `api.call("invoices.approve", { invoiceId }, key)` in the web app.
 
-## The server
+When someone calls it, the runner:
 
-|                   |                                                                               |
-| ----------------- | ----------------------------------------------------------------------------- |
-| HTTP              | Effect 4.2 HTTP (`BunHttpServer` or `NodeHttpServer`)                         |
-| Validation        | Effect Schema                                                                 |
-| Database          | Drizzle `effect-postgres` and `@effect/sql-pg`                                |
-| Auth              | better-auth                                                                   |
-| Durable workflows | Effect Workflow, with its state in Postgres. Servers share the work over HTTP |
-| Expected failure  | a `Schema.TaggedError` listed in the action's `errors`                        |
-| Handler           | a generator function, wrapped in `Effect.fn`                                  |
+1. Checks who they are, whether they may do this, and that the input fits.
+2. Opens a transaction. If this idempotency key was used before, it returns the saved result and stops.
+3. Runs the handler, which asks for what it needs: `Db`, `CurrentActor`, or a service of your own such as `Invoices`.
+4. Saves the data, who did it, what changed, and any workflow to start, all together or not at all.
 
-`examples/effect` is an invoice app where approving an invoice starts a durable payout.
+If the handler fails with one of its `errors`, everything it wrote is undone, and the caller gets that error by name. Failing in a way that is not listed does not compile.
+
+### `defineAccess`: who can see and change what
+
+One set of rules for each table that needs them.
+
+```ts
+export const invoiceAccess = defineAccess(invoices, {
+  owner: { who: owner("ownerId"), view: "all" },
+  approver: { who: permission("invoices.approve"), view: "all", can: ["approve"] },
+});
+```
+
+A rule can follow links between tables, such as "mentors see the companies they are paired with, until the pairing ends". An action names the ability it needs. Every query in every action also leaves out rows the caller may not see, so a handler cannot forget the rules. A link between the wrong columns stops the server from starting.
+
+Rules cover whole records today. Rules for single fields are being built in [#71](https://github.com/deagil/stack/issues/71).
+
+### `defineWorkflow`: what has to finish
+
+For work that takes several steps, or calls someone else's service.
+
+```ts
+export const invoicePayout = defineWorkflow({
+  name: "invoice-payout",
+  input: Schema.Struct({ invoiceId: Schema.String, amountCents: Schema.Finite }),
+  key: ({ invoiceId }) => invoiceId, // the same invoice never starts a second payout
+  permissions: ["invoices.mark-paid"],
+  handler: function* (invoice) {
+    const charge = yield* step({ name: "charge", success: Charge, execute: payments.charge(invoice) }).pipe(
+      Effect.orDie,
+    );
+    yield* actionStep({
+      name: "invoices.markPaid",
+      input: { invoiceId: invoice.invoiceId, chargeId: charge.id },
+    }).pipe(Effect.orDie);
+  },
+});
+```
+
+Each finished step is saved in Postgres. If the server stops halfway, another one carries on from there. A step that was running at that moment can run again, which is why vendor calls carry a key. A workflow changes data only by running actions, so its work is in the audit log too.
+
+This version gives up if a step fails. The [real one](examples/effect/apps/server/src/workflows/invoice-payout.workflow.ts) handles declined cards, lost replies and refunds, and the compiler asks about each.
+
+### `defineIntegration`: how to call a vendor
+
+The only place a vendor's SDK, or `fetch`, may be used.
+
+```ts
+export const payments = defineIntegration("payments", {
+  charge: method({
+    deadline: "5 seconds",
+    key: (invoice: { invoiceId: string; amountCents: number }) => `invoice:${invoice.invoiceId}:charge`,
+    run: (invoice, { idempotencyKey }) => attempt((signal) => chargeCard(invoice, idempotencyKey, signal)),
+  }),
+});
+```
+
+The key comes from the record, so a retry is the same charge to the provider and not a second one. Integrations are called from workflow steps and never from actions, because an action can be undone and a charge cannot.
+
+### Services: logic you share
+
+Logic that several actions need goes in a plain Effect service, in `services/`. dstack adds nothing of its own here. The server does not compile if a service that something uses is not provided.
+
+## What is in an app
+
+| Folder in `apps/server/src/` | What goes there                                                        |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| `actions/`                   | One file for each action                                               |
+| `access/`                    | Access rules, one file for each table that has them                    |
+| `services/`                  | Logic that actions and workflows share                                 |
+| `workflows/`                 | Workflows, with a saved run of each to test changes against            |
+| `integrations/`              | Vendors                                                                |
+| `db/`                        | Tables and migrations                                                  |
+| `surfaces/`                  | HTTP, MCP, chat and webhooks. They call the runner and hold no rules   |
+| `core/`                      | dstack itself                                                          |
+| `generated/`                 | The API description, MCP tools, reference and client. Never edit these |
+
+`apps/web/` is ordinary React, and uses only the generated client. Imports that break this layout fail a check.
+
+Underneath: Effect 4.2 for HTTP, schemas and workflows, Drizzle on Postgres, and better-auth for sign-in. An earlier backend on Hono, Zod and DBOS is kept on the `classic` branch and gets no new work.
 
 ## Quality gates and CI
 
-`checks/scripts/quality.ts` is the gate. Hooks, CI, and people all run that file.
+`checks/scripts/quality.ts` is the gate. Hooks, CI and people all run that file, in generated apps too.
 
 | Gate           | What it runs                                                                                                                                                  | Budget                                   |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | `quality:fast` | format, structure, determinism, migrations, contracts, imports, unused code, lint, types, unit tests, saved workflow histories, Effect diagnostics, web types | under 9 seconds; pre-push; no database   |
 | `quality:full` | everything in `quality:fast`, then integration tests against real Postgres and the web build                                                                  | under 2 minutes median on a pull request |
 
-Generated apps gate the `required` CI job on `quality:fast` and `quality:full`. This repository gates `required` on `repository`, `example`, and `generated-app`. A skipped required check is a failure.
+[`VISION.md`](VISION.md#seven-determinism-layers) says which kind of mistake each layer of checks is there to catch.
 
-Corrections belong in the highest layer that can hold them. Layers 1–6 fail on their own. Layer 7 is prose. The full table is in [`VISION.md`](VISION.md#seven-determinism-layers).
+## Working on dstack
 
-| Layer              | What dstack puts there                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------- |
-| 1. Codebase shape  | One folder per job. Illegal imports fail.                                                             |
-| 2. Static analysis | Strict types, typed Oxlint, dependency-cruiser, knip, Effect diagnostics.                             |
-| 3. Testing         | Behavior, contracts, and structure. Generated artifacts are compared to a fresh projection.           |
-| 4. Formal methods  | Not used yet.                                                                                         |
-| 5. Runtime         | Boundary validation, permissions, transactional audit, deadlines, idempotency keys, durable recovery. |
-| 6. Feedback loop   | `quality:fast` on pre-push and CI. `quality:full` against real Postgres.                              |
-| 7. Agent judgment  | `AGENTS.md` and skills, only for decisions the layers above cannot make.                              |
+| Path               | What it is                                                                |
+| ------------------ | ------------------------------------------------------------------------- |
+| `backends/effect/` | The server every app starts from                                          |
+| `examples/effect/` | The invoice app, mostly copied from the backend                           |
+| `checks/`          | The checks copied into every app                                          |
+| `cli/`             | `dstack new`, `add`, `remove` and `features`, and the web templates       |
+| `.agents/skills/`  | Instructions for agents: `dstack-core`, `backend-effect`, and others      |
+| `plugins/`         | Written recipes for billing, email, AI chat and docs. Not installable yet |
 
-## Repository map
-
-| Path               | Role                                                                           |
-| ------------------ | ------------------------------------------------------------------------------ |
-| `VISION.md`        | Why the stack exists, including the seven determinism layers                   |
-| `docs/SPEC.md`     | Architectural laws a conforming app must keep                                  |
-| `AGENTS.md`        | Operating manual for coding agents                                             |
-| `.agents/skills/`  | Task skills: `dstack-core`, `fast-ci-checks`, `backend-effect`, `frontend-web` |
-| `backends/effect/` | The server every app starts from                                               |
-| `checks/`          | Determinism and CI guardrails copied into every generated app                  |
-| `cli/`             | `dstack new`, `dstack add`, `dstack remove`, `dstack features`                 |
-| `examples/effect/` | An invoice app where approving an invoice starts a durable payout              |
-| `plugins/`         | Keep-or-cut recipes for billing, email, AI chat, and docs                      |
-
-`plugins/` is documentation today. Each recipe says what to keep, what to cut, and which folder the adapter belongs in.
-
-## Running the examples and repo checks
-
-From the repository root:
+Many files are copies. Change the source, never the copy:
 
 ```sh
-pnpm install
-pnpm format
-pnpm format:check
-pnpm check:sync
-pnpm lint
-pnpm --filter dstack typecheck
-pnpm --filter dstack build
+pnpm sync      # copies the backend, checks, docs and skills into the example
+pnpm generate  # after changing an action in the backend
 ```
 
-Some files are copied from one source: most of `examples/effect` comes from `backends/effect`, `checks/`, the docs and the skills. The example is single-tenant: `pnpm sync` keeps the single-tenant lines of the backend, which is written multi-tenant (`cli/src/tenancy.ts` explains the markers). Change the source, then run `pnpm sync`, and `pnpm generate` after changing an action in the backend. `pnpm check:sync` fails if a copy differs.
+The backend is written for apps with organisations. Marked regions hold the single-tenant version of a line, as `cli/src/tenancy.ts` explains.
 
-The example is a workspace package. After `pnpm install` at the root:
+Before a pull request:
 
 ```sh
-export DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack
-(cd examples/effect && pnpm quality:fast)
+pnpm format && pnpm check:sync && pnpm lint && pnpm test:repo
+export DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack   # may create databases
 (cd examples/effect && pnpm quality:full)
+pnpm build && pnpm smoke --web none --runtime node                   # makes an app and tests it
 ```
 
-`quality:full` needs Postgres. Tests create and drop their own databases, so the user in `DATABASE_URL` must be allowed to create them.
-
-To test what a person gets from the CLI:
-
-```sh
-pnpm --filter dstack build
-pnpm smoke --web none --runtime node
-```
-
-`pnpm smoke` makes an app, installs it, and runs `quality:full`. It needs `DATABASE_URL` and a built CLI.
-
-Root `package.json` scripts: `dstack`, `build`, `lint`, `sync`, `check:sync`, `smoke`, `prepare`, `format`, `format:check`. Pre-push runs `format:check`, `check:sync`, `lint`, CLI typecheck, and `quality:fast` in the example.
-
-## Roadmap
-
-Work is tracked on [GitHub Milestones](https://github.com/deagil/stack/milestones) and [Issues](https://github.com/deagil/stack/issues).
-
-| Milestone                                                                 | Focus                                                                                           |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [M1 Core SDK + Runtime](https://github.com/deagil/stack/milestone/1)      | Done: actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing            |
-| [M2 Actions on plain Effect](https://github.com/deagil/stack/milestone/2) | Services and declared errors in actions, REST routes, the server's own parts as Effect services |
-| [M3 Batteries included](https://github.com/deagil/stack/milestone/3)      | Email, account screens, file storage, rate limiting, more ways to sign in                       |
-| [M4 First real project](https://github.com/deagil/stack/milestone/4)      | Build something real, deploy it, and `dstack update` for apps already made                      |
-| [M5 More features](https://github.com/deagil/stack/milestone/5)           | Billing, AI chat, events, live updates, MCP for large results and long work                     |
-| [M6 Later](https://github.com/deagil/stack/milestone/6)                   | Deeper verification, and publishing                                                             |
+Work is tracked in [issues](https://github.com/deagil/stack/issues) and [milestones](https://github.com/deagil/stack/milestones).
