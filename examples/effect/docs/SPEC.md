@@ -412,15 +412,16 @@ No surface contains a business rule.
 
 `dstack.json` at the app root records the runtime, which is fixed, and the features the app has. `dstack` here is short for `npx --allow-git=root github:deagil/stack`, which runs from any folder. `dstack features` lists them, and `dstack add FEATURE` and `dstack remove FEATURE` change them. `dstack new --with` and `--without` choose them at creation, through the same code.
 
-| Feature     | Default | What it adds                                                                                      |
-| ----------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it |
-| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                    |
-| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                     |
-| `storage`   | off     | Uploads and downloads with S3 or a service like it: see File storage below. Requires `workflows`  |
-| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                 |
-| `otel`      | off     | OpenTelemetry traces: see Observability below                                                     |
-| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill   |
+| Feature     | Default | What it adds                                                                                                  |
+| ----------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it             |
+| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                                |
+| `email`     | off     | Email through Resend, with password reset, address verification and invitations: see §8. Requires `workflows` |
+| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                                 |
+| `storage`   | off     | Uploads and downloads with S3 or a service like it: see File storage below. Requires `workflows`              |
+| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                             |
+| `otel`      | off     | OpenTelemetry traces: see Observability below                                                                 |
+| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill               |
 
 A feature owns whole files, plus regions of shared files marked like this:
 
@@ -510,6 +511,34 @@ To make the first admin, sign up, then run the `grant` script (`pnpm grant you@e
 4. It calls `/mcp` with `Authorization: Bearer <access token>`. The server checks the signature, issuer and audience and runs the action as the token's subject, with that person's grants. The token adds no permission of its own.
 
 `/mcp` also takes a session cookie or session bearer token, which scripts and tests use. `surfaces/mcp-auth.ts` holds the metadata routes, the two pages and `resolveMcpActor`. The pages are plain HTML, to be replaced by the web app's own.
+
+### Email
+
+The `email` feature sends email through Resend, and turns on what needs it. Asking for each goes to better-auth's own routes:
+
+| What                 | Asked for with                                          | The link opens                                                 |
+| -------------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
+| Password reset       | `POST /api/auth/request-password-reset`                 | The web app's `/reset-password#token=…`                        |
+| Address verification | Signing up, or `POST /api/auth/send-verification-email` | `/api/auth/verify-email`, which sends the person on to the app |
+
+- **The app makes the pages that links open.** `/reset-password` reads `token` from `location.hash` and posts it with `newPassword` to `/api/auth/reset-password`. The paths are in `emails/templates.ts`, and `redirectTo` is not used. What is after the `#` is never sent to a server, so it is in no log on the way.
+- **A reset signs the person out everywhere**, and its link works once, for an hour.
+- **One address gets at most five of each in an hour**, whoever asks (`auth-email.ts`). Past that nothing is sent, and the answer is the same.
+- **Verifying is not required to sign in.** Add `requireEmailVerification: true` in `auth.ts` to change that. People who signed up before then have to verify too.
+- **How emails look** is in `emails/layout.ts`, and what they say in `emails/templates.ts`.
+
+An email of the app's own is sent from an action, and only if the action commits:
+
+```ts
+yield * queueEmail(`invoice:${invoiceId}:reminder`, { to, ...invoiceReminder({ site, invoiceId }) });
+```
+
+- The first argument says which email it is, from the business record. The same one is never sent twice. It is stored and logged, so it holds no secret.
+- Each email is a run of the `send-email` workflow. It is tried again for about six minutes. Every try has the same idempotency key, so one whose answer was lost is not sent again.
+- A workflow's input is stored, so the email in it is sealed with a key made from `BETTER_AUTH_SECRET` (`core/outbox.ts`). After changing that secret, emails still waiting are not sent.
+- An email the provider refuses, or never takes, is logged as `an email was not sent`, with its id and no address.
+
+With `DSTACK_ENV=development`, email goes to Mailpit, at the address in `.env.example`, or to the log if `MAILPIT_URL` is not set. Anywhere else the server does not start without `RESEND_API_KEY` and `EMAIL_FROM`. In tests, `tests/support/email-provider.ts` stands in for Resend: `linkFor(address, subject)` waits for an email and gives the link in it.
 
 ### Passkeys
 

@@ -7,7 +7,9 @@ import { ConfigProvider, Effect, Layer, ManagedRuntime } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { actions } from "../../src/actions/index.js";
+import { filesForget } from "../../src/actions/files.forget.js";
+import { filesLeftovers } from "../../src/actions/files.leftovers.js";
+import { actionRegistry } from "../../src/core/action.js";
 import { storageConfig } from "../../src/core/storage.js";
 import { appActions } from "../../src/core/workflow.js";
 import { workflowEngineLayer } from "../../src/core/workflow-engine.js";
@@ -177,7 +179,7 @@ describe("files", () => {
     // The server above shares this database, so either of the two may run it.
     const runtime = ManagedRuntime.make(
       fileCleanup.layer.pipe(
-        Layer.provide(appActions(actions)),
+        Layer.provide(appActions(actionRegistry([filesForget, filesLeftovers]))),
         Layer.provideMerge(workflowEngineLayer({ secret: "files-test-secret-that-is-long-enough" })),
         Layer.provide(Storage.layer),
         Layer.provide(FetchHttpClient.layer),

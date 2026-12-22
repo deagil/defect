@@ -3,6 +3,7 @@
   "runtime": "node",
   "features": {
     "docs": {},
+    "email": {},
     "mcp": {},
     "otel": {},
     "passkeys": {},

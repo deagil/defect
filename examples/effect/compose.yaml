@@ -15,5 +15,12 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dstack", "-d", "dstack-effect"]
       interval: 1s
       retries: 30
+  # dstack:feature email
+  # Catches the email the app sends. Read it on this port.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - 127.0.0.1:16579:8025
+  # dstack:end email
 volumes:
   postgres:

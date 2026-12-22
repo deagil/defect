@@ -1,0 +1,5 @@
+{
+  "workflow": "send-email",
+  "payload": { "id": "reset-password:1", "sealed": "x" },
+  "steps": [{ "name": "send", "output": { "id": "em_1" } }]
+}
