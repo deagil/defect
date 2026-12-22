@@ -16,7 +16,8 @@ Use this skill when changing `apps/web`.
 
 - Keep React standard. Do not import backend source except the generated HTTP client.
 - Fetch and mutate through TanStack Query.
-- Add UI with shadcn/create conventions (`components/ui`).
+- Take components from shadcn before writing your own: `bunx --bun shadcn add dialog` (or `pnpm exec shadcn`) in `apps/web`. `components.json` has the style.
+- Use the theme's colours, such as `bg-background` and `text-muted-foreground`, never fixed ones such as `bg-neutral-900`. They change with dark mode.
 - Register WebMCP with `@ui-sdk/react/agent` (`createAgent`, `registerTools`).
 - Authorization stays on the API. The browser tools do not grant access.
 

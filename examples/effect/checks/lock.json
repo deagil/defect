@@ -2,8 +2,8 @@
   "about": "Fingerprints of the files dstack copied into checks/. quality:fast fails if one changes. See AGENTS.md.",
   "files": {
     "checks/dependency-cruiser.mjs": "8bbcc12f054d8dd1589ed660d21b6fd19846ebadb09e5f00b8cb48f2698673c2",
-    "checks/knip.json": "c65c05465228bb02405e4a3de048b72c7b2a1861f65d8d1ca8c789d0c99c2b12",
-    "checks/oxlintrc.json": "37c61ab2e667e01ee3bf35fb4aa054a3058b9aa0d677d84e1ccc3d45eb932b1f",
+    "checks/knip.json": "07a762b44192934704b748eaa3b27b3792efd86b6ae085dab1b79462ed1d521d",
+    "checks/oxlintrc.json": "48907c372a4b6aaf217c128119ee11f952d24f1a82b2fd049a17d52adb3c9a0a",
     "checks/scripts/check-contracts.ts": "32fb85e783af7b3f5488aed92a603176636a412f33498829f01c13f6b4ea669b",
     "checks/scripts/check-determinism.ts": "0b8f57880899411d23859fd1b16deced8eaf95959f4f7db74624af276ec22c22",
     "checks/scripts/check-lock.ts": "b34eb2e0e36e1fc00f8e41a6eb9d2816c4a63c5d70ee1dc87e27c7443a4aec02",
