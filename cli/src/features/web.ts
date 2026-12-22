@@ -1,0 +1,40 @@
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { editPackage } from "../package-json.js";
+import { type Feature, inPackage } from "./feature.js";
+
+const TEMPLATE_NAME = "dstack-app";
+
+export const web: Feature = {
+  name: "web",
+  title: "Web app",
+  summary: "A web app in apps/web that calls the actions through the generated client (--web tanstack|next)",
+  onByDefault: false,
+  files: ({ options }) => [{ from: `cli/templates/web-${options.template ?? "tanstack"}`, to: "apps/web" }],
+  env: () => `# The web app is on port 3000 and passes requests on to the server here. Without a web app, the
+# server has port 3000 itself.
+PORT=3001
+`,
+  scripts: ({ manifest: { runtime } }) => ({
+    "dev:web": inPackage(runtime, "web", "dev"),
+  }),
+  skills: ["frontend-web"],
+  afterAdd: ({ app, manifest }) => {
+    const folder = join(app, "apps/web");
+    editPackage(join(folder, "package.json"), (pkg) => {
+      pkg.name = `@${manifest.name}/web`;
+      pkg.dependencies = { [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies };
+      if (manifest.runtime === "bun") {
+        pkg.scripts = { ...pkg.scripts, typecheck: "bun check" };
+        delete pkg.devDependencies?.tsrs;
+      }
+    });
+    const sources = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) =>
+      /\.(ts|tsx|css|json)$/.test(file),
+    );
+    for (const file of sources) {
+      const path = join(folder, file);
+      writeFileSync(path, readFileSync(path, "utf8").replaceAll(TEMPLATE_NAME, manifest.name));
+    }
+  },
+};

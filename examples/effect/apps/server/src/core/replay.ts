@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Cause, Data, Effect, Exit, Layer, Schema } from "effect";
 import { Workflow, WorkflowEngine } from "effect/workflow";
 import { AppDb } from "../db/client.js";
+import type { Integration } from "./ports.js";
 import { AppActions } from "./workflow.js";
 
 /** A finished run. Saved in workflows/histories/ and replayed in CI. */
@@ -35,6 +36,9 @@ class EndOfHistory extends Data.TaggedError("EndOfHistory")<{}> {}
 const RULE = "Leave this workflow as it was, and make the change in a new workflow with a new name.";
 
 type Execute = Parameters<WorkflowEngine.Encoded["register"]>[1];
+
+/** What a workflow may need. Its steps are not executed, so it can call any integration. */
+type Replayable = Layer.Layer<never, never, WorkflowEngine.WorkflowEngine | AppDb | AppActions | Integration<string>>;
 
 /** An engine that answers each step from the saved run instead of doing the work. */
 function replayEngine(history: WorkflowHistory, length: number) {
@@ -73,16 +77,15 @@ function replayEngine(history: WorkflowHistory, length: number) {
   return { engine, handlers, recorded, position: () => position };
 }
 
-const replayPrefix = Effect.fnUntraced(function* (
-  workflows: Layer.Layer<never, never, WorkflowEngine.WorkflowEngine | AppDb | AppActions>,
-  history: WorkflowHistory,
-  length: number,
-) {
+const replayPrefix = Effect.fnUntraced(function* (workflows: Replayable, history: WorkflowHistory, length: number) {
   const { engine, handlers, recorded, position } = replayEngine(history, length);
   // Steps are never executed, so nothing reads this.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment
   const noDatabase = Layer.succeed(AppDb, {} as AppDb["Service"]);
-  const unused = Layer.mergeAll(noDatabase, Layer.succeed(AppActions, {}));
+  // Nor do steps look up an integration until they execute, so this names them without making any.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const noIntegrations = Layer.empty as Layer.Layer<Integration<string>>;
+  const unused = Layer.mergeAll(noDatabase, noIntegrations, Layer.succeed(AppActions, {}));
   yield* Layer.build(
     workflows.pipe(Layer.provide(Layer.succeed(WorkflowEngine.WorkflowEngine, engine)), Layer.provide(unused)),
   );
@@ -119,9 +122,6 @@ const replayPrefix = Effect.fnUntraced(function* (
 }, Effect.scoped);
 
 /** Replays a saved run from every point at which a deploy could have interrupted it. */
-export const replayHistory = Effect.fn("replayHistory")(function* (
-  workflows: Layer.Layer<never, never, WorkflowEngine.WorkflowEngine | AppDb | AppActions>,
-  history: WorkflowHistory,
-) {
+export const replayHistory = Effect.fn("replayHistory")(function* (workflows: Replayable, history: WorkflowHistory) {
   for (let length = 0; length <= history.steps.length; length += 1) yield* replayPrefix(workflows, history, length);
 });

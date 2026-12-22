@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
 import { Effect, Layer, ManagedRuntime, Schema } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
@@ -47,8 +48,22 @@ const actions = actionRegistry([
 ]);
 
 const vendor = defineIntegration("vendor", {
-  ping: method({ deadline: "1 second", key: (id: string) => `ping:${id}`, run: (id) => Effect.succeed({ id }) }),
+  ping: method({
+    deadline: "1 second",
+    key: (id: string) => `ping:${id}`,
+    run: (id) => Effect.as(HttpClient.get("https://vendor.example/ping"), { id }),
+  }),
 });
+
+/** The headers of the last request to the vendor, which answers without a network. */
+let sent: Readonly<Record<string, string | undefined>> = {};
+const vendorClient = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make((request) => {
+    sent = request.headers;
+    return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("ok")));
+  }),
+);
 
 const descendants = (spans: ReadableSpan[], parent: ReadableSpan): ReadableSpan[] => {
   const direct = spans.filter((candidate) => candidate.parentSpanContext?.spanId === parent.spanContext().spanId);
@@ -58,7 +73,14 @@ const descendants = (spans: ReadableSpan[], parent: ReadableSpan): ReadableSpan[
 const exporter = new InMemorySpanExporter();
 // The memory engine stands in for workflows, which the runner needs when that feature is on.
 const start = (url: string) =>
-  ManagedRuntime.make(Layer.mergeAll(databaseLayer(url), WorkflowEngine.layerMemory, tracingLayer({ exporter })));
+  ManagedRuntime.make(
+    Layer.mergeAll(
+      databaseLayer(url),
+      WorkflowEngine.layerMemory,
+      tracingLayer({ exporter }),
+      vendor.layer.pipe(Layer.provide(vendorClient)),
+    ),
+  );
 
 describe("tracing", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
@@ -117,11 +139,16 @@ describe("tracing", () => {
     expect(row?.traceId).toBe(action?.spanContext().traceId);
   });
 
-  it("puts an integration call under the span that made it", async () => {
+  it("puts an integration call under the span that made it, and passes the trace on to the vendor", async () => {
     exporter.reset();
     await runtime.runPromise(vendor.ping("x").pipe(Effect.withSpan("step")));
     const spans = exporter.getFinishedSpans();
     const step = spans.find((candidate) => candidate.name === "step");
-    expect(descendants(spans, step ?? spans[0]!).map((child) => child.name)).toEqual(["integration vendor.ping"]);
+    expect(descendants(spans, step ?? spans[0]!).map((child) => child.name)).toEqual([
+      "integration vendor.ping",
+      "GET",
+    ]);
+    const request = spans.find((candidate) => candidate.name === "GET")?.spanContext();
+    expect(sent.traceparent).toBe(`00-${step?.spanContext().traceId}-${request?.spanId}-01`);
   });
 });
