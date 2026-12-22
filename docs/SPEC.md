@@ -410,6 +410,20 @@ Besides code and packages, a feature can bring:
 - **A service** in `compose.yaml`, such as a mail catcher, and **a `dev:` script**. `dev` starts both. If `DATABASE_URL` is a Postgres of your own, it starts every service but Postgres.
 - **Other features** that it requires. Adding it adds them, and they cannot be removed before it.
 
+### Updates
+
+`dstack update` brings an app up to the latest dstack and keeps the app's own changes. `dstack.json` records the `version` the app is up to date with, which is a commit of dstack. The update makes the app twice, with that version and with the latest, and git merges what differs into the app. It needs everything committed, and leaves its changes staged for you to check and commit. `git reset --merge` undoes them until then.
+
+- **Clashes:** where you and dstack changed the same lines, or one deleted what the other changed, it is a git conflict and the summary names the file. A file you both changed in different places is merged and named too.
+- **Yours for good:** `README.md` and the sample home page are never updated.
+- **`package.json`** is merged entry by entry, so only the same entry can clash.
+- **`generated/`** is left alone. Run `spec:generate` after.
+- **`checks/`** is merged, and the lock written again. A check that was changed without `dstack lock` still fails.
+- **`.env`** is left alone. The summary names new settings.
+- **Migrations** from dstack arrive in `migrations/dstack/` and the features' folders, and run when the server next starts.
+
+An app with no `version` is compared with past versions, and you confirm the closest or name one with `--from`. When unsure, go for the older: starting too late leaves out fixes without a word. `dstack add` refuses an app that is behind, because new code may not fit it.
+
 ### Observability
 
 - Every server writes JSON lines, one object each: `time`, `level`, `message` and fields. Info goes to stdout, warnings and errors to stderr. `core/log.ts` writes them; Effect's own logs go through it too.

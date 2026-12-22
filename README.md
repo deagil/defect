@@ -65,7 +65,7 @@ npx --allow-git=root github:deagil/stack new --name my-app --web tanstack --runt
 | `--dir`          | Where to put it                                                | the name   |
 | `--yes`          | Take the defaults for the rest, and ask nothing                | off        |
 
-Features can change later: run the same command in the app's folder with `add workflows`, `remove workflows`, or `features` for the list.
+Features can change later: run the same command in the app's folder with `add workflows`, `remove workflows`, or `features` for the list. `update` brings an app up to the latest dstack, and keeps what you changed.
 
 ## The framework
 
@@ -232,14 +232,14 @@ Underneath: Effect 4.2 for HTTP, schemas and workflows, Drizzle on Postgres, and
 
 ## Working on dstack
 
-| Path               | What it is                                                           |
-| ------------------ | -------------------------------------------------------------------- |
-| `backends/effect/` | The server every app starts from                                     |
-| `examples/effect/` | The invoice app, mostly copied from the backend                      |
-| `checks/`          | The checks copied into every app                                     |
-| `cli/`             | `dstack new`, `add`, `remove` and `features`, and the web templates  |
-| `.agents/skills/`  | Instructions for agents: `dstack-core`, `backend-effect`, and others |
-| `plugins/`         | Written recipes for billing, AI chat and docs. Not installable yet   |
+| Path               | What it is                                                                    |
+| ------------------ | ----------------------------------------------------------------------------- |
+| `backends/effect/` | The server every app starts from                                              |
+| `examples/effect/` | The invoice app, mostly copied from the backend                               |
+| `checks/`          | The checks copied into every app                                              |
+| `cli/`             | `dstack new`, `add`, `remove`, `features` and `update`, and the web templates |
+| `.agents/skills/`  | Instructions for agents: `dstack-core`, `backend-effect`, and others          |
+| `plugins/`         | Written recipes for billing, AI chat and docs. Not installable yet            |
 
 Many files are copies. Change the source, never the copy:
 
