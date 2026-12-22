@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
 import { Schema } from "effect";
-import { conflict, defineAction, notFound } from "../core/action.js";
-import { invoices } from "../db/schema.js";
+import { defineAction } from "../core/action.js";
+import { emit } from "../core/context.js";
+import { NotFound } from "../core/failures.js";
+import { InvoiceInWrongStatus, Invoices } from "../services/invoices.js";
 
 export const invoicesCancel = defineAction({
   name: "invoices.cancel",
@@ -12,15 +13,12 @@ export const invoicesCancel = defineAction({
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString }),
   output: Schema.Struct({ invoiceId: Schema.String, status: Schema.Literal("cancelled") }),
   events: ["invoices.cancelled"],
-  handler: function* (ctx, input) {
-    const thisInvoice = eq(invoices.id, input.invoiceId);
-    const [invoice] = yield* ctx.db.select().from(invoices).where(thisInvoice).for("update");
-    if (!invoice) return yield* notFound("Invoice", input.invoiceId);
-    if (invoice.status !== "open" && invoice.status !== "approved") {
-      return yield* conflict(`Invoice ${invoice.id} is already ${invoice.status}`);
-    }
-    yield* ctx.db.update(invoices).set({ status: "cancelled" }).where(thisInvoice);
-    ctx.emit("invoices.cancelled", { invoiceId: invoice.id });
-    return { invoiceId: invoice.id, status: "cancelled" as const };
+  errors: [InvoiceInWrongStatus, NotFound],
+  handler: function* (input) {
+    const invoices = yield* Invoices;
+    const { id } = yield* invoices.lockIn(input.invoiceId, ["open", "approved"]);
+    yield* invoices.update(id, { status: "cancelled" });
+    yield* emit("invoices.cancelled", { invoiceId: id });
+    return { invoiceId: id, status: "cancelled" as const };
   },
 });

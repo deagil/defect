@@ -30,11 +30,58 @@ An action declares:
 - `kind`: `read` or `write`
 - `auth`: `public`, or `session` with the `permission` the actor must hold
 - input and output schemas. Output is checked, and fields outside the schema are dropped
+- the errors it may fail with, beyond the usual ones
 - the events it may emit
 - fields to `redact` from the action log
 - a handler: a generator function that `defineAction` wraps in `Effect.fn(name)`. A handler that yields nothing may return an Effect instead.
 
-In a session action `ctx.actorId` is a string: the runner refuses the call before the handler runs if there is no actor. `notFound("Invoice", id)` and `conflict(message)` give the standard errors with consistent messages (yield them). They do not take the lock: `.for("update")` stays in the handler.
+The handler is ordinary Effect code. It receives the input and asks for the rest:
+
+```ts
+handler: function* ({ invoiceId }) {
+  const invoices = yield* Invoices; // a service of the app
+  const actor = yield* CurrentActor;
+  const { id } = yield* invoices.lockIn(invoiceId, ["open"]);
+  yield* invoices.update(id, { status: "approved", approvedBy: actor.id });
+  yield* emit("invoices.approved", { invoiceId: id });
+  return { invoiceId: id };
+},
+```
+
+### What a handler can ask for
+
+The runner provides these for one call (`core/context.ts`):
+
+| Service                   | In              | What it is                                                                 |
+| ------------------------- | --------------- | -------------------------------------------------------------------------- |
+| `ReadDb`                  | every action    | The database for reading, inside the call's transaction                    |
+| `Db`                      | writes          | The same, with writes, each kept in the change log                         |
+| `CurrentActor`            | session actions | The caller's `id`, never empty: the runner refuses a call without an actor |
+| `CurrentRequest`          | every action    | The request id, the idempotency key, and an actor id that may be null      |
+| `emit(event, payload)`    | writes          | Stores a domain event with the write                                       |
+| `startWorkflow(flow, in)` | writes          | Starts a workflow if the write commits. Part of the `workflows` feature    |
+
+Asking for something this kind of action does not have, such as `Db` in a read, does not compile. Neither does asking for `AppDb`, the raw client, which has no transaction and no change log.
+
+Logic that several actions or workflows share goes in a service of the app, in `services/`: a `Context.Service` class with a layer, merged into `ServicesLive` in `services/index.ts`. The server does not compile while a service that something uses is missing there. A service's methods can use `Db` and the others above, and then only work inside an action.
+
+### Errors
+
+An action lists every way it can say no that a caller could act on, in `errors`. A handler that fails with anything else does not compile.
+
+```ts
+export class InvoiceInWrongStatus extends Schema.TaggedError<InvoiceInWrongStatus, { readonly brand: unique symbol }>()(
+  "InvoiceInWrongStatus",
+  { message: Schema.String, invoiceId: Schema.String, status: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+```
+
+- The caller gets `{ code: "InvoiceInWrongStatus", message, details: { invoiceId, status } }` with that HTTP status, or 409 if none is given. OpenAPI and the client have the type, and the MCP tool's description names it.
+- dstack's own are in `core/failures.ts`: `NotFound` (yield `notFound("Invoice", id)`), `Conflict`, `Forbidden` and `InvalidInput`. Callers see them as `not_found`, `conflict`, `forbidden` and `invalid_input`. The last two can come from the runner in any action, so they need no declaring.
+- A failed query needs no declaring either. It is not the caller's fault, so it is reported and they get `internal`.
+- `redact` covers the fields of errors in the logs. The caller still gets them.
+- In `actions/` and `services/`, `Effect.orDie`, `Effect.die` and promise wrappers such as `Effect.promise` are lint errors, because each hides a failure from this list.
 
 Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `llms.txt` are projections of that list. Adding a capability means adding an action. Adding a surface means calling the action runner.
 
@@ -54,7 +101,7 @@ On every call it:
 6. Commits one `action_log` row, the `change_log` rows, any `event_log` rows, the runs it started in `workflow_runs`, and the idempotency key with the write.
 7. Records failed and forbidden writes in `action_log` after the rollback. Rejected input is not recorded. Reads are recorded only with `auditRead`. The action log only ever holds validated input, without undeclared fields.
 
-Handlers write through `ctx.db`, which logs every inserted, updated, and deleted row itself. A table needs a primary key to be written this way, and updates and deletes need a `where`.
+Handlers write through `Db`, which logs every inserted, updated, and deleted row itself. A table needs a primary key to be written this way, and updates and deletes need a `where`.
 
 ### Redaction
 
@@ -79,7 +126,7 @@ Every call names how it arrived (`via`) and, through `action_log.actor_id`, the 
 
 ### Platform tables
 
-dstack's tables live in the `dstack` Postgres schema and better-auth's (`user`, `session`, `account`, `verification`) in `auth`. App tables stay in `public`; the first migration pins the database's `search_path` to `public`, so a role named `dstack` still creates them there. Only the runner writes `dstack.*`: `ctx.db` refuses writes to `dstack` and `auth` tables. Apps read the logs through core helpers.
+dstack's tables live in the `dstack` Postgres schema and better-auth's (`user`, `session`, `account`, `verification`) in `auth`. App tables stay in `public`; the first migration pins the database's `search_path` to `public`, so a role named `dstack` still creates them there. Only the runner writes `dstack.*`: `Db` refuses writes to `dstack` and `auth` tables. Apps read the logs through core helpers.
 
 | Table                      | Holds                                                                                                                                                                                                       |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -106,12 +153,12 @@ Unexpected errors go to `dstack.error_log` through `reportError` (`core/errors.t
 - **Where errors are captured:** an action that throws or dies (`source: action`); a failing workflow step (`workflow_step`, with `source_ref` `<run>:<step>`; a refusal from an action is not an error); a failing integration call (`integration`, `<name>.<method>`); a webhook source that throws while verifying (`webhook`); the cleanup timer (`schedule`); and anything nothing else caught (`process`).
 - **Linking:** an error links to its action call through `request_id`, and to its trace through `trace_id`. There are no foreign keys, because some errors have no action call. Link instead of copying: `context` holds extra detail, such as a vendor status code, never an action's input.
 - **Grouping:** `fingerprint` is the error type plus the file and line it was thrown from, so repeats group together in `dstack.error_groups`.
-- **Scrubbing:** values of an action's `redact` fields, and of sensitive columns written through `ctx.db`, are replaced with `"[redacted]"` in `message`, `stack` and `context`, even when the write itself was what failed.
+- **Scrubbing:** values of an action's `redact` fields, and of sensitive columns written through `Db`, are replaced with `"[redacted]"` in `message`, `stack` and `context`, even when the write itself was what failed.
 - **Reading:** `errors.list` is a read action behind the `errors.read` permission, so it is on HTTP and MCP. It returns the groups, or the latest occurrences of one fingerprint.
 
 ### Reading and keeping the logs
 
-- `recordHistory(ctx.db, table, id)` (from `core/logs.ts`) returns a record's changes, newest first, with the action and user behind each. Call it from a read action, so that action's permission decides who may see the history. Sensitive columns are already redacted.
+- `recordHistory(table, id)` (from `core/logs.ts`) returns a record's changes, newest first, with the action and user behind each. Call it from a read action, so that action's permission decides who may see the history. Sensitive columns are already redacted.
 - `src/retention.ts` sets how many days each log, the error log and the idempotency keys are kept. Every server runs a cleanup timer from `core/logs.ts`, a minute after it starts and then daily, which deletes older rows in batches. A transaction-scoped advisory lock lets one server clean up at a time; the others skip that run. The tables are not partitioned; a high-volume app can partition them itself.
 - `scrubPersonalData({ userId, records })` handles an erasure request: that user's `action_log` rows lose input, result, IP, client and the link to them, and `change_log` loses `before` and `after` for the records named.
 
@@ -121,14 +168,17 @@ Allowed direction:
 
 ```
 surfaces  -> actions -> workflows -> integrations
-surfaces, actions, workflows, integrations -> core -> db
-actions -> db (schema only)
+actions, workflows -> services
+surfaces, actions, services, workflows, integrations -> core -> db
+actions, services -> db (schema only)
 ```
 
 Forbidden:
 
 - `actions` importing `integrations`. A write holds a database transaction open, and a remote call cannot be rolled back. Start a workflow and call the vendor from a step.
-- `workflows` importing `actions` or `db`. They change data with `ctx.runAction`.
+- `services` importing `actions`, `surfaces`, `integrations` or `workflows`. They run inside an action, so the same reasons hold.
+- `actions` or `services` importing the database client. They get the database from the runner.
+- `workflows` importing `actions` or `db`. They change data with `actionStep`.
 - `surfaces` importing `integrations` or `workflows`
 - `core` importing the app
 - vendor SDKs, HTTP clients, or `fetch` anywhere but `integrations/`
@@ -154,7 +204,7 @@ Checks keep vendor calls on this primitive:
 
 ## 6. Durable workflows
 
-Workflows are the `workflows` feature, off by default: `dstack new --with workflows` or `dstack add workflows`. Without it the app has no `workflows/` folder, no engine at boot, no replay check, and `ctx.startWorkflow` is not in the types.
+Workflows are the `workflows` feature, off by default: `dstack new --with workflows` or `dstack add workflows`. Without it the app has no `workflows/` folder, no engine at boot, no replay check, and there is no `startWorkflow`.
 
 Workflows live in `workflows/`. Steps may run again after a crash, so each must be idempotent. Workflow code does not read the clock or a random source outside a step.
 
@@ -171,7 +221,7 @@ defineWorkflow({
 });
 ```
 
-- `ctx.startWorkflow(workflow, input)` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts. A run with the same `key` never starts twice.
+- `startWorkflow(workflow, input)` in an action starts a workflow in the same transaction as the write. If the action rolls back, the workflow never starts. A run with the same `key` never starts twice.
 - `key` may be left out only by a workflow that runs on a schedule alone. Its runs are then identified by their input.
 - Permissions are declared once, on the workflow. Every action it runs is granted those and no others, with the actor `workflow:<name>`.
 
@@ -214,7 +264,7 @@ No surface contains a business rule.
 | `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it |
 | `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                    |
 | `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                     |
-| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `ctx.startWorkflow`             |
+| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                 |
 | `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill   |
 
 A feature owns whole files, plus regions of shared files marked like this:
@@ -270,13 +320,13 @@ This app is multi-tenant, chosen when it was made with `dstack new --multi-tenan
 orgId: text("org_id").notNull().references(() => organisation.id, { onDelete: "cascade" }),
 ```
 
-**`ctx.db` is limited to the caller's organisation** (`core/tenancy.ts`), so a handler never mentions `org_id`:
+**`Db` and `ReadDb` are limited to the caller's organisation** (`core/tenancy.ts`), so a handler never mentions `org_id`:
 
 - Every query, join, update and delete gets the `org_id` filter. Every insert gets the id. Naming another organisation, or moving a row to one, throws.
 - `user` shows only the organisation's members, and `organisation` only itself. A table without `org_id`, such as `auth.session`, cannot be read at all.
 - `rightJoin`, `fullJoin`, `crossJoin` and lateral joins throw, because their rows cannot be limited. Use `innerJoin` or `leftJoin`.
-- A raw `` sql`...` `` fragment is not looked into. Do not put a subquery in one: build it with `ctx.db`.
-- A foreign key only checks that the row exists. When an id comes from the input, read that row through `ctx.db` before pointing at it.
+- A raw `` sql`...` `` fragment is not looked into. Do not put a subquery in one: build it with `Db`.
+- A foreign key only checks that the row exists. When an id comes from the input, read that row through `Db` before pointing at it.
 
 **Which organisation a call acts in** is decided by the surface and checked against `auth.member` every time: the `x-dstack-org` header (an id), then the session's active organisation (`POST /api/auth/organization/set-active`), then the only one the person belongs to. With none, a session action is `forbidden`. An MCP client signed in with OAuth has no session, so someone in several organisations sets the header in the client. Handlers read it as `ctx.orgId`. A public action has no organisation and cannot use an organisation's tables.
 

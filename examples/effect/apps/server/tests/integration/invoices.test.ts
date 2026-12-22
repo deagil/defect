@@ -89,6 +89,15 @@ describe("approving and paying an invoice", () => {
     const id = await addInvoice();
     const answers = await Promise.all([approve(id, alice), approve(id, bob)]);
     expect(answers.map((answer) => answer.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+    const refused = answers.find((answer) => answer.status === 409);
+    expect(refused?.body).toEqual({
+      ok: false,
+      error: {
+        code: "InvoiceInWrongStatus",
+        message: `Invoice ${id} is approved, not open`,
+        details: { invoiceId: id, status: "approved" },
+      },
+    });
     await waitUntilPaid(id);
     expect(provider.charges() - chargesBefore).toBe(1);
   });
@@ -132,7 +141,7 @@ describe("approving and paying an invoice", () => {
     await until(async () => Boolean((await problemOf(id))?.payment_note));
     expect(await problemOf(id)).toEqual({
       status: "cancelled",
-      payment_note: expect.stringMatching(/^Charge ch_\d+ refunded as re_\d+: Invoice .* is not waiting for payment$/),
+      payment_note: expect.stringMatching(/^Charge ch_\d+ refunded as re_\d+: Invoice .* is cancelled, not approved$/),
     });
     expect(provider.refunds() - refundsBefore).toBe(1);
   });

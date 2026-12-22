@@ -1,18 +1,12 @@
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
-import { Effect, Layer, ManagedRuntime, Schema } from "effect";
+import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import {
-  type ActionDef,
-  actionRegistry,
-  defineAction,
-  failure,
-  type Handler,
-  type RunRequest,
-  type WriteContext,
-} from "../../src/core/action.js";
+import { actionRegistry, defineAction, type RunRequest } from "../../src/core/action.js";
+import { CurrentActor, Db, emit, ReadDb } from "../../src/core/context.js";
+import { Conflict, httpStatus, NotFound } from "../../src/core/failures.js";
 import { ok } from "../../src/core/result.js";
 import { declaredPermissions, syncAccess } from "../../src/core/access.js";
 import { installErrorLog, reportError } from "../../src/core/errors.js";
@@ -24,7 +18,7 @@ import { recordTableName } from "../../src/core/tracked-db.js";
 // dstack:feature workflows
 import { Fiber } from "effect";
 import { TestClock } from "effect/testing";
-import { actionStep, AppActions, defineWorkflow, step, StepFault } from "../../src/core/workflow.js";
+import { actionStep, appActions, defineWorkflow, step, StepFault } from "../../src/core/workflow.js";
 // dstack:end workflows
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
@@ -60,21 +54,36 @@ const Positive = Schema.Struct({ amount: Schema.Finite.check(Schema.isGreaterTha
 
 let handlerRuns = 0;
 
-const write = (name: string, handler: Handler<WriteContext<string>, typeof Input, typeof Output>) =>
-  defineAction({
-    name,
-    kind: "write",
-    auth: "session",
-    permission: "items.write",
-    description: name,
-    input: Input,
-    output: Output,
-    events: ["items.changed"],
-    redact: ["secret"],
-    handler,
-  });
+const Writing = {
+  kind: "write",
+  auth: "session",
+  permission: "items.write",
+  input: Input,
+  output: Output,
+  errors: [Conflict, NotFound],
+  events: ["items.changed"],
+  redact: ["secret"],
+} as const;
 
-const list: ActionDef[] = [
+/** An error of the app's own, with a field that must not reach the log. */
+class TooMany extends Schema.TaggedError<TooMany, { readonly brand: unique symbol }>()(
+  "TooMany",
+  { message: Schema.String, limit: Schema.Finite, secret: Schema.String },
+  { httpApiStatus: 422 },
+) {}
+
+/** A service of the app's own. Its layer is built once, and its methods work inside each call's transaction. */
+class Limits extends Context.Service<
+  Limits,
+  { readonly check: (amount: number, secret: string) => Effect.Effect<void, TooMany> }
+>()("test/Limits") {
+  static readonly layer = Layer.succeed(Limits, {
+    check: (amount, secret) =>
+      amount > 10 ? Effect.fail(new TooMany({ message: "At most 10", limit: 10, secret })) : Effect.void,
+  });
+}
+
+const actions = actionRegistry([
   defineAction({
     name: "items.publicAdd",
     kind: "write",
@@ -82,12 +91,14 @@ const list: ActionDef[] = [
     description: "A write anyone can call.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ amount: Schema.Finite, receipt: Schema.String }),
-    handler: function* (ctx, input) {
+    errors: [NotFound],
+    handler: function* (input) {
+      const db = yield* Db;
       handlerRuns += 1;
       const where = eq(items.id, input.id);
-      const [row] = yield* ctx.db.select().from(items).where(where).for("update");
-      if (!row) return yield* failure("not_found", "no such item");
-      yield* ctx.db
+      const [row] = yield* db.select().from(items).where(where).for("update");
+      if (!row) return yield* new NotFound({ message: "no such item" });
+      yield* db
         .update(items)
         .set({ amount: row.amount + 1 })
         .where(where);
@@ -103,53 +114,105 @@ const list: ActionDef[] = [
     input: Schema.Struct({ id: Schema.String, secret: Schema.String }),
     output: Schema.Struct({ id: Schema.String, token: Schema.String }),
     redact: ["secret", "token"],
-    handler: function* (ctx, input) {
-      yield* ctx.db.delete(vault).where(eq(vault.id, input.id));
-      yield* ctx.db.insert(vault).values({ id: input.id, secret: input.secret });
-      yield* ctx.db
+    handler: function* (input) {
+      const db = yield* Db;
+      yield* db.delete(vault).where(eq(vault.id, input.id));
+      yield* db.insert(vault).values({ id: input.id, secret: input.secret });
+      yield* db
         .update(vault)
         .set({ secret: `${input.secret}!` })
         .where(eq(vault.id, input.id));
       return { id: input.id, token: `token-for-${input.secret}` };
     },
   }),
-  write("items.add", function* (ctx, input) {
-    handlerRuns += 1;
-    const where = eq(items.id, input.id);
-    const [row] = yield* ctx.db.select().from(items).where(where).for("update");
-    if (!row) return yield* failure("not_found", "no such item");
-    const amount = row.amount + (input.amount ?? 1);
-    yield* ctx.db.update(items).set({ amount }).where(where);
-    ctx.emit("items.changed", { id: input.id });
-    return { amount };
+  defineAction({
+    ...Writing,
+    name: "items.add",
+    description: "items.add",
+    handler: function* (input) {
+      const db = yield* Db;
+      handlerRuns += 1;
+      const where = eq(items.id, input.id);
+      const [row] = yield* db.select().from(items).where(where).for("update");
+      if (!row) return yield* new NotFound({ message: "no such item" });
+      const amount = row.amount + (input.amount ?? 1);
+      yield* db.update(items).set({ amount }).where(where);
+      yield* emit("items.changed", { id: input.id });
+      return { amount };
+    },
   }),
-  write("items.writeThenFail", function* (ctx, input) {
-    yield* ctx.db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
-    return yield* failure("conflict", "changed my mind");
+  defineAction({
+    ...Writing,
+    name: "items.writeThenFail",
+    description: "items.writeThenFail",
+    handler: function* (input) {
+      const db = yield* Db;
+      yield* db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
+      return yield* new Conflict({ message: "changed my mind" });
+    },
   }),
-  write("items.throws", function* (ctx, input) {
-    yield* ctx.db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
-    return yield* Effect.die(new Error("secret detail"));
+  defineAction({
+    ...Writing,
+    name: "items.throws",
+    description: "items.throws",
+    handler: function* (input) {
+      const db = yield* Db;
+      yield* db.update(items).set({ amount: 99 }).where(eq(items.id, input.id));
+      return yield* Effect.die(new Error("secret detail"));
+    },
   }),
-  write("items.replace", function* (ctx, input) {
-    yield* ctx.db.delete(items).where(eq(items.id, input.id));
-    yield* ctx.db.insert(items).values({ id: input.id, amount: 5 });
-    return { amount: 5 };
+  defineAction({
+    ...Writing,
+    name: "items.replace",
+    description: "items.replace",
+    handler: function* (input) {
+      const db = yield* Db;
+      yield* db.delete(items).where(eq(items.id, input.id));
+      yield* db.insert(items).values({ id: input.id, amount: 5 });
+      return { amount: 5 };
+    },
   }),
-  write("vault.leaks", function* (ctx, input) {
-    yield* ctx.db.insert(vault).values({ id: input.id, secret: `${input.secret ?? ""}-kept` });
-    return yield* Effect.die(new Error(`could not keep ${input.secret ?? ""} as ${input.secret ?? ""}-kept`));
+  defineAction({
+    ...Writing,
+    name: "vault.leaks",
+    description: "vault.leaks",
+    handler: function* (input) {
+      const db = yield* Db;
+      yield* db.insert(vault).values({ id: input.id, secret: `${input.secret ?? ""}-kept` });
+      return yield* Effect.die(new Error(`could not keep ${input.secret ?? ""} as ${input.secret ?? ""}-kept`));
+    },
   }),
-  write("items.writesLog", function* (ctx) {
-    yield* ctx.db.insert(eventLog).values({ id: crypto.randomUUID(), createdAt: new Date(), name: "forged" });
-    return { amount: 1 };
-  }),
-  write("items.undeclaredEvent", (ctx) =>
-    Effect.sync(() => {
-      ctx.emit("items.other", {});
+  defineAction({
+    ...Writing,
+    name: "items.writesLog",
+    description: "items.writesLog",
+    handler: function* () {
+      const db = yield* Db;
+      yield* db.insert(eventLog).values({ id: crypto.randomUUID(), createdAt: new Date(), name: "forged" });
       return { amount: 1 };
-    }),
-  ),
+    },
+  }),
+  defineAction({
+    ...Writing,
+    name: "items.undeclaredEvent",
+    description: "items.undeclaredEvent",
+    handler: () => emit("items.other", {}).pipe(Effect.as({ amount: 1 })),
+  }),
+  defineAction({
+    ...Writing,
+    name: "items.limited",
+    description: "Uses a service, and an error with a status and fields of its own.",
+    errors: [TooMany],
+    handler: function* (input) {
+      const db = yield* Db;
+      const limits = yield* Limits;
+      const actor = yield* CurrentActor;
+      const amount = input.amount ?? 1;
+      yield* db.update(items).set({ amount }).where(eq(items.id, input.id));
+      yield* limits.check(amount, `${actor.id}'s ${input.secret ?? ""}`);
+      return { amount };
+    },
+  }),
   defineAction({
     name: "items.history",
     kind: "read",
@@ -158,8 +221,8 @@ const list: ActionDef[] = [
     description: "An item's history.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ ops: Schema.Array(Schema.String), actors: Schema.Array(Schema.NullOr(Schema.String)) }),
-    handler: function* (ctx, input) {
-      const history = yield* recordHistory(ctx.db, items, input.id);
+    handler: function* (input) {
+      const history = yield* recordHistory(items, input.id);
       return { ops: history.map((entry) => entry.op), actors: history.map((entry) => entry.actorId) };
     },
   }),
@@ -179,13 +242,13 @@ const list: ActionDef[] = [
     description: "Tries to write from a read.",
     input: Schema.Struct({}),
     output: Output,
-    handler: function* (ctx) {
-      const [row] = yield* ctx.db.select({ amount: sql<number>`nextval('items_seq')::int` }).from(items);
+    handler: function* () {
+      const db = yield* ReadDb;
+      const [row] = yield* db.select({ amount: sql<number>`nextval('items_seq')::int` }).from(items);
       return { amount: row?.amount ?? 0 };
     },
   }),
-];
-const actions = actionRegistry(list);
+]);
 
 /** Every call throws from the same line, so every error has the same fingerprint. */
 const sameFailure = () => new Error("same failure");
@@ -199,7 +262,8 @@ const vendor = defineIntegration("vendor", {
 });
 
 const connect = (pool: ReturnType<typeof createPool>) => drizzle({ client: pool });
-const start = (url: string) => ManagedRuntime.make(Layer.merge(databaseLayer(url), WorkflowEngine.layerMemory));
+const start = (url: string) =>
+  ManagedRuntime.make(Layer.mergeAll(databaseLayer(url), WorkflowEngine.layerMemory, Limits.layer));
 
 const request = (key: string | null, actorId: string | null, more: Partial<RunRequest>): RunRequest => ({
   actorId,
@@ -313,6 +377,20 @@ describe("runAction", () => {
     expect(await amountOf("one")).toBe(1);
     expect(await db.select().from(changeLog)).toHaveLength(0);
     expect(await db.select().from(actionLog)).toMatchObject([{ action: name, result: { ok: false } }]);
+  });
+
+  it("rolls back and logs once when a handler fails with an error of its own", async () => {
+    const result = await run("items.limited", { id: "one", amount: 11, secret: "hunter2" });
+    const error = { code: "TooMany", message: "At most 10", details: { limit: 10, secret: "alice's hunter2" } };
+    expect(result).toEqual({ ok: false, error });
+    expect(httpStatus(result, actions["items.limited"]?.errors)).toBe(422);
+    expect(await amountOf("one")).toBe(1);
+    expect(await db.select().from(changeLog)).toHaveLength(0);
+    expect(await db.select().from(errorLog)).toHaveLength(0);
+    const logged = { ...error, details: { limit: 10, secret: "[redacted]" } };
+    expect(await db.select().from(actionLog)).toMatchObject([
+      { action: "items.limited", ok: false, errorCode: "TooMany", result: { ok: false, error: logged } },
+    ]);
   });
 
   it("replays a stored result without running again", async () => {
@@ -649,7 +727,7 @@ describe("actionStep", () => {
   it("returns what the action returned, and grants the workflow's permissions", async () => {
     const layer = addInWorkflow.layer.pipe(
       Layer.provideMerge(WorkflowEngine.layerMemory),
-      Layer.provide(Layer.succeed(AppActions, actions)),
+      Layer.provide(appActions(actions).pipe(Layer.provide(Limits.layer))),
       Layer.provideMerge(databaseLayer(database.url)),
     );
     const runtime = ManagedRuntime.make(layer);
@@ -663,7 +741,7 @@ describe("actionStep", () => {
     const runtime = ManagedRuntime.make(
       repeating.layer.pipe(
         Layer.provideMerge(WorkflowEngine.layerMemory),
-        Layer.provide(Layer.succeed(AppActions, actions)),
+        Layer.provide(appActions(actions).pipe(Layer.provide(Limits.layer))),
         Layer.provideMerge(databaseLayer(database.url)),
       ),
     );
@@ -676,7 +754,7 @@ describe("actionStep", () => {
     // The retries take 15 seconds. The test clock passes them at once.
     const layer = failing.layer.pipe(
       Layer.provideMerge(WorkflowEngine.layerMemory),
-      Layer.provide(Layer.succeed(AppActions, actions)),
+      Layer.provide(appActions(actions).pipe(Layer.provide(Limits.layer))),
       Layer.provide(databaseLayer(database.url)),
       Layer.provideMerge(TestClock.layer()),
     );
@@ -699,7 +777,7 @@ describe("actionStep", () => {
     const runtime = ManagedRuntime.make(
       flaky.layer.pipe(
         Layer.provideMerge(WorkflowEngine.layerMemory),
-        Layer.provide(Layer.succeed(AppActions, actions)),
+        Layer.provide(appActions(actions).pipe(Layer.provide(Limits.layer))),
         Layer.provideMerge(databaseLayer(database.url)),
       ),
     );
@@ -716,7 +794,7 @@ describe("actionStep", () => {
   it("logs each step as acting for the user who started the run", async () => {
     const layer = addInWorkflow.layer.pipe(
       Layer.provideMerge(WorkflowEngine.layerMemory),
-      Layer.provide(Layer.succeed(AppActions, actions)),
+      Layer.provide(appActions(actions).pipe(Layer.provide(Limits.layer))),
       Layer.provideMerge(databaseLayer(database.url)),
     );
     const runtime = ManagedRuntime.make(layer);

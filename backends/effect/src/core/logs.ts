@@ -3,17 +3,23 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { Cause, Clock, Effect, Layer, Schedule } from "effect";
 import { AppDb } from "../db/client.js";
 import { actionLog, changeLog, errorLog, eventLog, idempotencyKeys, workflowRuns } from "../db/platform-schema.js";
+import { ReadDb } from "./context.js";
 import { reportError } from "./errors.js";
-import { type Executor, type ReadDb, recordTableName } from "./tracked-db.js";
+import { type Executor, recordTableName } from "./tracked-db.js";
 
 /**
  * A record's changes, newest first. Yield it from a read action, whose permission decides who may
- * see the history: `yield* recordHistory(ctx.db, invoices, input.invoiceId)`.
+ * see the history: `yield* recordHistory(invoices, input.invoiceId)`.
  * Sensitive columns are already "[redacted]" in `before` and `after`.
  * @public Apps call this from their actions.
  */
-export function recordHistory(db: ReadDb, table: PgTable, recordId: string, options: { limit?: number } = {}) {
-  return db
+export const recordHistory = Effect.fn("recordHistory")(function* (
+  table: PgTable,
+  recordId: string,
+  options: { limit?: number } = {},
+) {
+  const db = yield* ReadDb;
+  return yield* db
     .select({
       createdAt: changeLog.createdAt,
       op: changeLog.op,
@@ -28,7 +34,7 @@ export function recordHistory(db: ReadDb, table: PgTable, recordId: string, opti
     .where(and(eq(changeLog.recordTable, recordTableName(table)), eq(changeLog.recordId, recordId)))
     .orderBy(desc(changeLog.createdAt), desc(changeLog.id))
     .limit(options.limit ?? 100);
-}
+});
 
 /** How long each log keeps its rows, in days. */
 export type Retention = {

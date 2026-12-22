@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { actions } from "../actions/index.js";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import { type JsonSchema, typedClient } from "./generate-client.js";
+import { type ErrorClass, ownErrors } from "./failures.js";
 import { jsonSchema } from "./json-schema.js";
 import { errorStatus } from "./result.js";
 
@@ -18,20 +19,66 @@ const statusText: Record<number, string> = {
   403: "Missing permission",
   404: "Not found",
   409: "Conflict with the current state, or a reused idempotency key",
+  413: "The body is too large",
   500: "Unexpected failure",
   504: "An outbound call timed out",
 };
 
-function errorResponses(): Record<string, unknown> {
-  return Object.fromEntries(
-    [...new Set(Object.values(errorStatus))].map((status) => [
-      String(status),
-      {
-        description: statusText[status],
-        content: { "application/json": { schema: { $ref: "#/components/schemas/Failure" } } },
+type OwnError = { code: string; status: number; details: JsonSchema | null };
+
+const describeErrors = (declared: readonly ErrorClass[]): OwnError[] =>
+  ownErrors(declared).map(({ code, status, details }) => ({
+    code,
+    status,
+    details: details && jsonSchema(details, "output"),
+  }));
+
+function failureSchema({ code, details }: OwnError): unknown {
+  return {
+    type: "object",
+    properties: {
+      ok: { type: "boolean", const: false },
+      error: {
+        type: "object",
+        properties: {
+          code: { type: "string", const: code },
+          message: { type: "string" },
+          ...(details ? { details } : {}),
+        },
+        required: ["code", "message", ...(details ? ["details"] : [])],
       },
-    ]),
+    },
+    required: ["ok", "error"],
+  };
+}
+
+/** Every action can fail in dstack's own ways. The errors it declares are added at their status. */
+function errorResponses(own: OwnError[]): Record<string, unknown> {
+  const common = new Set<number>(Object.values(errorStatus));
+  const statuses = [...new Set([...common, ...own.map((error) => error.status)])].toSorted((a, b) => a - b);
+  return Object.fromEntries(
+    statuses.map((status) => {
+      const matching = own.filter((error) => error.status === status);
+      const schemas = [
+        ...(common.has(status) ? [{ $ref: "#/components/schemas/Failure" }] : []),
+        ...matching.map(failureSchema),
+      ];
+      const names = matching.map((error) => error.code).join(", ");
+      const description = [statusText[status], names].filter(Boolean).join(". Or ");
+      return [
+        String(status),
+        {
+          description,
+          content: { "application/json": { schema: schemas.length === 1 ? schemas[0] : { anyOf: schemas } } },
+        },
+      ];
+    }),
   );
+}
+
+/** Tools list no errors in MCP, so the description says which ones to expect. */
+function toolDescription(description: string, own: OwnError[]): string {
+  return own.length > 0 ? `${description} Can fail with: ${own.map((error) => error.code).join(", ")}.` : description;
 }
 
 function toolInput(input: JsonSchema, isWrite: boolean): JsonSchema {
@@ -61,6 +108,7 @@ export function generate(): void {
   const events = new Set<string>();
 
   for (const action of actionList) {
+    const own = describeErrors(action.errors);
     paths[`/actions/${action.name}`] = {
       post: {
         operationId: action.name,
@@ -94,13 +142,13 @@ export function generate(): void {
               },
             },
           },
-          ...errorResponses(),
+          ...errorResponses(own),
         },
       },
     };
     tools.push({
       name: action.name,
-      description: action.description,
+      description: toolDescription(action.description, own),
       inputSchema: toolInput(jsonSchema(action.input, "input"), action.kind === "write"),
     });
     for (const event of action.events) events.add(event);
@@ -148,6 +196,11 @@ export function generate(): void {
       `- kind: ${action.kind}`,
       `- auth: ${action.auth}`,
       `- permission: ${action.permission ?? "none"}`,
+      `- errors: ${
+        describeErrors(action.errors)
+          .map((error) => `${error.code} (${error.status})`)
+          .join(", ") || "none of its own"
+      }`,
       `- events: ${action.events.join(", ") || "none"}`,
       "",
     ]),
@@ -175,6 +228,7 @@ export function generate(): void {
         kind: action.kind,
         input: jsonSchema(action.input, "input"),
         output: jsonSchema(action.output, "output"),
+        errors: describeErrors(action.errors),
       })),
       Object.keys(errorStatus),
     ),

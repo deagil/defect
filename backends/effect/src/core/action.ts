@@ -1,239 +1,182 @@
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Data, Effect, Schema } from "effect";
+import { type Context, Effect, type Layer, Schema } from "effect";
+import type { databaseLayer } from "../db/client.js";
 import type { Via } from "../db/platform-schema.js";
+import type { CallServices, CurrentActor, CurrentRequest, Db, Effects, ReadDb } from "./context.js";
+import { assertDistinct, type ErrorClass, type Forbidden, InvalidInput } from "./failures.js";
 import { toJson } from "./json.js";
-import type { ErrorCode } from "./result.js";
-import type { ReadDb, TrackedDb } from "./tracked-db.js";
-// dstack:feature workflows
-import type { WorkflowEngine } from "effect/workflow";
-// dstack:end workflows
 
-/** An expected failure. Yield it from a handler to stop, roll back and tell the caller why. */
-export class ActionFailure extends Data.TaggedError("ActionFailure")<{ code: ErrorCode; message: string }> {}
-
-export function failure(code: ErrorCode, message: string): ActionFailure {
-  return new ActionFailure({ code, message });
-}
-
-/**
- * The standard failure for a record that does not exist: `yield* notFound("Invoice", id)`.
- * @public Apps call this from their actions.
- */
-export function notFound(what: string, id: string): ActionFailure {
-  return failure("not_found", `${what} ${id} was not found`);
-}
-
-/**
- * The standard failure for a record whose state does not allow the change.
- * @public Apps call this from their actions.
- */
-export function conflict(message: string): ActionFailure {
-  return failure("conflict", message);
-}
-
-// dstack:feature workflows
-/** What an action needs in order to start a workflow. `defineWorkflow` makes one. */
-export type WorkflowRef<Input> = {
-  name: string;
-  /** Starts a run, detached, and returns its id. A run with the same key is not started again. */
-  // dstack:multi-tenant
-  start: (input: Input, orgId: string | null) => Effect.Effect<string, never, WorkflowEngine.WorkflowEngine>;
-  // dstack:end multi-tenant
-  // dstack:single-tenant
-  // start: (input: Input) => Effect.Effect<string, never, WorkflowEngine.WorkflowEngine>;
-  // dstack:end single-tenant
-};
-// dstack:end workflows
-
-/** The actor is a string in session actions, because the runner refuses them without one. */
-type BaseContext<Actor> = {
-  actorId: Actor;
-  // dstack:multi-tenant
-  /** The organisation the call acts in. `ctx.db` is limited to it. */
-  orgId: Actor;
-  // dstack:end multi-tenant
-  requestId: string;
-};
-
-export type ReadContext<Actor extends string | null = string | null> = BaseContext<Actor> & { db: ReadDb };
-
-export type WriteContext<Actor extends string | null = string | null> = BaseContext<Actor> & {
-  db: TrackedDb;
-  idempotencyKey: string;
-  /** Stores a domain event in the same transaction. The name must be listed in `events`. */
-  emit: (event: string, payload: unknown) => void;
-  // dstack:feature workflows
-  /** Starts a workflow if, and only if, this action commits. The same workflow key never starts twice. */
-  startWorkflow: <Input>(workflow: WorkflowRef<Input>, input: Input) => Effect.Effect<void>;
-  // dstack:end workflows
-};
-
+type Kind = "read" | "write";
+type Auth = "public" | "session";
 type Codec = Schema.ConstraintCodec<unknown, unknown>;
 
-type Common<I extends Codec, O extends Codec> = {
-  name: string;
-  description: string;
-  input: I;
-  output: O;
-  events?: string[];
-  /** Top-level input and output fields replaced with "[redacted]" in the audit log and the stored replay response. */
-  redact?: string[];
-  /** Reads are not audited unless this is true. Writes are always audited. */
-  auditRead?: boolean;
-};
+/** What the runner provides to a handler, by the kind of action and who may call it. */
+type Provided<K extends Kind, A extends Auth> =
+  | ReadDb
+  | CurrentRequest
+  | (K extends "write" ? Db | Effects : never)
+  | (A extends "session" ? CurrentActor : never);
 
-type Describe<I extends Codec, O extends Codec> = Common<I, O> &
-  ({ auth: "public" } | { auth: "session"; permission: string });
+/** The database without the call's transaction or its change log. Never for handlers. */
+type RawDatabase = Layer.Success<ReturnType<typeof databaseLayer>>;
 
-export type HandlerError = ActionFailure | EffectDrizzleQueryError;
+/** Services this action may not use, such as `Db` in a read. */
+type Missing<K extends Kind, A extends Auth, S> = Extract<S, Exclude<CallServices, Provided<K, A>> | RawDatabase>;
 
-type Run<C, I extends Codec, O extends Codec> = (ctx: C, input: I["Type"]) => Effect.Effect<O["Type"], HandlerError>;
+/**
+ * Failures a handler may have without declaring them. The first two can come from the runner in any
+ * action. A failed query is never the caller's fault, and reaches them as "internal".
+ */
+type Undeclared = InvalidInput | Forbidden | EffectDrizzleQueryError;
 
 /**
  * Usually a generator function, which `defineAction` wraps in `Effect.fn(name)`. A handler that
  * yields nothing may instead return an Effect, which runs in a span with the same name.
+ * `Y` is everything it yields, which says what services it uses. `S` is the same for an Effect.
  */
-export type Handler<C, I extends Codec, O extends Codec> =
-  | ((ctx: C, input: I["Type"]) => Generator<Effect.Effect<unknown, HandlerError>, O["Type"], unknown>)
-  | Run<C, I, O>;
+export type Handler<I extends Codec, O extends Codec, E, Y, S> = (
+  input: I["Type"],
+) => Generator<Y, O["Type"], never> | Effect.Effect<O["Type"], E | Undeclared, S>;
 
-/** `auth` picks the context: a session handler sees `actorId` as a string. */
-type ByAuth<I extends Codec, O extends Codec, Public, Session> = Common<I, O> &
-  (
-    | { auth: "public"; handler: Handler<Public, I, O> }
-    | { auth: "session"; permission: string; handler: Handler<Session, I, O> }
-  );
+type Yieldable<E> = Effect.Effect<unknown, E | Undeclared, unknown>;
 
-export type ReadSpec<I extends Codec, O extends Codec> = { kind: "read" } & ByAuth<
-  I,
-  O,
-  ReadContext,
-  ReadContext<string>
->;
-
-export type WriteSpec<I extends Codec, O extends Codec> = { kind: "write" } & ByAuth<
-  I,
-  O,
-  WriteContext,
-  WriteContext<string>
->;
-
-/** Valid input, bound to the handler that accepts it. */
-export type Prepared<C> = { input: unknown; run: (ctx: C) => Effect.Effect<unknown, HandlerError> };
-
-type Described = {
+export type ActionSpec<I extends Codec, O extends Codec, K extends Kind, A extends Auth, E extends ErrorClass, Y, S> = {
   name: string;
-  auth: "public" | "session";
+  kind: K &
+    ([Missing<K, A, Effect.Services<Y> | S>] extends [never]
+      ? unknown
+      : { "this kind of action cannot use": Missing<K, A, Effect.Services<Y> | S> });
+  auth: A;
+  description: string;
+  input: I;
+  output: O;
+  /**
+   * Every way the action can say no that a caller could act on, as `Schema.TaggedError` classes.
+   * A handler that fails with anything else does not compile. `InvalidInput` and `Forbidden` need no
+   * declaring.
+   */
+  errors?: readonly E[];
+  events?: readonly string[];
+  /** Top-level input, output and error fields replaced with "[redacted]" in the logs and the stored replay response. */
+  redact?: readonly string[];
+  /** Reads are not audited unless this is true. Writes are always audited. */
+  auditRead?: boolean;
+  handler: Handler<I, O, E["Type"], Y, S>;
+} & (A extends "session" ? { permission: string } : { permission?: undefined });
+
+/** Valid input, bound to the handler that accepts it. The runner passes in the services of the call. */
+export type Prepared<R> = {
+  input: unknown;
+  run: (call: Context.Context<never>) => Effect.Effect<unknown, unknown, R>;
+};
+
+/** An action. `R` is the app's own services that it uses, which the server must provide. */
+export type ActionDef<R = unknown> = {
+  name: string;
+  kind: Kind;
+  auth: Auth;
   /** Permission the actor must hold. Null only for public actions. */
   permission: string | null;
   description: string;
   input: Codec;
   output: Codec;
-  events: string[];
-  redact: string[];
+  errors: readonly ErrorClass[];
+  events: readonly string[];
+  redact: readonly string[];
   auditRead: boolean;
+  prepare: (raw: unknown) => Effect.Effect<Prepared<R>, InvalidInput>;
 };
 
-type Prepare<C> = (raw: unknown) => Effect.Effect<Prepared<C>, ActionFailure>;
-export type ReadAction = Described & { kind: "read"; prepare: Prepare<ReadContext> };
-export type WriteAction = Described & { kind: "write"; prepare: Prepare<WriteContext> };
-export type ActionDef = ReadAction | WriteAction;
-
-function describe<I extends Codec, O extends Codec>(spec: Describe<I, O>): Described {
-  return {
-    name: spec.name,
-    auth: spec.auth,
-    permission: spec.auth === "session" ? spec.permission : null,
-    description: spec.description,
-    input: spec.input,
-    output: spec.output,
-    events: spec.events ?? [],
-    redact: spec.redact ?? [],
-    auditRead: spec.auditRead ?? false,
-  };
-}
-
-function preparer<C, I extends Codec, O extends Codec>(spec: Describe<I, O>, handler: Run<C, I, O>): Prepare<C> {
-  const decode = Schema.decodeUnknownEffect(spec.input);
-  const encodeInput = Schema.encodeUnknownEffect(spec.input);
-  const encode = Schema.encodeUnknownEffect(spec.output);
-  return (raw) =>
-    decode(raw).pipe(
-      Effect.mapError((error) => failure("invalid_input", error.message)),
-      // The input as the action sees it, encoded again: fields the schema does not know are gone,
-      // so they neither change the idempotency hash nor reach the audit log.
-      Effect.flatMap((input) => Effect.map(Effect.orDie(encodeInput(input)), (encoded) => ({ input, encoded }))),
-      Effect.map(({ input, encoded }) => ({
-        input: toJson(encoded),
-        run: (ctx) =>
-          handler(ctx, input).pipe(
-            // Encoding also drops fields that the contract does not mention.
-            Effect.flatMap((output) => Effect.orDie(encode(output))),
-            Effect.map(toJson),
-          ),
-      })),
-    );
-}
-
-type Caller<Actor> = Omit<BaseContext<Actor>, "requestId">;
-
-function signedIn<C extends Caller<string | null>>(ctx: C): ctx is C & Caller<string> {
-  // dstack:multi-tenant
-  if (ctx.orgId === null) return false;
-  // dstack:end multi-tenant
-  return ctx.actorId !== null;
-}
+/** Provides the services of one call, and leaves the app's own for the server to provide. */
+const fromRunner =
+  <Used>(call: Context.Context<never>) =>
+  <T, E>(self: Effect.Effect<T, E, Used>): Effect.Effect<T, E, Exclude<Used, CallServices>> =>
+    // The runner puts in what `Provided` says for this action, and `Missing` refused the rest.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    Effect.provideContext(self, call as Context.Context<CallServices>);
 
 const GeneratorFunction: unknown = Object.getPrototypeOf(function* () {});
 
-function isGenerator<C, I extends Codec, O extends Codec>(
-  handler: Handler<C, I, O>,
-): handler is Exclude<Handler<C, I, O>, Run<C, I, O>> {
-  return Object.getPrototypeOf(handler) === GeneratorFunction;
-}
-
-function wrap<C, I extends Codec, O extends Codec>(name: string, handler: Handler<C, I, O>): Run<C, I, O> {
-  if (isGenerator(handler)) return Effect.fn(name)(handler);
-  return (ctx, input) => handler(ctx, input).pipe(Effect.withSpan(name));
-}
-
-/** A session handler, given only contexts with an actor. The runner has refused the others already. */
-function withActor<C extends Caller<string | null>, I extends Codec, O extends Codec>(
+/** One function that returns an Effect, whichever way the handler was written. */
+function wrap<Input, A, E, Y extends Effect.Effect<unknown, E, unknown>, S>(
   name: string,
-  handler: Handler<C & Caller<string>, I, O>,
-): Run<C, I, O> {
-  const run = wrap(name, handler);
-  return (ctx, input) =>
-    signedIn(ctx) ? run(ctx, input) : Effect.die(new Error(`${name} is a session action and ran without an actor`));
-}
-
-export function defineAction<I extends Codec, O extends Codec>(spec: ReadSpec<I, O>): ReadAction;
-export function defineAction<I extends Codec, O extends Codec>(spec: WriteSpec<I, O>): WriteAction;
-export function defineAction<I extends Codec, O extends Codec>(spec: ReadSpec<I, O> | WriteSpec<I, O>): ActionDef {
-  if (spec.kind === "read") {
-    const run =
-      spec.auth === "session"
-        ? withActor<ReadContext, I, O>(spec.name, spec.handler)
-        : wrap<ReadContext, I, O>(spec.name, spec.handler);
-    return { ...describe(spec), kind: spec.kind, prepare: preparer(spec, run) };
+  handler: (input: Input) => Generator<Y, A, never> | Effect.Effect<A, E, S>,
+): (input: Input) => Effect.Effect<A, E, Effect.Services<Y> | S> {
+  if (Object.getPrototypeOf(handler) === GeneratorFunction) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return Effect.fn(name)(handler as (input: Input) => Effect.fn.Return<A, E, Effect.Services<Y>>);
   }
-  const run =
-    spec.auth === "session"
-      ? withActor<WriteContext, I, O>(spec.name, spec.handler)
-      : wrap<WriteContext, I, O>(spec.name, spec.handler);
-  return { ...describe(spec), kind: spec.kind, prepare: preparer(spec, run) };
+  // Not a generator, so it returned an Effect.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const plain = handler as (input: Input) => Effect.Effect<A, E, S>;
+  return (input) => plain(input).pipe(Effect.withSpan(name));
 }
 
-export type ActionRegistry = Record<string, ActionDef>;
+export function defineAction<
+  I extends Codec,
+  O extends Codec,
+  const K extends Kind,
+  const A extends Auth,
+  E extends ErrorClass = never,
+  Y extends Yieldable<E["Type"]> = never,
+  S = never,
+>(spec: ActionSpec<I, O, K, A, E, Y, S>): ActionDef<Exclude<Effect.Services<Y> | S, CallServices>> {
+  type Used = Effect.Services<Y> | S;
+  assertDistinct(spec.name, spec.errors ?? []);
+  const handler = wrap<I["Type"], O["Type"], E["Type"] | Undeclared, Y, S>(spec.name, spec.handler);
+  const decode = Schema.decodeUnknownEffect(spec.input);
+  const encodeInput = Schema.encodeUnknownEffect(spec.input);
+  const encode = Schema.encodeUnknownEffect(spec.output);
+  return {
+    name: spec.name,
+    kind: spec.kind,
+    auth: spec.auth,
+    permission: spec.permission ?? null,
+    description: spec.description,
+    input: spec.input,
+    output: spec.output,
+    errors: spec.errors ?? [],
+    events: spec.events ?? [],
+    redact: spec.redact ?? [],
+    auditRead: spec.auditRead ?? false,
+    prepare: (raw) =>
+      decode(raw).pipe(
+        Effect.mapError((error) => new InvalidInput({ message: error.message })),
+        // The input as the action sees it, encoded again: fields the schema does not know are gone,
+        // so they neither change the idempotency hash nor reach the audit log.
+        Effect.flatMap((input) => Effect.map(Effect.orDie(encodeInput(input)), (encoded) => ({ input, encoded }))),
+        Effect.map(({ input, encoded }) => ({
+          input: toJson(encoded),
+          run: (call) =>
+            handler(input).pipe(
+              // Encoding also drops fields that the contract does not mention.
+              Effect.flatMap((output) => Effect.orDie(encode(output))),
+              Effect.map(toJson),
+              fromRunner<Used>(call),
+            ),
+        })),
+      ),
+  };
+}
 
-export function actionRegistry(list: ActionDef[]): ActionRegistry {
+/** The app's own services an action uses. */
+export type ServicesOf<A> = A extends ActionDef<infer R> ? R : never;
+
+export type ActionRegistry<R = unknown> = Record<string, ActionDef<R>>;
+
+/** Leaves out `prepare`, or TypeScript would guess the services of an action written inside the list. */
+type Listed = Omit<ActionDef, "prepare">;
+
+export function actionRegistry<const L extends readonly Listed[]>(list: L): ActionRegistry<ServicesOf<L[number]>> {
   const registry = Object.fromEntries(list.map((action) => [action.name, action]));
   if (Object.keys(registry).length !== list.length) throw new Error("two actions share a name");
-  return registry;
+  // `L` knows which services the list needs. `Object.fromEntries` forgets them.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return registry as ActionRegistry<ServicesOf<L[number]>>;
 }
 
 /** Own-property lookup, so names such as "constructor" are unknown rather than inherited. */
-export function findAction(actions: ActionRegistry, name: string): ActionDef | undefined {
+export function findAction<R>(actions: ActionRegistry<R>, name: string): ActionDef<R> | undefined {
   return Object.hasOwn(actions, name) ? actions[name] : undefined;
 }
 
@@ -241,7 +184,7 @@ export type RunRequest = {
   /**
    * Who is acting, for permissions and the idempotency key space: a user id, or for callers the
    * server itself created, a name such as `workflow:invoice-payout`. In a session action this is
-   * `ctx.actorId`.
+   * the id of `CurrentActor`.
    */
   actorId: string | null;
   // dstack:multi-tenant

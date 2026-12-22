@@ -42,8 +42,8 @@ export function httpRoutes(options: ActorOptions) {
         }
 
         const headers = new Headers(request.headers);
-        const needsActor = findAction(actions, name)?.auth === "session";
-        const actorId = needsActor ? yield* Effect.promise(() => resolveActor(headers, options)) : null;
+        const action = findAction(actions, name);
+        const actorId = action?.auth === "session" ? yield* Effect.promise(() => resolveActor(headers, options)) : null;
         const result = yield* runAction(actions, name, input.success, {
           actorId,
           // dstack:multi-tenant
@@ -54,7 +54,7 @@ export function httpRoutes(options: ActorOptions) {
           via: "http",
           ...callerDetails(headers),
         });
-        return sendResult(result);
+        return sendResult(result, action);
       }),
     ),
     HttpRouter.add("*", "/*", sendResult(err("not_found", "No such route"))),

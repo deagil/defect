@@ -1,13 +1,14 @@
 import { Effect } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
-import { actions as appActions } from "../actions/index.js";
+import { type ActionRegistry, findAction } from "../core/action.js";
 import { reportError } from "../core/errors.js";
 import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import { sendResult } from "./respond.js";
-import { webhookSources } from "./webhook-sources.js";
+import type { webhookSources } from "./webhook-sources.js";
 
-export function webhookRoutes({ sources = webhookSources, actions = appActions } = {}) {
+export function webhookRoutes<R>(options: { sources: typeof webhookSources; actions: ActionRegistry<R> }) {
+  const { sources, actions } = options;
   return HttpRouter.add(
     "POST",
     "/webhooks/:source",
@@ -36,7 +37,7 @@ export function webhookRoutes({ sources = webhookSources, actions = appActions }
         via: "webhook",
         viaRef: `${name}:${delivery.id}`,
       });
-      return sendResult(result);
+      return sendResult(result, findAction(actions, source.action));
     }),
   );
 }

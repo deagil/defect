@@ -1,11 +1,13 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { Effect, Schema } from "effect";
-import { conflict, defineAction, failure } from "../core/action.js";
-import type { ReadDb } from "../core/tracked-db.js";
+import { defineAction } from "../core/action.js";
+import { CurrentActor, Db, ReadDb } from "../core/context.js";
+import { Conflict, Forbidden, InvalidInput } from "../core/failures.js";
 import { permission, permissionGrants, role, rolePermission, userRole } from "../db/platform-schema.js";
 
 /** The permissions a person holds, through their roles and direct grants. */
-export const heldBy = Effect.fn("heldBy")(function* (db: ReadDb, userId: string) {
+export const heldBy = Effect.fn("heldBy")(function* (userId: string) {
+  const db = yield* ReadDb;
   const viaRoles = yield* db
     .select({ permission: rolePermission.permission })
     .from(userRole)
@@ -37,38 +39,42 @@ export const rolesSave = defineAction({
     permissions: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
   }),
   output: Schema.Struct({ name: Schema.String, permissions: Schema.Array(Schema.String) }),
-  handler: function* (ctx, input) {
+  errors: [Conflict],
+  handler: function* (input) {
+    const db = yield* Db;
+    const actor = yield* CurrentActor;
     const wanted = [...new Set(input.permissions)].toSorted();
-    const known = wanted.length ? yield* ctx.db.select().from(permission).where(inArray(permission.name, wanted)) : [];
+    const known = wanted.length ? yield* db.select().from(permission).where(inArray(permission.name, wanted)) : [];
     const unknown = notHeld(new Set(known.map((each) => each.name)), wanted);
-    if (unknown.length > 0) return yield* failure("invalid_input", `No action declares ${unknown.join(", ")}`);
-    const missing = notHeld(yield* heldBy(ctx.db, ctx.actorId), wanted);
+    if (unknown.length > 0) return yield* new InvalidInput({ message: `No action declares ${unknown.join(", ")}` });
+    const missing = notHeld(yield* heldBy(actor.id), wanted);
     if (missing.length > 0) {
-      return yield* failure("forbidden", `You cannot grant ${missing.join(", ")}, which you do not hold`);
+      return yield* new Forbidden({ message: `You cannot grant ${missing.join(", ")}, which you do not hold` });
     }
 
-    const [existing] = yield* ctx.db.select().from(role).where(eq(role.name, input.name)).for("update");
-    if (existing?.managed) return yield* conflict(`${input.name} is managed by the code and holds every permission`);
+    const [existing] = yield* db.select().from(role).where(eq(role.name, input.name)).for("update");
+    if (existing?.managed)
+      return yield* new Conflict({ message: `${input.name} is managed by the code and holds every permission` });
     let roleId = existing?.id;
     if (!roleId) {
-      const [created] = yield* ctx.db.insert(role).values({ name: input.name, description: input.description ?? "" });
+      const [created] = yield* db.insert(role).values({ name: input.name, description: input.description ?? "" });
       roleId = created?.id ?? "";
     } else if (input.description !== undefined && input.description !== existing?.description) {
-      yield* ctx.db.update(role).set({ description: input.description }).where(eq(role.id, roleId));
+      yield* db.update(role).set({ description: input.description }).where(eq(role.id, roleId));
     }
 
-    const current = yield* ctx.db.select().from(rolePermission).where(eq(rolePermission.roleId, roleId));
+    const current = yield* db.select().from(rolePermission).where(eq(rolePermission.roleId, roleId));
     const currentNames = new Set(current.map((each) => each.permission));
     const removed = [...currentNames].filter((name) => !wanted.includes(name));
     if (removed.length > 0) {
-      yield* ctx.db
+      yield* db
         .delete(rolePermission)
         .where(and(eq(rolePermission.roleId, roleId), inArray(rolePermission.permission, removed)));
     }
     const added = wanted.filter((name) => !currentNames.has(name));
     if (added.length > 0) {
       const id = roleId;
-      yield* ctx.db.insert(rolePermission).values(added.map((name) => ({ roleId: id, permission: name })));
+      yield* db.insert(rolePermission).values(added.map((name) => ({ roleId: id, permission: name })));
     }
     return { name: input.name, permissions: wanted };
   },

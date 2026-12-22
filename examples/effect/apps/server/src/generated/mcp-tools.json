@@ -36,7 +36,7 @@
     },
     {
       "name": "invoices.approve",
-      "description": "Approve an open invoice and start its payout.",
+      "description": "Approve an open invoice and start its payout. Can fail with: InvoiceInWrongStatus.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -58,7 +58,7 @@
     },
     {
       "name": "invoices.cancel",
-      "description": "Cancel an invoice that has not been paid. A payment already being taken is refunded.",
+      "description": "Cancel an invoice that has not been paid. A payment already being taken is refunded. Can fail with: InvoiceInWrongStatus.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -80,7 +80,7 @@
     },
     {
       "name": "invoices.markPaid",
-      "description": "Record that an approved invoice was paid.",
+      "description": "Record that an approved invoice was paid. Can fail with: InvoiceInWrongStatus.",
       "inputSchema": {
         "type": "object",
         "properties": {

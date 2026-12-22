@@ -3,7 +3,7 @@ import { Effect, Layer } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { actions } from "../actions/index.js";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
-import { findAction } from "../core/action.js";
+import { findAction, type RunRequest } from "../core/action.js";
 import { runAction } from "../core/runner.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
 import { type ActorOptions, callerDetails } from "./actor.js";
@@ -12,6 +12,8 @@ import { fromLimitedWebHandler } from "./body-limit.js";
 
 // The type TypeScript infers from the JSON file changes with every action, so it is not used.
 const tools: Tool[] = JSON.parse(JSON.stringify(manifest.tools));
+
+const run = (name: string, input: unknown, request: RunRequest) => runAction(actions, name, input, request);
 
 /** MCP clients cannot set headers per call, so write tools take the key as an argument. */
 function splitKey(name: string, args: Record<string, unknown>) {
@@ -24,7 +26,7 @@ export function mcpRoutes(options: ActorOptions) {
   return Layer.unwrap(
     Effect.gen(function* () {
       // The MCP package calls back with promises, so capture what those calls need.
-      const runPromise = Effect.runPromiseWith(yield* Effect.context<Effect.Services<ReturnType<typeof runAction>>>());
+      const runPromise = Effect.runPromiseWith(yield* Effect.context<Effect.Services<ReturnType<typeof run>>>());
 
       const handle = async (request: Request): Promise<Response> => {
         const actorId = await resolveMcpActor(request.headers, options);
@@ -35,7 +37,7 @@ export function mcpRoutes(options: ActorOptions) {
           const { name, arguments: args = {} } = call.params;
           const { input, idempotencyKey } = splitKey(name, args);
           const result = await runPromise(
-            runAction(actions, name, input, {
+            run(name, input, {
               actorId,
               requestId: crypto.randomUUID(),
               idempotencyKey,

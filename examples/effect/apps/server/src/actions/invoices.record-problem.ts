@@ -1,7 +1,8 @@
-import { eq } from "drizzle-orm";
 import { Schema } from "effect";
-import { defineAction, notFound } from "../core/action.js";
-import { invoices } from "../db/schema.js";
+import { defineAction } from "../core/action.js";
+import { emit } from "../core/context.js";
+import { NotFound } from "../core/failures.js";
+import { Invoices } from "../services/invoices.js";
 
 export const invoicesRecordProblem = defineAction({
   name: "invoices.recordProblem",
@@ -18,14 +19,14 @@ export const invoicesRecordProblem = defineAction({
   }),
   output: Schema.Struct({ invoiceId: Schema.String, status: Schema.String }),
   events: ["invoices.payment_problem"],
-  handler: function* (ctx, input) {
-    const thisInvoice = eq(invoices.id, input.invoiceId);
-    const [invoice] = yield* ctx.db.select().from(invoices).where(thisInvoice).for("update");
-    if (!invoice) return yield* notFound("Invoice", input.invoiceId);
+  errors: [NotFound],
+  handler: function* (input) {
+    const invoices = yield* Invoices;
+    const invoice = yield* invoices.lock(input.invoiceId);
     const problem = input.outcome === "failed" ? ("payment_failed" as const) : ("payment_unknown" as const);
     const status = invoice.status === "approved" ? problem : invoice.status;
-    yield* ctx.db.update(invoices).set({ status, paymentNote: input.note }).where(thisInvoice);
-    ctx.emit("invoices.payment_problem", input);
+    yield* invoices.update(invoice.id, { status, paymentNote: input.note });
+    yield* emit("invoices.payment_problem", input);
     return { invoiceId: invoice.id, status };
   },
 });

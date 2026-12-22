@@ -235,6 +235,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -382,6 +383,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -540,16 +542,67 @@
             }
           },
           "409": {
-            "description": "Conflict with the current state, or a reused idempotency key",
+            "description": "Conflict with the current state, or a reused idempotency key. Or InvoiceInWrongStatus",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Failure"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Failure"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "const": false
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "const": "InvoiceInWrongStatus"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "details": {
+                              "type": "object",
+                              "properties": {
+                                "invoiceId": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "invoiceId",
+                                "status"
+                              ],
+                              "additionalProperties": true
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message",
+                            "details"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "error"
+                      ]
+                    }
+                  ]
                 }
               }
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -704,16 +757,67 @@
             }
           },
           "409": {
-            "description": "Conflict with the current state, or a reused idempotency key",
+            "description": "Conflict with the current state, or a reused idempotency key. Or InvoiceInWrongStatus",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Failure"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Failure"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "const": false
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "const": "InvoiceInWrongStatus"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "details": {
+                              "type": "object",
+                              "properties": {
+                                "invoiceId": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "invoiceId",
+                                "status"
+                              ],
+                              "additionalProperties": true
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message",
+                            "details"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "error"
+                      ]
+                    }
+                  ]
                 }
               }
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -873,16 +977,67 @@
             }
           },
           "409": {
-            "description": "Conflict with the current state, or a reused idempotency key",
+            "description": "Conflict with the current state, or a reused idempotency key. Or InvoiceInWrongStatus",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Failure"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Failure"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "const": false
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "const": "InvoiceInWrongStatus"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "details": {
+                              "type": "object",
+                              "properties": {
+                                "invoiceId": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "invoiceId",
+                                "status"
+                              ],
+                              "additionalProperties": true
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message",
+                            "details"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "error"
+                      ]
+                    }
+                  ]
                 }
               }
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -1057,6 +1212,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -1223,6 +1379,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -1403,6 +1560,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -1578,6 +1736,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -1748,6 +1907,7 @@
             }
           },
           "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {

@@ -337,7 +337,7 @@ describe("scopeToOrg", () => {
       .set({ body: "changed" })
       .where(inArray(notes.id, ["a2", "b1"]));
     await a.delete(tags).where(inArray(tags.id, ["t2", "t3"]));
-    // @ts-expect-error ctx.db's own types leave org_id out; drizzle's here do not.
+    // @ts-expect-error `Db`'s own types leave org_id out; drizzle's here do not.
     await a.insert(notes).values([{ id: "a3" }]);
     const { rows } = await pool.query("SELECT id, org_id, body FROM notes ORDER BY id");
     expect(rows).toEqual([

@@ -21,7 +21,7 @@ Both run `checks/scripts/quality.ts`, which prints the output of each check that
 3. `contracts`: run `spec:generate`, and read the diff to confirm the API change is intended.
 4. `imports`: move the code. The rule's comment says where. Do not add an exception.
 5. `migrations`: add a new numbered SQL file. Do not edit one that has been applied.
-6. `unit tests`, on a workflow history: a run in progress would break. Use `ctx.patch()` and keep the old path. Do not edit the history.
+6. `unit tests`, on a workflow history: a run in progress would break. Leave the workflow as it was, and make the change in a copy under a new name. Do not edit the history.
 7. `unused code`: delete it, or use it.
 8. `primitives`: move a vendor call or SDK use into `run` of a `defineIntegration` method, or a route into a surface in `surfaces/`. The message names the line.
 9. `locked checks`: a file in `checks/` was edited. Undo it and fix the code the check flagged. Never run `dstack lock` to make this pass.

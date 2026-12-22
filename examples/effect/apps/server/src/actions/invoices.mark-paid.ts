@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
 import { Schema } from "effect";
-import { conflict, defineAction } from "../core/action.js";
-import { invoices } from "../db/schema.js";
+import { defineAction } from "../core/action.js";
+import { emit } from "../core/context.js";
+import { NotFound } from "../core/failures.js";
+import { InvoiceInWrongStatus, Invoices } from "../services/invoices.js";
 
 export const invoicesMarkPaid = defineAction({
   name: "invoices.markPaid",
@@ -12,13 +13,12 @@ export const invoicesMarkPaid = defineAction({
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString, chargeId: Schema.NonEmptyString }),
   output: Schema.Struct({ invoiceId: Schema.String, status: Schema.Literal("paid") }),
   events: ["invoices.paid"],
-  handler: function* (ctx, input) {
-    const rows = yield* ctx.db
-      .update(invoices)
-      .set({ status: "paid", chargeId: input.chargeId })
-      .where(and(eq(invoices.id, input.invoiceId), eq(invoices.status, "approved")));
-    if (rows.length === 0) return yield* conflict(`Invoice ${input.invoiceId} is not waiting for payment`);
-    ctx.emit("invoices.paid", input);
-    return { invoiceId: input.invoiceId, status: "paid" as const };
+  errors: [InvoiceInWrongStatus, NotFound],
+  handler: function* (input) {
+    const invoices = yield* Invoices;
+    const { id } = yield* invoices.lockIn(input.invoiceId, ["approved"]);
+    yield* invoices.update(id, { status: "paid", chargeId: input.chargeId });
+    yield* emit("invoices.paid", input);
+    return { invoiceId: id, status: "paid" as const };
   },
 });

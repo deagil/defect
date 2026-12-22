@@ -16,7 +16,7 @@ Resend lives behind `apps/server/src/integrations/email.ts`. Workflow steps call
 
 1. Add the port and adapter under `integrations/`.
 2. Call the port from a workflow step. Start that workflow from the action.
-3. Record the provider message id with `ctx.runAction`.
+3. Record the provider message id with `actionStep`.
 
 ## Cut
 

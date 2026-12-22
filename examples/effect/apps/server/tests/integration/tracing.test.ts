@@ -6,6 +6,7 @@ import { Effect, Layer, ManagedRuntime, Schema } from "effect";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
+import { Db } from "../../src/core/context.js";
 import { tracingLayer } from "../../src/core/otel.js";
 import { defineIntegration, method } from "../../src/core/ports.js";
 import { ok } from "../../src/core/result.js";
@@ -28,10 +29,11 @@ const actions = actionRegistry([
     description: "Adds one.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ amount: Schema.Finite }),
-    handler: function* (ctx, input) {
-      const [row] = yield* ctx.db.select().from(items).where(eq(items.id, input.id)).for("update");
+    handler: function* (input) {
+      const db = yield* Db;
+      const [row] = yield* db.select().from(items).where(eq(items.id, input.id)).for("update");
       const amount = (row?.amount ?? 0) + 1;
-      yield* ctx.db.update(items).set({ amount }).where(eq(items.id, input.id));
+      yield* db.update(items).set({ amount }).where(eq(items.id, input.id));
       return { amount };
     },
   }),

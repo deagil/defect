@@ -1,6 +1,12 @@
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { httpStatus, type Result } from "../core/result.js";
+import type { ActionDef } from "../core/action.js";
+import { httpStatus } from "../core/failures.js";
+import type { Result } from "../core/result.js";
 
-export function sendResult(result: Result<unknown>): HttpServerResponse.HttpServerResponse {
-  return HttpServerResponse.jsonUnsafe(result, { status: httpStatus(result) });
+/** Pass the action that gave the result, so an error it declares gets its own status. */
+export function sendResult(
+  result: Result<unknown>,
+  action?: Pick<ActionDef, "errors">,
+): HttpServerResponse.HttpServerResponse {
+  return HttpServerResponse.jsonUnsafe(result, { status: httpStatus(result, action?.errors) });
 }

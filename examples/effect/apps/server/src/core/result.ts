@@ -15,7 +15,8 @@ export const MAX_BODY_BYTES = 1024 * 1024;
 
 export type ErrorCode = keyof typeof errorStatus;
 
-export type AppError = { code: ErrorCode; message: string };
+/** `code` is one of `ErrorCode`, or the name of an error the action declares. `details` are that error's fields. */
+export type AppError = { code: string; message: string; details?: unknown };
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError };
 
@@ -27,6 +28,4 @@ export function err<T = never>(code: ErrorCode, message: string): Result<T> {
   return { ok: false, error: { code, message } };
 }
 
-export function httpStatus(result: Result<unknown>): 200 | (typeof errorStatus)[ErrorCode] {
-  return result.ok ? 200 : errorStatus[result.error.code];
-}
+export const isErrorCode = (code: string): code is ErrorCode => Object.hasOwn(errorStatus, code);

@@ -23,7 +23,7 @@ pnpm dstack new --name my-app --web tanstack --runtime bun
 | `--with`    | features to add, comma-separated |            |
 | `--without` | features to leave out            |            |
 
-Add `--multi-tenant` for an app that serves many organisations from one database: every table gets an `org_id`, `ctx.db` filters by it, and organisations have their own members, invitations and roles. Without it, the app has none of this.
+Add `--multi-tenant` for an app that serves many organisations from one database: every table gets an `org_id`, `Db` filters by it, and organisations have their own members, invitations and roles. Without it, the app has none of this.
 
 The runtime and `--multi-tenant` are fixed once the app exists. The rest are features, which `dstack add` and `dstack remove` change later, from inside the app:
 
@@ -82,7 +82,7 @@ Vendor calls belong in a workflow step. A write action holds a database transact
 | Database          | Drizzle `effect-postgres` and `@effect/sql-pg`                                |
 | Auth              | better-auth                                                                   |
 | Durable workflows | Effect Workflow, with its state in Postgres. Servers share the work over HTTP |
-| Expected failure  | yield `failure(...)`, `notFound`, `conflict`                                  |
+| Expected failure  | a `Schema.TaggedError` listed in the action's `errors`                        |
 | Handler           | a generator function, wrapped in `Effect.fn`                                  |
 
 `examples/effect` is an invoice app where approving an invoice starts a durable payout.

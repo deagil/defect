@@ -1,6 +1,7 @@
 import { Effect, Option, Result, Schema } from "effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import { actions } from "../actions/index.js";
+import { findAction } from "../core/action.js";
 import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
@@ -32,7 +33,7 @@ export function chatRoutes(options: ActorOptions) {
         via: "http",
         ...callerDetails(headers),
       });
-      return sendResult(result);
+      return sendResult(result, findAction(actions, message.value.action));
     }),
   );
 }
