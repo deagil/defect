@@ -1,6 +1,6 @@
 // Run with: pnpm test:repo
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -8,6 +8,7 @@ import { setImmediate } from "node:timers/promises";
 import { after, before, describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { asCommand, ask, finish, type Given } from "../src/ask.js";
+import { bunVersionProblem } from "../src/bun-version.js";
 import { COMMAND, INSIDE_DSTACK, repoRoot, usualPlace } from "../src/place.js";
 import { scaffold } from "../src/scaffold.js";
 
@@ -44,6 +45,8 @@ async function answer(given: Given, steps: [question: RegExp, ...keys: string[]]
   }
   return { result: await result, text: screen.text };
 }
+
+const read = (dir: string, file: string) => readFileSync(join(dir, file), "utf8");
 
 void describe("dstack new, step by step", () => {
   const start = process.cwd();
@@ -145,12 +148,34 @@ void describe("dstack new, step by step", () => {
     }
   });
 
+  void it("gives each app a database of its own, at the same address everywhere", () => {
+    const options = { web: "none", runtime: "node" } as const;
+    const addresses = ["one", "two"].map((name) => {
+      scaffold({ ...options, name, dir: name, features: [] });
+      const address = /^DATABASE_URL=(.*)$/m.exec(read(name, ".env"))?.[1] ?? "";
+      assert.ok(read(name, ".env.example").includes(address));
+      const { port, pathname } = new URL(address);
+      assert.equal(pathname, `/${name}`);
+      assert.ok(read(name, "compose.yaml").includes(`127.0.0.1:${port}:5432`));
+      assert.ok(read(name, "compose.yaml").includes(`POSTGRES_DB: ${name}`));
+      return port;
+    });
+    assert.notEqual(addresses[0], addresses[1]);
+  });
+
+  void it("says when Bun is missing or too old", () => {
+    assert.match(bunVersionProblem("1.3.12") ?? "", /needs Bun 1\.5 or newer, and you have 1\.3\.12/);
+    assert.match(bunVersionProblem(undefined) ?? "", /not installed/);
+    for (const version of ["1.5.0", "1.10.2", "2.0.0"]) assert.equal(bunVersionProblem(version), undefined);
+  });
+
   void it("ends with what to run", async () => {
     const screen = openScreen();
     const options = { name: "a", dir: "a", web: "none", runtime: "node", features: ["mcp", "docs"] } as const;
     finish({ ...options, features: ["mcp", "docs"] }, false, screen);
     await setImmediate();
     assert.match(screen.text, /pnpm install/);
+    assert.match(screen.text, /Open Docker/);
     assert.match(screen.text, /localhost:3000\/docs/);
     assert.match(screen.text, /deagil\/stack new --name a --web none --runtime node/);
   });

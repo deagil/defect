@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter ./apps/server dev",
+    "dev": "tsx scripts/dev.ts",
+    "dev:server": "pnpm --filter ./apps/server dev",
+    "dev:studio": "pnpm --filter ./apps/server db:studio",
+    "services": "tsx scripts/dev.ts --services",
     "start": "pnpm --filter ./apps/server start",
     "db:migrate": "pnpm --filter ./apps/server db:migrate",
     "grant": "pnpm --filter ./apps/server grant",

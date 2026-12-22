@@ -147,10 +147,10 @@ export function finish(options: NewOptions, installed: boolean, terminal: Termin
   const docs = options.features.includes("docs") ? "/docs" : undefined;
   const page = options.web === "none" ? docs : "";
   const steps = [
+    "Open Docker, which runs the database",
     `cd ${options.dir}`,
     ...(installed ? [] : [`${tool} install`]),
-    "Check DATABASE_URL in .env. It needs a Postgres that is running.",
-    `${tool} run dev`,
+    `${tool} dev`,
     ...(page === undefined ? [] : [`Open http://localhost:3000${page}`]),
   ];
   note(steps.map((step, index) => `${index + 1}. ${step}`).join("\n"), "Next", terminal);

@@ -79,7 +79,7 @@ function syncExample(example: string, name: string): void {
   // The example keeps every server feature, so it tests all of the backend's code.
   const features = ["docs", "mcp", "otel", "passkeys", "workflows"];
   const owned = invoiceFiles.map((path) => `${example}/apps/server/${path}`);
-  for (const path of ["src", "tests", "tsconfig.json", "vitest.config.ts"]) {
+  for (const path of ["src", "tests", "drizzle.config.ts", "tsconfig.json", "vitest.config.ts"]) {
     mirror(`backends/effect/${path}`, `${example}/apps/server/${path}`, owned);
   }
   const skills = ["dstack-core", "fast-ci-checks", "backend-effect"].map((folder) => `.agents/skills/${folder}`);

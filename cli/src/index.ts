@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { log } from "@clack/prompts";
 import { ask, finish, type Given, nameProblem, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
+import { bunProblem } from "./bun-version.js";
 import { addFeature, features, findFeature, readManifest, removeFeature, type WebTemplate } from "./features.js";
 import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
@@ -82,7 +83,11 @@ async function newApp(args: string[]): Promise<void> {
     const options = { name, dir, web, runtime, multiTenant, features: given.features ?? usualFeatures };
     scaffold(options);
     const tool = runtime === "bun" ? "bun" : "pnpm";
-    console.log(`created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} install\n  ${tool} run dev`);
+    const problem = runtime === "bun" ? bunProblem() : undefined;
+    if (problem) console.warn(problem);
+    console.log(
+      `created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} install\n  ${tool} dev   # needs Docker, for the database`,
+    );
     return;
   }
   const answers = await ask(given);
@@ -93,7 +98,9 @@ async function newApp(args: string[]): Promise<void> {
   const { options, install } = answers;
   scaffold(options);
   log.success(`Made ${options.dir}`);
-  finish(options, install && installPackages(options));
+  const problem = options.runtime === "bun" ? bunProblem() : undefined;
+  if (problem) log.warn(problem);
+  finish(options, install && !problem && installPackages(options));
 }
 
 function installPackages(options: NewOptions): boolean {

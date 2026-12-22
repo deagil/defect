@@ -106,9 +106,8 @@ export function scaffold(options: NewOptions): void {
 
   const env = readFileSync(join(target, ".env.example"), "utf8");
   const secret = randomBytes(32).toString("base64url");
-  writeFileSync(join(target, ".env"), env.replace("BETTER_AUTH_SECRET=", `BETTER_AUTH_SECRET=${secret}`), {
-    mode: 0o600,
-  });
+  const filled = env.replace("BETTER_AUTH_SECRET=", `BETTER_AUTH_SECRET=${secret}`);
+  writeFileSync(join(target, ".env"), filled, { mode: 0o600 });
 
   if (spawnSync("git", ["init", "--quiet", "--initial-branch=main"], { cwd: target }).status !== 0) {
     console.warn("git init failed. Run it yourself before installing, so that the hooks are set up.");
