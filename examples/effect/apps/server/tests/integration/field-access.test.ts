@@ -367,7 +367,7 @@ describe("rules for fields", () => {
         firm: `r${Math.floor(Math.random() * 6)}`,
         role: pick(["admin", "staff"]),
       }));
-      await pool.query("TRUNCATE firm, firm_staff");
+      await pool.query("DELETE FROM firm_staff; DELETE FROM firm");
       await pool.query(
         "INSERT INTO firm SELECT id, id, id, status, 1, id, id FROM jsonb_to_recordset($1) AS r(id text, status text)",
         [JSON.stringify(firms)],

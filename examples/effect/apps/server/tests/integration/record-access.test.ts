@@ -277,21 +277,21 @@ describe("access rules", () => {
         what: pick(companies).id,
         ended: pick([true, false]),
       }));
-      await pool.query("TRUNCATE company, staff, pairing");
-      for (const { id: key, status } of companies) {
-        await pool.query("INSERT INTO company VALUES ($1, $1, $2)", [key, status]);
-      }
-      for (const { id: key, who, what } of staffed) {
-        await pool.query("INSERT INTO staff VALUES ($1, $2, $3, 'staff')", [key, who, what]);
-      }
-      for (const { id: key, who, what, ended } of pairs) {
-        await pool.query("INSERT INTO pairing VALUES ($1, $2, NULL, $3, $4)", [
-          key,
-          who,
-          what,
-          ended ? new Date() : null,
-        ]);
-      }
+      // One statement each. Row by row, this took longer than a test may on a busy machine.
+      await pool.query("DELETE FROM pairing; DELETE FROM staff; DELETE FROM company");
+      await pool.query(
+        "INSERT INTO company SELECT id, id, status FROM jsonb_to_recordset($1) AS r(id text, status text)",
+        [JSON.stringify(companies)],
+      );
+      await pool.query(
+        "INSERT INTO staff SELECT id, who, what, 'staff' FROM jsonb_to_recordset($1) AS r(id text, who text, what text)",
+        [JSON.stringify(staffed)],
+      );
+      await pool.query(
+        `INSERT INTO pairing SELECT id, who, NULL, what, CASE WHEN ended THEN now() END
+           FROM jsonb_to_recordset($1) AS r(id text, who text, what text, ended boolean)`,
+        [JSON.stringify(pairs)],
+      );
       for (const who of people) {
         const expected = companies.filter(
           (each) =>
