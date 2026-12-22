@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { integer, pgTable, text } from "drizzle-orm/pg-core";
 import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect";
+import { FetchHttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { actionRegistry, defineAction, type RunRequest } from "../../src/core/action.js";
@@ -287,17 +288,33 @@ const actions = actionRegistry([
 /** Every call throws from the same line, so every error has the same fingerprint. */
 const sameFailure = () => new Error("same failure");
 
+/** The error comes from inside Effect's HTTP client, so its first line is the same for every vendor. */
+const outage = Effect.suspend(() =>
+  HttpClientResponse.filterStatusOk(
+    HttpClientResponse.fromWeb(HttpClientRequest.get("https://vendor.example"), new Response(null, { status: 503 })),
+  ),
+);
+
 const vendor = defineIntegration("vendor", {
   fail: method({
     deadline: "1 second",
     key: (id: string) => `fail:${id}`,
     run: () => attempt(() => Promise.reject(new Error("vendor is down"))),
   }),
+  charge: method({ deadline: "1 second", key: (id: string) => `charge:${id}`, run: () => outage }),
+  refund: method({ deadline: "1 second", key: (id: string) => `refund:${id}`, run: () => outage }),
 });
 
 const connect = (pool: ReturnType<typeof createPool>) => drizzle({ client: pool });
 const start = (url: string) =>
-  ManagedRuntime.make(Layer.mergeAll(databaseLayer(url), WorkflowEngine.layerMemory, Limits.layer));
+  ManagedRuntime.make(
+    Layer.mergeAll(
+      databaseLayer(url),
+      WorkflowEngine.layerMemory,
+      Limits.layer,
+      vendor.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+    ),
+  );
 
 const request = (key: string | null, actorId: string | null, more: Partial<RunRequest>): RunRequest => ({
   actorId,
@@ -596,6 +613,16 @@ describe("runAction", () => {
     expect(await db.select().from(errorLog)).toMatchObject([
       { source: "integration", sourceRef: "vendor.fail", message: "vendor is down" },
     ]);
+  });
+
+  it("keeps the status of a vendor's reply, and groups its faults by method", async () => {
+    for (const call of [vendor.charge("x"), vendor.charge("y"), vendor.refund("x")]) {
+      await runtime.runPromise(Effect.flip(call));
+    }
+    const rows = await db.select().from(errorLog).orderBy(errorLog.createdAt);
+    expect(rows).toMatchObject(Array.from({ length: 3 }, () => ({ context: { status: 503 } })));
+    const groups = await db.select({ count: errorGroups.count }).from(errorGroups);
+    expect(groups.map(({ count }) => count).toSorted((a, b) => a - b)).toEqual([1, 2]);
   });
 
   it("refuses writes to dstack's own tables from an action", async () => {
