@@ -27,6 +27,159 @@
       }
     },
     {
+      "name": "files.create",
+      "description": "Start an upload. Then get a link from files.uploadLink, send the file itself there, and call files.finish. An upload that is not finished within a day is removed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^\\P{Cc}{1,255}$"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "name",
+          "sizeBytes",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      }
+    },
+    {
+      "name": "files.delete",
+      "description": "Delete a file for good. Nobody can see it from now on, and storage removes it shortly after.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "fileId",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true
+      }
+    },
+    {
+      "name": "files.downloadLink",
+      "description": "A link to fetch a file with. It works for 15 minutes, for anyone who has it, and a browser saves the file under its own name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "files.finish",
+      "description": "Say that a file has been sent, so that others can see it. Only for whoever started the upload.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "fileId",
+          "idempotencyKey"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      }
+    },
+    {
+      "name": "files.list",
+      "description": "The files, newest first. Leaves out uploads that are not finished.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "description": "The nextCursor of the page before. Leave it out for the first page."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "How many to return at most."
+          }
+        },
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "files.uploadLink",
+      "description": "Where to send a file made with files.create: a PUT to `url` with exactly these `headers` and the file as the body. The link works for 15 minutes. Ask again for a new one. Only for whoever started the upload.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
       "name": "health.get",
       "description": "Return API health.",
       "inputSchema": {

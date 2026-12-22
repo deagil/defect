@@ -418,6 +418,7 @@ No surface contains a business rule.
 | `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                                |
 | `email`     | off     | Email through Resend, with password reset, address verification and invitations: see §8. Requires `workflows` |
 | `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                                 |
+| `storage`   | off     | Uploads and downloads with S3 or a service like it: see File storage below. Requires `workflows`              |
 | `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                             |
 | `otel`      | off     | OpenTelemetry traces: see Observability below                                                                 |
 | `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill               |
@@ -439,6 +440,31 @@ Besides code and packages, a feature can bring:
 - **Tables**, with a migration folder of its own. Removing the feature removes the folder but no table, so no data is lost. Adding it again uses what is there.
 - **A service** in `compose.yaml`, such as a mail catcher, and **a `dev:` script**. `dev` starts both. If `DATABASE_URL` is a Postgres of your own, it starts every service but Postgres.
 - **Other features** that it requires. Adding it adds them, and they cannot be removed before it.
+
+### File storage
+
+With the `storage` feature, people upload and download files. The files go straight between the browser and a bucket, by links the server signs, so the 1 MB limit on a request does not apply to them. Any service with S3's API works. `stored_files` has a row for each file.
+
+```ts
+const { fileId } = value(await api.call("files.create", { name, contentType: file.type, sizeBytes: file.size }, key));
+const { url, headers } = value(await api.call("files.uploadLink", { fileId }));
+const sent = await fetch(url, { method: "PUT", headers, body: file });
+if (sent.ok) await api.call("files.finish", { fileId }, `${key}:finish`);
+```
+
+- **Links** work for 15 minutes, for anyone who has them. They are given by reads, so no log or stored response holds one. An upload link takes a file of the type and size that `files.create` was told, and nothing else, so `STORAGE_MAX_FILE_MB` holds. It can be used again until it expires, even after `files.finish`.
+- **A file is visible** to others once its uploader calls `files.finish`. The server takes their word that it was sent.
+- **Permissions** are `files.upload`, `files.read` and `files.delete`, each for every file. To let people reach only some, such as the receipts of their own invoices, write an action with the right `access` that calls the `Files` service (`services/files.ts`).
+- **Downloads** are saved under the file's own name, and never open as a page.
+- **Deleting** hides the file at once. The `file-removal` workflow then removes it from the bucket, and its row last. Every night `file-cleanup` does the same for uploads not finished within a day, and for files the bucket did not remove the first time.
+- **In development** `dev` runs `integrations/storage-folder.ts`, which answers as a bucket does and keeps the files in `apps/server/.storage`. Nothing else is needed.
+- **Elsewhere** the server does not start without `STORAGE_URL`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY`. Keep the bucket private, and give it a CORS rule that lets the web app's address send `PUT` with a `content-type` header.
+
+<!-- dstack:multi-tenant -->
+
+Each file belongs to one organisation, and the permissions reach no further. In the bucket its files are under `<org id>/`. Deleting an organisation deletes the rows but not the files, so delete that part of the bucket too.
+
+<!-- dstack:end multi-tenant -->
 
 ### Updates
 

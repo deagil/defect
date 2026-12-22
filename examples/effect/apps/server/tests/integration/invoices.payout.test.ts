@@ -19,6 +19,7 @@ import { migrate } from "../../src/db/migrate.js";
 import { Email } from "../../src/integrations/email.js";
 // dstack:end email
 import { CardDeclined, Payments } from "../../src/integrations/payments.js";
+import { Storage } from "../../src/integrations/storage.js";
 import { ServicesLive } from "../../src/services/index.js";
 import { WorkflowsLive } from "../../src/workflows/index.js";
 import { grantPermission } from "../support/access.js";
@@ -82,7 +83,7 @@ const start = (url: string) =>
     WorkflowsLive.pipe(
       Layer.provide(appActions(actions)),
       Layer.provideMerge(workflowEngineLayer({ secret: "payout-test-secret-that-is-long-enough" })),
-      Layer.provide(provider.layer),
+      Layer.provide(Layer.merge(provider.layer, Storage.fake({}))),
       // dstack:feature email
       Layer.provide(Email.fake({})),
       Layer.provide(Outbox.layer("payout-test-secret", "http://localhost")),

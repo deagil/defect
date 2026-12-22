@@ -14,7 +14,8 @@
     "format": "oxfmt .",
     "quality:fast": "tsx checks/scripts/quality.ts fast",
     "quality:full": "tsx checks/scripts/quality.ts full",
-    "prepare": "tsx checks/scripts/install-hooks.ts"
+    "prepare": "tsx checks/scripts/install-hooks.ts",
+    "dev:storage": "pnpm --filter ./apps/server exec tsx src/integrations/storage-folder.ts"
   },
   "devDependencies": {
     "@interfere/landmines": "0.4.0",

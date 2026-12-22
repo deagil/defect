@@ -13,6 +13,94 @@ Unexpected errors, one group per fingerprint (error type and where it was thrown
 - errors: none of its own
 - events: none
 
+## files.create
+
+Start an upload. Then get a link from files.uploadLink, send the file itself there, and call files.finish. An upload that is not finished within a day is removed.
+
+- route: POST /api/v1/files
+- kind: write
+- access: the files.upload permission
+- mcp: a tool that writes
+- errors: none of its own
+- events: none
+
+## files.delete
+
+Delete a file for good. Nobody can see it from now on, and storage removes it shortly after.
+
+- route: DELETE /api/v1/files/:fileId
+- kind: write
+- access: the files.delete permission
+- mcp: a destructive tool
+- errors: none of its own
+- events: none
+
+## files.downloadLink
+
+A link to fetch a file with. It works for 15 minutes, for anyone who has it, and a browser saves the file under its own name.
+
+- route: GET /api/v1/files/:fileId/download-link
+- kind: read
+- access: the files.read permission
+- mcp: a tool that only reads
+- errors: none of its own
+- events: none
+
+## files.finish
+
+Say that a file has been sent, so that others can see it. Only for whoever started the upload.
+
+- route: POST /api/v1/files/:fileId/finish
+- kind: write
+- access: the files.upload permission
+- mcp: a tool that writes
+- errors: none of its own
+- events: none
+
+## files.forget
+
+Drop the record of a file that is gone from storage. For the cleanup. Leaves any other file alone.
+
+- route: POST /api/v1/files/:fileId/forget
+- kind: write
+- access: the files.clean-up permission
+- mcp: not a tool
+- errors: none of its own
+- events: none
+
+## files.leftovers
+
+Files to remove from storage: deleted ones, and uploads that were never finished. For the cleanup.
+
+- route: GET /api/v1/files/leftovers
+- kind: read
+- access: the files.clean-up permission
+- mcp: not a tool
+- errors: none of its own
+- events: none
+
+## files.list
+
+The files, newest first. Leaves out uploads that are not finished.
+
+- route: GET /api/v1/files
+- kind: read
+- access: the files.read permission
+- mcp: a tool that only reads
+- errors: none of its own
+- events: none
+
+## files.uploadLink
+
+Where to send a file made with files.create: a PUT to `url` with exactly these `headers` and the file as the body. The link works for 15 minutes. Ask again for a new one. Only for whoever started the upload.
+
+- route: GET /api/v1/files/:fileId/upload-link
+- kind: read
+- access: the files.upload permission
+- mcp: a tool that only reads
+- errors: none of its own
+- events: none
+
 ## health.get
 
 Return API health.

@@ -41,6 +41,9 @@ function writeServer(target: string, options: NewOptions): void {
   const generated = join(server, "multi-tenant/generated");
   if (options.multiTenant) cpSync(generated, join(server, "src/generated"), { recursive: true });
   rmSync(join(server, "multi-tenant"), { recursive: true });
+  // The other way round for the few source files that cannot hold a region for each kind, such as JSON.
+  if (!options.multiTenant) cpSync(join(server, "single-tenant/src"), join(server, "src"), { recursive: true });
+  rmSync(join(server, "single-tenant"), { recursive: true });
   editPackage(join(server, "package.json"), (manifest) => {
     manifest.name = `@${options.name}/server`;
     if (options.runtime === "bun") {

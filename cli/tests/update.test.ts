@@ -113,7 +113,7 @@ void describe("updating an app its owner edited", () => {
     writeFileSync(join(dir, SERVER, "db/migrations/0002_customers.sql"), "CREATE TABLE customers ();\n");
     appendFileSync(join(dir, SERVER, "db/schema.ts"), "export const customers = 1;\n");
     appendFileSync(join(dir, SERVER, "roles.ts"), "// Mine.\n");
-    edit(dir, `${SERVER}/actions/index.ts`, "errorsList, ", "customersList, errorsList, ");
+    edit(dir, `${SERVER}/actions/index.ts`, "  rolesAssign,\n", "  customersList,\n  rolesAssign,\n");
     edit(dir, "apps/server/package.json", '    "pg":', '    "nanoid": "5.0.0",\n    "pg":');
     rmSync(join(dir, "scripts/dev.ts"));
     appendFileSync(join(dir, "docs/OLD.md"), "Mine.\n");

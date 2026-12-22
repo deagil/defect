@@ -55,15 +55,15 @@ Every answer can be given as a switch, and it asks only for the rest. With a nam
 npx --allow-git=root github:deagil/stack new --name my-app --web tanstack --runtime bun
 ```
 
-| Switch           | Values                                                         | Default    |
-| ---------------- | -------------------------------------------------------------- | ---------- |
-| `--web`          | `tanstack`, `next` or `none`                                   | `tanstack` |
-| `--runtime`      | `bun` or `node`. Fixed once the app exists                     | `bun`      |
-| `--multi-tenant` | One database for many organisations. Fixed once the app exists | off        |
-| `--with`         | Features to add: `email`, `workflows`, `passkeys`, `otel`      |            |
-| `--without`      | Features to leave out: `mcp`, `docs`                           |            |
-| `--dir`          | Where to put it                                                | the name   |
-| `--yes`          | Take the defaults for the rest, and ask nothing                | off        |
+| Switch           | Values                                                               | Default    |
+| ---------------- | -------------------------------------------------------------------- | ---------- |
+| `--web`          | `tanstack`, `next` or `none`                                         | `tanstack` |
+| `--runtime`      | `bun` or `node`. Fixed once the app exists                           | `bun`      |
+| `--multi-tenant` | One database for many organisations. Fixed once the app exists       | off        |
+| `--with`         | Features to add: `email`, `workflows`, `passkeys`, `otel`, `storage` |            |
+| `--without`      | Features to leave out: `mcp`, `docs`                                 |            |
+| `--dir`          | Where to put it                                                      | the name   |
+| `--yes`          | Take the defaults for the rest, and ask nothing                      | off        |
 
 Features can change later: run the same command in the app's folder with `add workflows`, `remove workflows`, or `features` for the list. `update` brings an app up to the latest dstack, and keeps what you changed.
 

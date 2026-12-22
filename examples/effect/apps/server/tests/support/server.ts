@@ -66,6 +66,13 @@ async function bootOnce(env: Record<string, string>, port: number): Promise<Runn
       // dstack:feature email
       ...(await emailSettings()),
       // dstack:end email
+      // dstack:feature storage
+      // Nothing answers there. A test that sends files gives an address of its own.
+      STORAGE_URL: "http://127.0.0.1:1/files",
+      STORAGE_REGION: "auto",
+      STORAGE_ACCESS_KEY_ID: "test",
+      STORAGE_SECRET_ACCESS_KEY: "test",
+      // dstack:end storage
       // So a test can say which address a call is from, as a proxy would.
       TRUSTED_PROXIES: "127.0.0.1,::1",
       ...env,

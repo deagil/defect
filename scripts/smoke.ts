@@ -136,6 +136,21 @@ const gate = () => run(tool, ["run", "quality:full"], app);
 
 const listed = (name: string) => (flag(name) ?? "").split(",").filter(Boolean);
 
+/** Makes the app with this version of dstack, and does the next steps it prints. */
+function makeNew(): void {
+  const made = spawnSync("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], {
+    cwd: folder,
+    encoding: "utf8",
+    stdio: ["inherit", "pipe", "inherit"],
+  });
+  console.log(made.stdout);
+  if (made.status !== 0) process.exit(1);
+  // They name this if a feature brings actions.
+  if (!made.stdout.includes("spec:generate")) return;
+  install();
+  run(tool, ["run", "spec:generate"], app);
+}
+
 /** Makes the app with a past version of dstack, changes it a little, and updates it. */
 function makeAndUpdate(version: string): void {
   // From this repository and not packed, because the history of dstack is needed.
@@ -171,7 +186,7 @@ run("npm", ["pack", "--silent", "--pack-destination", packed], join(import.meta.
 const archive = readdirSync(packed).find((file) => file.endsWith(".tgz")) ?? "";
 run("npm", ["install", "--silent", "--no-save", "--prefix", packed, join(packed, archive)], packed);
 if (updateFrom) makeAndUpdate(updateFrom);
-else run("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], folder);
+else makeNew();
 // A fresh app has no lockfile yet.
 install();
 if (args.includes("--shadcn")) {

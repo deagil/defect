@@ -4,6 +4,7 @@ import type { Feature } from "./feature.js";
 import { mcp } from "./mcp.js";
 import { otel } from "./otel.js";
 import { passkeys } from "./passkeys.js";
+import { storage } from "./storage.js";
 import { web } from "./web.js";
 import { workflows } from "./workflows.js";
 
@@ -14,6 +15,7 @@ export const features: Feature[] = [
   mcp,
   otel,
   passkeys,
+  storage,
   web,
   workflows,
 ];

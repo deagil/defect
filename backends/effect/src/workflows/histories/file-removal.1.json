@@ -1,0 +1,5 @@
+{
+  "workflow": "file-removal",
+  "payload": { "fileId": "file_1", "key": "file_1" },
+  "steps": [{ "name": "remove" }, { "name": "action:files.forget", "output": { "fileId": "file_1" } }]
+}
