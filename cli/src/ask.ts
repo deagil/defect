@@ -5,6 +5,7 @@ import { needsGenerate } from "./change-feature.js";
 import type { Feature } from "./features/feature.js";
 import { features, withRequired } from "./features/index.js";
 import { COMMAND, INSIDE_DSTACK, isInDstack, usualPlace } from "./place.js";
+import { styleOf } from "./style.js";
 import type { NewOptions, Runtime, Web } from "./index.js";
 
 /** What the flags already said. The rest is asked. */
@@ -15,6 +16,8 @@ export type Given = {
   runtime?: Runtime | undefined;
   features?: string[] | undefined;
   multiTenant?: boolean | undefined;
+  preset?: string;
+  pointer?: boolean;
 };
 /** Where to ask. The terminal, except in tests. */
 export type Terminal = { input?: Readable; output?: Writable };
@@ -40,6 +43,8 @@ export function asCommand(options: NewOptions): string {
     added.length > 0 ? `--with ${added.join(",")}` : "",
     left.length > 0 ? `--without ${left.join(",")}` : "",
     options.multiTenant ? "--multi-tenant" : "",
+    options.preset === undefined ? "" : `--preset ${options.preset}`,
+    options.preset !== undefined && options.pointer ? "--pointer" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -89,7 +94,10 @@ export async function ask(
                 options: [
                   { value: "tanstack", label: "TanStack Start" },
                   { value: "next", label: "Next.js" },
-                  { value: "none", label: "None", hint: "only the server, for an API or MCP" },
+                  // A style is for a web app.
+                  ...(given.preset === undefined
+                    ? [{ value: "none" as const, label: "None", hint: "only the server, for an API or MCP" }]
+                    : []),
                 ],
               })
             : known(given.web),
@@ -133,10 +141,14 @@ export async function ask(
       { onCancel: stop },
     );
     const tool = answers.runtime === "bun" ? "bun" : "pnpm";
-    const install = await confirm({ ...terminal, message: `Install its packages now, with ${tool}?` });
+    // A style needs them.
+    const install =
+      given.preset !== undefined ||
+      (await confirm({ ...terminal, message: `Install its packages now, with ${tool}?` }));
     if (isCancel(install)) stop();
     const chosen = withRequired(answers.features);
-    return { options: { ...answers, features: chosen, dir: given.dir ?? usualPlace(answers.name) }, install };
+    const dir = given.dir ?? usualPlace(answers.name);
+    return { options: { ...answers, features: chosen, dir, ...styleOf(given) }, install };
   } catch (error) {
     if (!(error instanceof Stopped)) throw error;
     cancel("Stopped. Nothing was made.", terminal);

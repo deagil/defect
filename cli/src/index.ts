@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "@clack/prompts";
-import { ask, finish, type Given, nameProblem, specIsStale, usualFeatures } from "./ask.js";
+import { ask, asCommand, finish, type Given, nameProblem, specIsStale, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
 import { bunProblem } from "./bun-version.js";
 import { addFeature, readManifest, removeFeature } from "./change-feature.js";
@@ -13,6 +13,7 @@ import type { WebTemplate } from "./features/feature.js";
 import { choose, features, findFeature } from "./features/index.js";
 import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
+import { applyStyle, styleOf, styleProblem } from "./style.js";
 import { requireCurrent, update } from "./update.js";
 
 export type Web = "tanstack" | "next" | "none";
@@ -27,6 +28,10 @@ export type NewOptions = {
   features: string[];
   /** Fixed when the app is made: every table has an org_id, and organisations never see each other's rows. */
   multiTenant?: boolean;
+  /** A code from shadcn/create, or the name of one of its styles, for the web app. */
+  preset?: string;
+  /** With a preset, a pointer cursor on buttons. */
+  pointer?: boolean;
 };
 
 const webs: Web[] = ["tanstack", "next", "none"];
@@ -64,10 +69,19 @@ function readGiven(args: string[]): Given {
   const name = readFlag(args, "--name");
   const problem = name === undefined ? undefined : nameProblem(name);
   if (problem) throw new Error(`--name: ${problem}`);
+  const web = readChoice(args, "--web", webs);
+  const preset = args.includes("--preset") ? (readFlag(args, "--preset") ?? "") : undefined;
+  const style = {
+    ...(preset === undefined ? {} : { preset }),
+    ...(args.includes("--pointer") ? { pointer: true } : {}),
+  };
+  const wrong = styleProblem({ ...style, ...(web ? { web } : {}) });
+  if (wrong) throw new Error(wrong);
   return {
+    ...style,
     name,
     dir: readFlag(args, "--dir"),
-    web: readChoice(args, "--web", webs),
+    web,
     runtime: readChoice(args, "--runtime", runtimes),
     features: readFeatures(args),
     multiTenant: args.includes("--multi-tenant") ? true : undefined,
@@ -83,9 +97,15 @@ async function newApp(args: string[]): Promise<void> {
   if (!asking) {
     const name = given.name ?? "app";
     const { dir = usualPlace(name), web = "tanstack", runtime = "bun", multiTenant = false } = given;
-    const options = { name, dir, web, runtime, multiTenant, features: given.features ?? usualFeatures };
-    scaffold(options);
+    const chosen = given.features ?? usualFeatures;
+    const options = { name, dir, web, runtime, multiTenant, features: chosen, ...styleOf(given) };
+    make(options);
     const tool = runtime === "bun" ? "bun" : "pnpm";
+    if (options.preset !== undefined) {
+      if (!installPackages(options)) process.exitCode = 1;
+      else console.log(`created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} dev   # needs Docker, for the database`);
+      return;
+    }
     const problem = runtime === "bun" ? bunProblem() : undefined;
     if (problem) console.warn(problem);
     const generate = specIsStale(options) ? `  ${tool} spec:generate\n` : "";
@@ -100,20 +120,34 @@ async function newApp(args: string[]): Promise<void> {
     return;
   }
   const { options, install } = answers;
-  scaffold(options);
+  make(options);
   log.success(`Made ${options.dir}`);
   const problem = options.runtime === "bun" ? bunProblem() : undefined;
   if (problem) log.warn(problem);
   finish(options, install && !problem && installPackages(options));
 }
 
+function make(options: NewOptions): void {
+  // A style goes on once the packages are installed, so without Bun it would be left out.
+  const problem = options.preset !== undefined && options.runtime === "bun" ? bunProblem() : undefined;
+  if (problem) throw new Error(problem);
+  scaffold(options);
+}
+
 function installPackages(options: NewOptions): boolean {
   const tool = options.runtime === "bun" ? "bun" : "pnpm";
   log.step(`${tool} install`);
   const { status } = spawnSync(tool, ["install"], { cwd: resolve(options.dir), stdio: "inherit" });
-  if (status !== 0) log.warn(`${tool} install did not finish. The app is there, so you can run it again.`);
-  else if (specIsStale(options)) regenerate(resolve(options.dir));
-  return status === 0;
+  if (status === 0) {
+    if (specIsStale(options)) regenerate(resolve(options.dir));
+    if (applyStyle(resolve(options.dir), options)) return true;
+  }
+  if (options.preset === undefined) {
+    log.warn(`${tool} install did not finish. The app is there, so you can run it again.`);
+    return false;
+  }
+  log.warn(`The style did not go on. To try again, delete ${options.dir} and run this:\n${asCommand(options)}`);
+  return false;
 }
 
 const USAGE = [
@@ -121,6 +155,7 @@ const USAGE = [
   "  dstack new                                            asks what you want, step by step",
   "  dstack new [--name NAME] [--dir DIR] [--web tanstack|next|none] [--runtime bun|node]",
   "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant] [--yes]",
+  "             [--preset CODE [--pointer]]               a look from https://ui.shadcn.com/create",
   "  dstack add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
   "  dstack remove FEATURE [--dir DIR]                     remove a feature and its code",
   "  dstack features [--dir DIR]                           list features, and which the app has",

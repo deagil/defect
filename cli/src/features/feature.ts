@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import type { Runtime } from "../index.js";
 
 export type WebTemplate = "tanstack" | "next";
-export type FeatureOptions = { template?: WebTemplate };
+export type FeatureOptions = {
+  template?: WebTemplate;
+  /** The shadcn preset that the web app was styled with, if any. */
+  preset?: string;
+  /** Styled with a pointer cursor on buttons, which a preset does not say. */
+  pointer?: boolean;
+};
 
 export type AppManifest = {
   name: string;

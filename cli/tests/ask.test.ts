@@ -169,6 +169,17 @@ void describe("dstack new, step by step", () => {
     for (const version of ["1.5.0", "1.10.2", "2.0.0"]) assert.equal(bunVersionProblem(version), undefined);
   });
 
+  void it("installs without asking for an app with a style, which needs a web app", async () => {
+    const given = { name: "shop", runtime: "bun", multiTenant: false, features: [], preset: "nova" } as const;
+    const { result, text } = await answer({ ...given, features: [] }, [[/web app/, DOWN, ENTER]]);
+    assert.doesNotMatch(text, /None/);
+    assert.equal(result?.install, true);
+    assert.equal(
+      asCommand({ ...result.options, pointer: true }),
+      `${COMMAND} new --name shop --web next --runtime bun --without docs,mcp --preset nova --pointer`,
+    );
+  });
+
   void it("ends with what to run", async () => {
     const screen = openScreen();
     const options = { name: "a", dir: "a", web: "none", runtime: "node", features: ["mcp", "docs"] } as const;

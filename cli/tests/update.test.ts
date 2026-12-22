@@ -10,6 +10,7 @@ import { writeLock } from "../src/checks-lock.js";
 import type { NewOptions } from "../src/index.js";
 import { rebasePackage } from "../src/merge-package.js";
 import { scaffold } from "../src/scaffold.js";
+import { applyStyle, styleProblem } from "../src/style.js";
 import { mergeUpdate, report, requireCurrent, type Updated } from "../src/update.js";
 
 const folder = mkdtempSync(join(tmpdir(), "dstack-update-test-"));
@@ -155,6 +156,58 @@ void describe("updating an app its owner edited", () => {
   });
 
   void it("can be undone", () => assert.equal(undone, ""));
+});
+
+const styles = ["components.json", "src/styles.css", "src/components/ui/button.tsx"].map((path) => `apps/web/${path}`);
+/** An older app whose web app differs too, in what a style replaces and in what it does not. */
+function makeOldWeb(options: NewOptions): void {
+  makeOld(options);
+  for (const path of styles) appendFileSync(join(options.dir, path), "\n");
+  edit(options.dir, "apps/web/package.json", '"clsx": "', '"clsx": "0.0.1-');
+  edit(options.dir, "apps/web/package.json", '"react": "', '"react": "0.0.1-');
+}
+
+void describe("updating an app with a style", () => {
+  let app = "";
+  let result: Updated;
+  beforeAll(() => {
+    const options: NewOptions = {
+      name: "styled",
+      dir: join(folder, "styled"),
+      web: "tanstack",
+      runtime: "node",
+      features: [],
+    };
+    app = options.dir;
+    makeOldWeb(options);
+    const ran: string[] = [];
+    const styled = applyStyle(app, { ...options, preset: "b0", pointer: true }, (command, args) => {
+      ran.push([command, ...args].join(" "));
+      if (command === "npx") for (const path of styles) writeFileSync(join(app, path), "styled\n");
+      return true;
+    });
+    assert.ok(styled);
+    assert.match(ran[0] ?? "", /^npx --yes shadcn@latest init --cwd apps\/web --preset b0 .*--pointer$/);
+    assert.deepEqual(ran.slice(1), ["pnpm install", "pnpm run format"]);
+    commit(app);
+    result = mergeUpdate(app, NEW, makeOldWeb);
+  });
+
+  void it("leaves the style alone, and updates the rest of the web app", () => {
+    assert.deepEqual(result.conflicts, []);
+    for (const path of styles) assert.equal(read(app, path), "styled\n");
+    const { dependencies } = JSON.parse(read(app, "apps/web/package.json"));
+    assert.equal(dependencies.clsx, undefined);
+    assert.doesNotMatch(dependencies.react, /^0\.0\.1-/);
+    assert.deepEqual(readManifest(app).features.web, { template: "tanstack", preset: "b0", pointer: true });
+  });
+
+  void it("takes only a code or a name, and only for a web app", () => {
+    assert.equal(styleProblem({ preset: "b4rK7dhwMC", web: "next" }), undefined);
+    assert.match(styleProblem({ preset: "nova", web: "none" }) ?? "", /--web none/);
+    assert.match(styleProblem({ preset: "--yes" }) ?? "", /takes a code/);
+    assert.match(styleProblem({ pointer: true }) ?? "", /--preset/);
+  });
 });
 
 void describe("updating twice", () => {

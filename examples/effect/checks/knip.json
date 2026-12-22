@@ -12,9 +12,9 @@
       "ignoreDependencies": ["@effect/language-service"]
     },
     "apps/web": {
-      "entry": ["src/routes/**/*.tsx"],
-      "project": ["**/*.{ts,tsx}"],
-      "ignoreDependencies": ["@ui-sdk/core", "tailwindcss"]
+      "entry": ["src/routes/**/*.tsx", "{src/,}lib/utils.ts"],
+      "project": ["**/*.{ts,tsx,css}"],
+      "ignoreDependencies": ["@ui-sdk/core", "lucide-react|@(hugeicons|tabler|phosphor-icons|remixicon)/.+"]
     }
   },
   "ignoreExportsUsedInFile": true
