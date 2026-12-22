@@ -12,10 +12,10 @@ import { MULTI_TENANT_FILES, resolveTenancy } from "../src/tenancy.js";
 const folder = mkdtempSync(join(tmpdir(), "dstack-tenancy-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
-const make = (name: string, multiTenant: boolean, backend: "classic" | "effect" = "classic") => {
+const make = (name: string, multiTenant: boolean) => {
   const dir = join(folder, name);
   const features = ["mcp", "docs", "workflows", "otel", "passkeys"];
-  scaffold({ name, dir, backend, web: "none", runtime: "node", features, multiTenant });
+  scaffold({ name, dir, web: "none", runtime: "node", features, multiTenant });
   return dir;
 };
 
@@ -71,24 +71,22 @@ void describe("resolveTenancy", () => {
 });
 
 void describe("dstack new --multi-tenant", () => {
-  for (const backend of ["classic", "effect"] as const) {
-    void it(`leaves nothing of it in a single-tenant ${backend} app`, () => {
-      const app = make(`single-${backend}`, false, backend);
-      assert.deepEqual(search(app, /org_?id|organi[sz]ation|tenan(t|cy)/i), []);
-      assert.equal(existsSync(join(app, "apps/server/multi-tenant")), false);
-    });
+  void it("leaves nothing of it in a single-tenant app", () => {
+    const app = make("single", false);
+    assert.deepEqual(search(app, /org_?id|organi[sz]ation|tenan(t|cy)/i), []);
+    assert.equal(existsSync(join(app, "apps/server/multi-tenant")), false);
+  });
 
-    void it(`leaves no markers in a multi-tenant ${backend} app, also after a feature is taken out and back`, () => {
-      const app = make(`multi-${backend}`, true, backend);
-      assert.equal(readManifest(app).multiTenant, true);
-      for (const path of MULTI_TENANT_FILES) assert.ok(existsSync(join(app, path)), path);
-      const made = search(app, /org_?id/i);
-      for (const feature of ["mcp", "workflows"]) removeFeature(app, feature);
-      for (const feature of ["mcp", "workflows"]) addFeature(app, feature);
-      assert.deepEqual(search(app, /org_?id/i).toSorted(), made.toSorted());
-      assert.deepEqual(search(app, /dstack:(end )?(multi|single)-tenant/), []);
-    });
-  }
+  void it("leaves no markers in a multi-tenant app, also after a feature is taken out and back", () => {
+    const app = make("multi", true);
+    assert.equal(readManifest(app).multiTenant, true);
+    for (const path of MULTI_TENANT_FILES) assert.ok(existsSync(join(app, path)), path);
+    const made = search(app, /org_?id/i);
+    for (const feature of ["mcp", "workflows"]) removeFeature(app, feature);
+    for (const feature of ["mcp", "workflows"]) addFeature(app, feature);
+    assert.deepEqual(search(app, /org_?id/i).toSorted(), made.toSorted());
+    assert.deepEqual(search(app, /dstack:(end )?(multi|single)-tenant/), []);
+  });
 });
 
 void describe("check-tenancy", () => {
@@ -99,8 +97,8 @@ void describe("check-tenancy", () => {
   before(() => {
     const app = make("checked", true);
     const server = join(app, "apps/server");
-    // The packages of the backend the app was made from, in place of an install.
-    symlinkSync(join(repoRoot, "backends/classic/node_modules"), join(server, "node_modules"));
+    // The packages of the backend, in place of an install.
+    symlinkSync(join(repoRoot, "backends/effect/node_modules"), join(server, "node_modules"));
     const check = () => {
       const flags = ["--import", import.meta.resolve("tsx"), "checks/scripts/check-tenancy.ts"];
       const { status, stderr } = spawnSync(process.execPath, flags, { cwd: app, encoding: "utf8" });

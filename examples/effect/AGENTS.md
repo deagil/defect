@@ -39,11 +39,11 @@ pnpm format         # oxfmt, or bun fmt on bun; the pre-commit hook runs it on s
 ## Hard rules
 
 - Write through `ctx.db`. It keeps the change log.
-- Return `err(...)` (classic) or yield `failure(...)` (effect) for an expected failure. Everything written so far rolls back.
+- Yield `failure(...)`, `notFound(...)` or `conflict(...)` for an expected failure. Everything written so far rolls back.
 - Lock a row with `.for("update")` before checking a status that decides the outcome.
 - Build idempotency keys from the business record. Never use a random value.
 - Give every session action its own permission.
-- Classic: put a change to completed workflow steps behind `ctx.patch()`, and keep every saved history passing.
+- Never rename, remove or reorder the steps of a deployed workflow. Give the new version a new name, and keep every saved history passing.
 - Do not add `oxlint-disable` without a reason on the line above.
 - Do not skip hooks with `--no-verify`.
 - Do not weaken a check to make a change pass. Fix the change.

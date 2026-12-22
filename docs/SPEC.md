@@ -32,9 +32,9 @@ An action declares:
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the events it may emit
 - fields to `redact` from the action log
-- a handler: an async function returning a `Result` (classic), or a generator function (effect) that `defineAction` wraps in `Effect.fn(name)`. An effect handler that yields nothing may return an Effect instead.
+- a handler: a generator function that `defineAction` wraps in `Effect.fn(name)`. A handler that yields nothing may return an Effect instead.
 
-In a session action `ctx.actorId` is a string: the runner refuses the call before the handler runs if there is no actor. `notFound("Invoice", id)` and `conflict(message)` give the standard errors with consistent messages (return them on classic, yield them on effect). They do not take the lock: `.for("update")` stays in the handler.
+In a session action `ctx.actorId` is a string: the runner refuses the call before the handler runs if there is no actor. `notFound("Invoice", id)` and `conflict(message)` give the standard errors with consistent messages (yield them). They do not take the lock: `.for("update")` stays in the handler.
 
 Surfaces, MCP tools, OpenAPI operations, the typed client, the reference, and `llms.txt` are projections of that list. Adding a capability means adding an action. Adding a surface means calling the action runner.
 
@@ -150,7 +150,7 @@ Checks keep vendor calls on this primitive:
 
 - Outside `integrations/`, `fetch` is a lint error and vendor SDKs (`stripe`, `openai`, `axios`, …) are import errors.
 - Inside `integrations/`, `check-primitives` fails on `fetch` or any value imported from a package other than `zod` or `effect` unless it is used inside `run` of a `method(...)`. Build SDK clients there too.
-- HTTP routes live in `surfaces/`: `new Hono()` anywhere else but `server.ts`, and Effect's `HttpRouter.add`, `route` or `prefixAll` anywhere else, fail `check-primitives`.
+- HTTP routes live in `surfaces/`: `HttpRouter.add`, `route` or `prefixAll` anywhere else fail `check-primitives`.
 
 ## 6. Durable workflows
 
@@ -158,16 +158,16 @@ Workflows are the `workflows` feature, off by default: `dstack new --with workfl
 
 Workflows live in `workflows/`. Steps may run again after a crash, so each must be idempotent. Workflow code does not read the clock or a random source outside a step.
 
-Both backends use one shape:
+Every workflow has this shape:
 
 ```ts
 defineWorkflow({
   name: "invoice-payout", // stable: saved histories and runs in progress refer to it
-  input, // Zod on classic, Schema on effect
+  input, // an Effect Schema
   key: (input) => input.invoiceId, // the run's identity, from the business record
   permissions: ["invoices.mark-paid"], // granted to the actions the workflow runs
   schedule: { cron: "0 3 * * *", input: (scheduledAt) => ({ … }) }, // optional, UTC
-  handler, // async function (classic) or generator function (effect)
+  handler, // a generator function of the input
 });
 ```
 
@@ -175,15 +175,7 @@ defineWorkflow({
 - `key` may be left out only by a workflow that runs on a schedule alone. Its runs are then identified by their input.
 - Permissions are declared once, on the workflow. Every action it runs is granted those and no others, with the actor `workflow:<name>`.
 
-### classic (DBOS)
-
-- `APPLICATION_VERSION` is fixed across deploys. DBOS only resumes runs started by the same version, so changing it strands runs in progress.
-- A change to the order or names of completed steps goes behind `ctx.patch("stable-name")`, with the old path kept.
-- DBOS has no replay check of its own. The one in `core/replay.ts` is ours, and follows the same rules DBOS uses on recovery.
-- `workflows/histories/` holds one JSON file per workflow shape that has ever been deployed. `quality:fast` replays each one against the current code, from every point where a deploy could interrupt it. `quality:full` checks that scheduled workflows' current steps are saved.
-- When a workflow's steps change, add a history. Delete an old one only when no run of that shape is in progress.
-
-### effect (Effect Workflow)
+### The engine (Effect Workflow)
 
 - `defineWorkflow` builds the Effect `Workflow` with `name` as its tag and `key` as its idempotency key, and a `ClusterCron` for the schedule. `workflowLayers(workflows)` registers them all.
 - Side effects run in `step` (a named `Activity` with a schema for its result). Data changes go through `actionStep`, which calls an action with the workflow's permissions and returns its result (typed and checked on replay when given `success`). A step that finished returns its recorded result instead of running again.
@@ -198,7 +190,7 @@ defineWorkflow({
 - The traffic is not encrypted, so across machines keep the port on a private network, or an encrypted one such as WireGuard.
 - A server stopped with SIGTERM hands over its runs at once. One that crashes keeps them for up to 10 seconds (`shardLockExpiration`), so a crash recovers in about that long. A workflow started on another server begins within 1 second.
 - Steps are matched to the record by name, not position. To change the steps of a deployed workflow, give the new version a new workflow name and leave the old one registered until its runs finish. Renaming or removing a step in place is caught by the replay check.
-- `workflows/histories/` works as in classic: `quality:fast` replays each saved run against the current code, from every point where a deploy could interrupt it.
+- `workflows/histories/` holds one JSON file for each path through each workflow shape that has ever been deployed. `quality:fast` replays each one against the current code, from every point where a deploy could interrupt it. `quality:full` checks that scheduled workflows' current steps are saved. Delete a history only when no run of that shape is in progress.
 
 ## 7. Surfaces
 
@@ -215,15 +207,15 @@ No surface contains a business rule.
 
 ### Features
 
-`dstack.json` at the app root records the backend and runtime, which are fixed, and the features the app has. `dstack features` lists them, and `dstack add FEATURE` and `dstack remove FEATURE` change them. `dstack new --with` and `--without` choose them at creation, through the same code.
+`dstack.json` at the app root records the runtime, which is fixed, and the features the app has. `dstack features` lists them, and `dstack add FEATURE` and `dstack remove FEATURE` change them. `dstack new --with` and `--without` choose them at creation, through the same code.
 
-| Feature     | Default | What it adds                                                                                           |
-| ----------- | ------- | ------------------------------------------------------------------------------------------------------ |
-| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it      |
-| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                         |
-| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                          |
-| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, `ctx.startWorkflow`, and DBOS on classic |
-| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill        |
+| Feature     | Default | What it adds                                                                                      |
+| ----------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it |
+| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                    |
+| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                     |
+| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `ctx.startWorkflow`             |
+| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill   |
 
 A feature owns whole files, plus regions of shared files marked like this:
 
@@ -237,9 +229,9 @@ Removing the feature deletes its files and packages and leaves `// dstack:featur
 
 ### Observability
 
-- Every server writes JSON lines, one object each: `time`, `level`, `message` and fields. Info goes to stdout, warnings and errors to stderr. `core/log.ts` writes them; Effect's own logs and DBOS's go through it too.
+- Every server writes JSON lines, one object each: `time`, `level`, `message` and fields. Info goes to stdout, warnings and errors to stderr. `core/log.ts` writes them; Effect's own logs go through it too.
 - Each action call logs one `"action"` line with `action`, `via`, `requestId`, `ok`, `errorCode` and `durationMs`, never its input or output, so redacted fields cannot leak into logs.
-- Tracing is the `otel` feature. With it, and only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the server loads OpenTelemetry and exports over OTLP: a span per action run (`action <name>`), its SQL statements beneath it (text only, never values), and a span per integration call. Workflow engines add their own spans: DBOS exports its workflow and step spans itself, and Effect's are exported with the rest. `action_log.trace_id` links a row to its trace. Without the feature the app has no OpenTelemetry package at all.
+- Tracing is the `otel` feature. With it, and only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the server loads OpenTelemetry and exports over OTLP: a span per action run (`action <name>`), its SQL statements beneath it (text only, never values), and a span per integration call. The workflow engine's spans are exported with the rest. `action_log.trace_id` links a row to its trace. Without the feature the app has no OpenTelemetry package at all.
 
 ## 8. Auth
 
@@ -292,7 +284,7 @@ orgId: text("org_id").notNull().references(() => organisation.id, { onDelete: "c
 
 - A webhook source says which organisation a verified delivery is for, with `orgId`.
 - A workflow started by an action stays in that action's organisation, and two organisations with the same `key` get a run each.
-- A scheduled workflow acts for no organisation until it names one. Go through `ctx.orgIds()` and pass `{ orgId }` to `ctx.runAction` (classic), or `yield* orgIds` and `orgId` in `actionStep` (effect).
+- A scheduled workflow acts for no organisation until it names one. Go through `yield* orgIds` and pass `orgId` to `actionStep`.
 
 **Members and roles.** better-auth's organization plugin holds organisations, members, invitations and the active organisation. Anyone signed in can create an organisation, and becomes its `admin`. After that, membership changes only through actions, which check permissions and log: `org.invite`, `org.removeMember` and `org.setRole`. better-auth's own routes for these are closed, and its `member.role` is unused. The person invited accepts with `POST /api/auth/organization/accept-invitation`, signed in with the invited address, and gets the role in the invitation. The app sends no email: `org.invite` returns the invitation id for the inviter to pass on. Leaving takes away every role and grant.
 
@@ -326,7 +318,7 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - TanStack Query calls the generated typed client, `@<app>/api/client`.
 - The browser uses one origin. The dev server passes `/actions` and `/api/auth` to the API. Route them the same way in production.
 
-The web package does not import backend internals and does not change when `--backend` changes.
+The web package does not import backend internals.
 
 ## 10. Quality pipeline
 

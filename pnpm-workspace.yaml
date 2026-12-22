@@ -1,7 +1,5 @@
 packages:
   - cli
   - backends/*
-  - examples/minimal
-  - examples/minimal/apps/server
   - examples/effect
   - examples/effect/apps/server

@@ -11,14 +11,13 @@ The CLI package in `cli/` is private. Build it from this repository:
 ```sh
 pnpm install
 pnpm --filter dstack build
-pnpm dstack new --name my-app --backend classic --web tanstack --runtime bun
+pnpm dstack new --name my-app --web tanstack --runtime bun
 ```
 
 `pnpm build` is the same as `pnpm --filter dstack build`. The CLI also accepts `--dir DIR` (default: the app name). Omit a switch on a TTY to be prompted.
 
 | Switch      | Values                           | Default    |
 | ----------- | -------------------------------- | ---------- |
-| `--backend` | `classic` \| `effect`            | `classic`  |
 | `--web`     | `tanstack` \| `next` \| `none`   | `tanstack` |
 | `--runtime` | `bun` \| `node`                  | `bun`      |
 | `--with`    | features to add, comma-separated |            |
@@ -26,7 +25,7 @@ pnpm dstack new --name my-app --backend classic --web tanstack --runtime bun
 
 Add `--multi-tenant` for an app that serves many organisations from one database: every table gets an `org_id`, `ctx.db` filters by it, and organisations have their own members, invitations and roles. Without it, the app has none of this.
 
-The backend, the runtime and `--multi-tenant` are fixed once the app exists. The rest are features, which `dstack add` and `dstack remove` change later, from inside the app:
+The runtime and `--multi-tenant` are fixed once the app exists. The rest are features, which `dstack add` and `dstack remove` change later, from inside the app:
 
 ```sh
 pnpm dstack features --dir my-app        # mcp and docs are on by default; web follows --web
@@ -34,7 +33,7 @@ pnpm dstack remove mcp --dir my-app
 pnpm dstack add web --web next --dir my-app
 ```
 
-The classic backend is the default. The Effect backend is experimental: the Effect modules it uses for HTTP, SQL, and workflows are still marked unstable.
+The server is written with [Effect](https://effect.website). The Effect modules it uses for HTTP, SQL, and workflows are still marked unstable, so their versions are pinned. An earlier backend on Hono, Zod and DBOS is kept on the `classic` branch and gets no new work.
 
 Then start Postgres, check `DATABASE_URL` in `.env`, and run the app. The CLI writes `.env` with a generated `BETTER_AUTH_SECRET`.
 
@@ -46,7 +45,7 @@ bun run dev          # pnpm run dev when --runtime node
 
 The API listens on [http://localhost:3000](http://localhost:3000). The reference is at `/docs`. When `--web` is not `none`, run `bun run dev:web` (or `pnpm dev:web`) in a second terminal; the web app is on port 3001 and proxies `/actions` and `/api/auth` to the API.
 
-A generated app also gets `docs/SPEC.md`, `AGENTS.md`, `checks/`, and the skills for the chosen backend (and `frontend-web` when there is a web package).
+A generated app also gets `docs/SPEC.md`, `AGENTS.md`, `checks/`, and the skills for the server (and `frontend-web` when there is a web package).
 
 ## Generated app layout
 
@@ -74,22 +73,19 @@ actions -> db (schema only)
 
 Vendor calls belong in a workflow step. A write action holds a database transaction open, and a remote call cannot be rolled back.
 
-## Two backends, one contract
+## The server
 
-Both backends keep the same action list, surfaces, generated artifacts, auth model, and quality gates. `--backend` chooses the implementation.
+|                   |                                                                               |
+| ----------------- | ----------------------------------------------------------------------------- |
+| HTTP              | Effect 4.2 HTTP (`BunHttpServer` or `NodeHttpServer`)                         |
+| Validation        | Effect Schema                                                                 |
+| Database          | Drizzle `effect-postgres` and `@effect/sql-pg`                                |
+| Auth              | better-auth                                                                   |
+| Durable workflows | Effect Workflow, with its state in Postgres. Servers share the work over HTTP |
+| Expected failure  | yield `failure(...)`, `notFound`, `conflict`                                  |
+| Handler           | a generator function, wrapped in `Effect.fn`                                  |
 
-|                   | `classic`                                 | `effect`                                              |
-| ----------------- | ----------------------------------------- | ----------------------------------------------------- |
-| HTTP              | Hono (`Bun.serve` or `@hono/node-server`) | Effect 4.2 HTTP (`BunHttpServer` or `NodeHttpServer`) |
-| Validation        | Zod                                       | Effect Schema                                         |
-| Database          | Drizzle `node-postgres`                   | Drizzle `effect-postgres` and `@effect/sql-pg`        |
-| Auth              | better-auth sessions                      | better-auth sessions                                  |
-| Durable workflows | DBOS                                      | Effect Workflow, state in Postgres, cluster over HTTP |
-| Runtime           | `--runtime bun` or `node`                 | `--runtime bun` or `node`                             |
-| Expected failure  | `err(...)`, `notFound`, `conflict`        | yield `failure(...)`, `notFound`, `conflict`          |
-| Handler           | async function                            | generator function (wrapped in `Effect.fn`)           |
-
-`examples/minimal` and `examples/effect` are the same invoice app on each backend, with the same tests.
+`examples/effect` is an invoice app where approving an invoice starts a durable payout.
 
 ## Quality gates and CI
 
@@ -107,7 +103,7 @@ Corrections belong in the highest layer that can hold them. Layers 1–6 fail on
 | Layer              | What dstack puts there                                                                                |
 | ------------------ | ----------------------------------------------------------------------------------------------------- |
 | 1. Codebase shape  | One folder per job. Illegal imports fail.                                                             |
-| 2. Static analysis | Strict types, typed Oxlint, dependency-cruiser, knip, Effect diagnostics on the Effect backend.       |
+| 2. Static analysis | Strict types, typed Oxlint, dependency-cruiser, knip, Effect diagnostics.                             |
 | 3. Testing         | Behavior, contracts, and structure. Generated artifacts are compared to a fresh projection.           |
 | 4. Formal methods  | Not used yet.                                                                                         |
 | 5. Runtime         | Boundary validation, permissions, transactional audit, deadlines, idempotency keys, durable recovery. |
@@ -116,19 +112,17 @@ Corrections belong in the highest layer that can hold them. Layers 1–6 fail on
 
 ## Repository map
 
-| Path                | Role                                                                   |
-| ------------------- | ---------------------------------------------------------------------- |
-| `VISION.md`         | Why the stack exists, including the seven determinism layers           |
-| `docs/SPEC.md`      | Architectural laws a conforming app must keep                          |
-| `AGENTS.md`         | Operating manual for coding agents                                     |
-| `.agents/skills/`   | Task skills: `dstack-core`, `fast-ci-checks`, backends, `frontend-web` |
-| `backends/classic/` | Hono, Zod, Drizzle, better-auth, DBOS                                  |
-| `backends/effect/`  | Effect 4.2 HTTP, Workflow, SQL, Schema                                 |
-| `checks/`           | Determinism and CI guardrails copied into every generated app          |
-| `cli/`              | `dstack new`, `dstack add`, `dstack remove`, `dstack features`         |
-| `examples/minimal/` | Classic app where approving an invoice starts a durable payout         |
-| `examples/effect/`  | The same app on the Effect backend, with the same tests                |
-| `plugins/`          | Keep-or-cut recipes for billing, email, AI chat, and docs              |
+| Path               | Role                                                                           |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `VISION.md`        | Why the stack exists, including the seven determinism layers                   |
+| `docs/SPEC.md`     | Architectural laws a conforming app must keep                                  |
+| `AGENTS.md`        | Operating manual for coding agents                                             |
+| `.agents/skills/`  | Task skills: `dstack-core`, `fast-ci-checks`, `backend-effect`, `frontend-web` |
+| `backends/effect/` | The server every app starts from                                               |
+| `checks/`          | Determinism and CI guardrails copied into every generated app                  |
+| `cli/`             | `dstack new`, `dstack add`, `dstack remove`, `dstack features`                 |
+| `examples/effect/` | An invoice app where approving an invoice starts a durable payout              |
+| `plugins/`         | Keep-or-cut recipes for billing, email, AI chat, and docs                      |
 
 `plugins/` is documentation today. Each recipe says what to keep, what to cut, and which folder the adapter belongs in.
 
@@ -146,15 +140,13 @@ pnpm --filter dstack typecheck
 pnpm --filter dstack build
 ```
 
-Some files are copied from one source: the parts both backends share come from `backends/classic`, most of `examples/minimal` comes from there and `checks/`, and `examples/effect` shares its invoice files and tests with `examples/minimal`. Examples are single-tenant: `pnpm sync` keeps the single-tenant lines of the backends, which are written multi-tenant (`cli/src/tenancy.ts` explains the markers). Change the source, then run `pnpm sync`, and `pnpm generate` after changing an action in a backend. `pnpm check:sync` fails if a copy differs.
+Some files are copied from one source: most of `examples/effect` comes from `backends/effect`, `checks/`, the docs and the skills. The example is single-tenant: `pnpm sync` keeps the single-tenant lines of the backend, which is written multi-tenant (`cli/src/tenancy.ts` explains the markers). Change the source, then run `pnpm sync`, and `pnpm generate` after changing an action in the backend. `pnpm check:sync` fails if a copy differs.
 
-Examples are workspace packages. After `pnpm install` at the root:
+The example is a workspace package. After `pnpm install` at the root:
 
 ```sh
 export DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack
-(cd examples/minimal && pnpm quality:fast)
 (cd examples/effect && pnpm quality:fast)
-(cd examples/minimal && pnpm quality:full)
 (cd examples/effect && pnpm quality:full)
 ```
 
@@ -164,12 +156,12 @@ To test what a person gets from the CLI:
 
 ```sh
 pnpm --filter dstack build
-pnpm smoke --backend classic --web none --runtime node
+pnpm smoke --web none --runtime node
 ```
 
 `pnpm smoke` makes an app, installs it, and runs `quality:full`. It needs `DATABASE_URL` and a built CLI.
 
-Root `package.json` scripts: `dstack`, `build`, `lint`, `sync`, `check:sync`, `smoke`, `prepare`, `format`, `format:check`. Pre-push runs `format:check`, `check:sync`, `lint`, CLI typecheck, and `quality:fast` in both examples.
+Root `package.json` scripts: `dstack`, `build`, `lint`, `sync`, `check:sync`, `smoke`, `prepare`, `format`, `format:check`. Pre-push runs `format:check`, `check:sync`, `lint`, CLI typecheck, and `quality:fast` in the example.
 
 ## Roadmap
 
