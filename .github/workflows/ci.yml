@@ -85,6 +85,8 @@ jobs:
               extra: "--multi-tenant --with workflows,passkeys,otel,storage --round-trip mcp,storage,workflows",
             }
           - { web: tanstack, runtime: bun, tenancy: ", multi-tenant", extra: "--multi-tenant --with storage" }
+          # The version before migrations were kept apart, so it covers that move for good.
+          - { web: tanstack, runtime: bun, tenancy: ", updated", extra: "--with workflows --update-from 0e8422f" }
     services:
       postgres:
         image: postgres:16
@@ -103,6 +105,9 @@ jobs:
       DATABASE_URL: postgres://dstack:dstack@127.0.0.1:5432/dstack
     steps:
       - uses: actions/checkout@v4
+        with:
+          # dstack update makes the app with a past version.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 /** Where this copy of dstack is: its repository, or what npx downloaded. */
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
+/** Where dstack's history is, for updating an app from the version it was made with. */
+export const REPOSITORY = "https://github.com/deagil/stack.git";
+
 /** Runs dstack from any folder without a copy of its repository. npm 12 refuses GitHub without the flag. */
 export const COMMAND = "npx --allow-git=root github:deagil/stack";
 

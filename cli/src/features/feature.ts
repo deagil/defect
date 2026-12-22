@@ -11,6 +11,8 @@ export type AppManifest = {
   features: Record<string, FeatureOptions>;
   /** Fixed when the app was made. Left out of single-tenant apps. */
   multiTenant?: boolean;
+  /** The commit of dstack that the app is up to date with. `dstack update` starts from it. */
+  version?: string;
 };
 
 export type Context = { app: string; manifest: AppManifest; options: FeatureOptions };

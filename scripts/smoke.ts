@@ -3,23 +3,31 @@
 // With --round-trip, it then removes each feature named, runs the full gate again, adds them back,
 // and checks every file but the lockfile is exactly as it was.
 // With a web app, it then starts the app and signs in through it, so ports 3000 and 3001 must be free.
+// With --update-from COMMIT, that past version of dstack makes the app, and dstack update brings it up to date.
 // It uses dstack as npx gets it from GitHub: packed, with only what `files` names, and installed elsewhere.
 // With --docker, the app starts its own database, as on a computer. Without, it gets one at DATABASE_URL.
 // Needs DATABASE_URL.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { usualFeatures } from "../cli/src/ask.js";
+import type { NewOptions, Web } from "../cli/src/index.js";
+import { findVersion, history, makeWith } from "../cli/src/versions.js";
 
 const args = process.argv.slice(2);
+const webs: Web[] = ["tanstack", "next", "none"];
 const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const tool = flag("--runtime") === "bun" ? "bun" : "pnpm";
 const roundTrip = (flag("--round-trip") ?? "").split(",").filter(Boolean);
+const updateFrom = flag("--update-from");
 const docker = args.includes("--docker");
 const newArgs = args.filter(
-  (arg, index) => arg !== "--docker" && arg !== "--round-trip" && args[index - 1] !== "--round-trip",
+  (arg, index) =>
+    !["--docker", "--round-trip", "--update-from"].includes(arg) &&
+    !["--round-trip", "--update-from"].includes(args[index - 1] ?? ""),
 );
 const folder = mkdtempSync(join(tmpdir(), "dstack-smoke-"));
 const app = join(folder, "smoke-app");
@@ -118,29 +126,72 @@ async function signInThroughTheWebApp(): Promise<void> {
 }
 
 const install = () => run(tool, tool === "bun" ? ["install"] : ["install", "--no-frozen-lockfile"], app);
+const commit = () => {
+  run("git", ["add", "--all"], app);
+  run("git", ["-c", "user.name=smoke", "-c", "user.email=smoke@example.com", "commit", "--quiet", "-m", "app"], app);
+};
 const gate = () => run(tool, ["run", "quality:full"], app);
+
+const listed = (name: string) => (flag(name) ?? "").split(",").filter(Boolean);
+
+/** Makes the app with this version of dstack, and does the next steps it prints. */
+function makeNew(): void {
+  const made = spawnSync("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], {
+    cwd: folder,
+    encoding: "utf8",
+    stdio: ["inherit", "pipe", "inherit"],
+  });
+  console.log(made.stdout);
+  if (made.status !== 0) process.exit(1);
+  // They name this if a feature brings actions.
+  if (!made.stdout.includes("spec:generate")) return;
+  install();
+  run(tool, ["run", "spec:generate"], app);
+}
+
+/** Makes the app with a past version of dstack, changes it a little, and updates it. */
+function makeAndUpdate(version: string): void {
+  // From this repository and not packed, because the history of dstack is needed.
+  const here = join(import.meta.dirname, "../cli/dist/index.js");
+  const gitDir = history(folder);
+  const options: NewOptions = {
+    name: "smoke-app",
+    dir: app,
+    web: webs.find((each) => each === flag("--web")) ?? "none",
+    runtime: tool === "bun" ? "bun" : "node",
+    features: [...usualFeatures, ...listed("--with")].filter((name) => !listed("--without").includes(name)),
+    multiTenant: args.includes("--multi-tenant"),
+  };
+  makeWith(gitDir, findVersion(gitDir, version), options, folder);
+  const migration = join(app, "apps/server/src/db/migrations/0002_comment.sql");
+  writeFileSync(migration, "COMMENT ON SCHEMA public IS 'The app''s own';\n");
+  install();
+  commit();
+  run("node", [here, "update", "--from", version], app);
+  install();
+  run(tool, ["run", "spec:generate"], app);
+  commit();
+  const again = spawnSync("node", [here, "update"], { cwd: app, encoding: "utf8" });
+  if (!again.stdout.includes("Already up to date")) {
+    console.error(`Updating again did something:\n${again.stdout}${again.stderr}`);
+    process.exit(1);
+  }
+}
 
 const packed = join(folder, "dstack");
 mkdirSync(packed);
 run("npm", ["pack", "--silent", "--pack-destination", packed], join(import.meta.dirname, ".."));
 const archive = readdirSync(packed).find((file) => file.endsWith(".tgz")) ?? "";
 run("npm", ["install", "--silent", "--no-save", "--prefix", packed, join(packed, archive)], packed);
-const made = spawnSync("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], {
-  cwd: folder,
-  encoding: "utf8",
-  stdio: ["inherit", "pipe", "inherit"],
-});
-console.log(made.stdout);
-if (made.status !== 0) process.exit(1);
+if (updateFrom) makeAndUpdate(updateFrom);
+else makeNew();
 // A fresh app has no lockfile yet.
 install();
-// The next steps it prints have this in them if a feature brings actions.
-if (made.stdout.includes("spec:generate")) run(tool, ["run", "spec:generate"], app);
 run("git", ["add", "--all"], app);
 gate();
 
 if (roundTrip.length > 0) {
-  run("git", ["-c", "user.name=smoke", "-c", "user.email=smoke@example.com", "commit", "--quiet", "-m", "app"], app);
+  commit();
   for (const feature of roundTrip) run("node", [cli, "remove", feature], app);
   install();
   gate();
