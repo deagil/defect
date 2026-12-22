@@ -6,6 +6,7 @@ export const errorStatus = {
   not_found: 404,
   conflict: 409,
   too_large: 413,
+  rate_limited: 429,
   internal: 500,
   deadline_exceeded: 504,
 } as const;
@@ -26,6 +27,12 @@ export function ok<T>(value: T): Result<T> {
 
 export function err<T = never>(code: ErrorCode, message: string): Result<T> {
   return { ok: false, error: { code, message } };
+}
+
+/** Too many calls. `retryAfter` is in seconds, and is also sent as the `Retry-After` header. */
+export function rateLimited(retryAfter: number): AppError & { details: { retryAfter: number } } {
+  const message = `Too many requests. Try again in ${retryAfter} second${retryAfter === 1 ? "" : "s"}`;
+  return { code: "rate_limited" satisfies ErrorCode, message, details: { retryAfter } };
 }
 
 export const isErrorCode = (code: string): code is ErrorCode => Object.hasOwn(errorStatus, code);

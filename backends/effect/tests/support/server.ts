@@ -66,6 +66,8 @@ async function bootOnce(env: Record<string, string>, port: number): Promise<Runn
       // dstack:feature email
       ...(await emailSettings()),
       // dstack:end email
+      // So a test can say which address a call is from, as a proxy would.
+      TRUSTED_PROXIES: "127.0.0.1,::1",
       ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -137,11 +139,17 @@ export async function callAction(url: string, name: string, input: object, heade
   return { status: response.status, body };
 }
 
+/** Headers for a caller at an address nobody else has, so that tests do not use up each other's limits. */
+export function fromNewAddress(): { "x-forwarded-for": string } {
+  const groups = randomBytes(4).toString("hex").match(/.{4}/g) ?? [];
+  return { "x-forwarded-for": `2001:db8:${groups.join(":")}::1` };
+}
+
 /** Signs up through the public API and returns a bearer token. */
 export async function signUp(url: string): Promise<{ userId: string; email: string; authorization: string }> {
   const email = `${crypto.randomUUID()}@example.com`;
   const input = { email, password: "a-long-password", name: "Test" };
-  const result = await post(`${url}/api/auth/sign-up/email`, input, { origin: url });
+  const result = await post(`${url}/api/auth/sign-up/email`, input, { origin: url, ...fromNewAddress() });
   if (result.status !== 200) throw new Error(`sign-up failed: ${result.status} ${JSON.stringify(result.body)}`);
   const { token, user } = SignUp.parse(result.body);
   return { userId: user.id, email, authorization: `Bearer ${token}` };

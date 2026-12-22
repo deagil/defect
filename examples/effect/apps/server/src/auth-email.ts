@@ -1,12 +1,21 @@
 import { Context, Effect, Layer } from "effect";
 import type { WorkflowEngine } from "effect/workflow";
 import { reportError } from "./core/errors.js";
+import { log } from "./core/log.js";
 import { type Letter, Outbox } from "./core/outbox.js";
+import { countUse } from "./core/rate-limit.js";
 import { hashSecret } from "./core/secret-link.js";
+import type { AppDb } from "./db/client.js";
 import { resetPassword, verifyAddress } from "./emails/templates.js";
 import { sendEmail } from "./workflows/send-email.workflow.js";
 
-type Needs = Outbox | WorkflowEngine.WorkflowEngine;
+/**
+ * At most this many of one kind for one address. better-auth limits who asks, but someone asking from many
+ * places could still fill another person's inbox.
+ */
+const PER_ADDRESS = { calls: 5, seconds: 3600 };
+
+type Needs = AppDb | Outbox | WorkflowEngine.WorkflowEngine;
 type Person = { email: string };
 
 /** The emails better-auth asks for. */
@@ -27,12 +36,17 @@ export function authEmails(): { emails: AuthEmails; layer: Layer.Layer<never, ne
   const running = Promise.withResolvers<Context.Context<Needs>>();
 
   // The hash of the link's token says which email it is, so asking twice for one link sends one email.
-  const queue = async (kind: string, token: string, compose: (site: string) => Letter) => {
+  const queue = async (kind: string, to: string, token: string, compose: (site: string) => Omit<Letter, "to">) => {
     const id = `${kind}:${hashSecret(token)}`;
     const start = Effect.gen(function* () {
+      // Whoever asked is told nothing, because the answer would say that the address has an account.
+      if (yield* countUse(`email:${kind}:${hashSecret(to.toLowerCase())}`, PER_ADDRESS)) {
+        log("warn", "an email was not sent", { email: id, reason: "too many to one address" });
+        return undefined;
+      }
       const outbox = yield* Outbox;
-      const input = { id, sealed: outbox.seal(id, compose(outbox.site)) };
-      yield* sendEmail.start(input);
+      const input = { id, sealed: outbox.seal(id, { to, ...compose(outbox.site) }) };
+      return yield* sendEmail.start(input);
     });
     try {
       await Effect.runPromiseWith(await running.promise)(start);
@@ -47,9 +61,8 @@ export function authEmails(): { emails: AuthEmails; layer: Layer.Layer<never, ne
     layer: Layer.effectDiscard(Effect.map(Effect.context<Needs>(), running.resolve)),
     emails: {
       resetPassword: ({ email }, token) =>
-        queue("reset-password", token, (site) => ({ to: email, ...resetPassword({ site, token }) })),
-      verifyAddress: ({ email }, url, token) =>
-        queue("verify-email", token, () => ({ to: email, ...verifyAddress(url) })),
+        queue("reset-password", email, token, (site) => resetPassword({ site, token })),
+      verifyAddress: ({ email }, url, token) => queue("verify-email", email, token, () => verifyAddress(url)),
     },
   };
 }

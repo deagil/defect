@@ -39,6 +39,7 @@ import {
   organisation,
   // dstack:end multi-tenant
   passkey as passkeyTable,
+  authRateLimit,
   session,
   user,
   verification,
@@ -106,6 +107,7 @@ export function createAuth(
         organisation,
         // dstack:end multi-tenant
         passkey: passkeyTable,
+        rateLimit: authRateLimit,
         session,
         user,
         verification,
@@ -128,6 +130,9 @@ export function createAuth(
     // Keeps only a hash of a reset link's token, so a copy of the database resets no password.
     verification: { storeIdentifier: { default: "plain", overrides: { "reset-password:": "hashed" } } },
     // dstack:end email
+    // Per address and route: 100 calls in 10 seconds, and 3 for signing in or up. Kept in the
+    // database, so servers share it. `clientAddress` says which address a request is from.
+    rateLimit: { enabled: true, storage: "database" },
     // dstack:multi-tenant
     disabledPaths: CLOSED_AUTH_PATHS,
     // dstack:end multi-tenant

@@ -2,7 +2,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { temporaryDatabase } from "../support/database.js";
 import { attemptsFor, inbox, linkFor, scriptReplies, waitUntil } from "../support/email-provider.js";
-import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
+import { bootServer, fromNewAddress, post, type RunningServer, signUp } from "../support/server.js";
 
 const NEW_PASSWORD = "another-long-password";
 
@@ -24,7 +24,7 @@ describe("email", () => {
   });
 
   const auth = (path: string, body: object, headers: Record<string, string> = {}) =>
-    post(`${server.url}/api/auth/${path}`, body, { origin: server.url, ...headers });
+    post(`${server.url}/api/auth/${path}`, body, { origin: server.url, ...fromNewAddress(), ...headers });
   const signIn = async (email: string, password: string) => (await auth("sign-in/email", { email, password })).status;
   const askForReset = async (email: string) => {
     expect((await auth("request-password-reset", { email })).status).toBe(200);
@@ -76,6 +76,21 @@ describe("email", () => {
     expect(await auth("request-password-reset", { email })).toEqual(known);
     await linkFor(person.email, "Reset your");
     expect(attemptsFor(email)).toBe(0);
+  });
+
+  it("sends one address no more than five in an hour, whoever asks, without saying so", async () => {
+    const person = await signUp(server.url);
+    await linkFor(person.email, "Confirm your email");
+    const answers = await Promise.all(
+      Array.from({ length: 7 }, () => auth("request-password-reset", { email: person.email })),
+    );
+    expect(new Set(answers.map(({ status, body }) => JSON.stringify([status, body]))).size).toBe(1);
+    await waitUntil(() => attemptsFor(person.email) === 6);
+    const { rows } = await pool.query("SELECT 1 FROM dstack.rate_limits WHERE key LIKE '%' || $1 || '%'", [
+      person.email,
+    ]);
+    expect(rows).toHaveLength(0);
+    expect(server.output()).toMatch(/too many to one address/);
   });
 
   it("verifies an address when its link is opened", async () => {
@@ -135,9 +150,19 @@ describe("email", () => {
 });
 
 describe("a server with no email provider", () => {
-  it("does not start outside development, and names the setting", async () => {
-    const database = await temporaryDatabase();
-    await expect(bootServer({ DATABASE_URL: database.url, RESEND_API_KEY: "" })).rejects.toThrow(/RESEND_API_KEY/);
-    await database.drop();
+  let database: Awaited<ReturnType<typeof temporaryDatabase>>;
+  let stopped = "";
+  beforeAll(async () => {
+    database = await temporaryDatabase();
+    const boot = bootServer({ DATABASE_URL: database.url, RESEND_API_KEY: "" });
+    stopped = await boot.then(
+      () => "it started",
+      (error: unknown) => String(error),
+    );
+  }, 30_000);
+  afterAll(() => database.drop());
+
+  it("does not start outside development, and names the setting", () => {
+    expect(stopped).toMatch(/RESEND_API_KEY is required/);
   });
 });
