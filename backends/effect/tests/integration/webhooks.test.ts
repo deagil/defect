@@ -27,6 +27,7 @@ const actions = actionRegistry([
   defineAction({
     name: "payments.record",
     kind: "write",
+    http: "POST /payments/record",
     access: permission("payments.record"),
     description: "Record a payment.",
     input: Schema.Struct({ id: Schema.String }),
@@ -90,7 +91,7 @@ describe("webhooks", () => {
   it("runs the configured action once per signed delivery", async () => {
     const headers = { "x-delivery-id": "d1", "x-signature": sign("d1", body) };
     const first = await deliver("billing", headers);
-    expect(await first.json()).toEqual({ ok: true, value: { actor: "webhook:billing" } });
+    expect(await first.json()).toEqual({ actor: "webhook:billing" });
     expect((await deliver("billing", headers)).status).toBe(200);
     expect(runs).toBe(1);
   });

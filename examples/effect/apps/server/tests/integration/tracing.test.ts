@@ -25,6 +25,7 @@ const actions = actionRegistry([
   defineAction({
     name: "items.bump",
     kind: "write",
+    http: "POST /items/bump",
     access: "public",
     description: "Adds one.",
     input: Schema.Struct({ id: Schema.String }),

@@ -67,7 +67,7 @@ export const AppLive = Layer.unwrap(
     };
 
     const routes = Layer.mergeAll(
-      httpRoutes(actor),
+      httpRoutes({ ...actor, actions }),
       // dstack:feature mcp
       mcpRoutes(actor),
       // dstack:end mcp

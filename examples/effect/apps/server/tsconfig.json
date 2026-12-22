@@ -20,6 +20,7 @@
           "effect/cluster",
           "effect/crypto",
           "effect/http",
+          "effect/http-api",
           "effect/rpc",
           "effect/sql",
           "effect/workflow",

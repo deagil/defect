@@ -10,6 +10,7 @@ const Status = Schema.Literals(invoices.status.enumValues);
 export const invoicesList = defineAction({
   name: "invoices.list",
   kind: "read",
+  http: "GET /invoices",
   access: invoiceAccess.list,
   description: "The invoices the caller may see: their own, and every one for people who approve or cancel them.",
   input: Schema.Struct({

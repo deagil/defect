@@ -4,6 +4,7 @@ import { defineAction } from "../core/action.js";
 export const healthGet = defineAction({
   name: "health.get",
   kind: "read",
+  http: "GET /health",
   access: "public",
   description: "Return API health.",
   input: Schema.Struct({ ping: Schema.String }),

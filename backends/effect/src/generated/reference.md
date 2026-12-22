@@ -6,6 +6,7 @@ Generated from `actions/`. Do not edit by hand.
 
 Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.
 
+- route: GET /api/v1/errors
 - kind: read
 - access: the errors.read permission
 - errors: none of its own
@@ -15,6 +16,7 @@ Unexpected errors, one group per fingerprint (error type and where it was thrown
 
 Return API health.
 
+- route: GET /api/v1/health
 - kind: read
 - access: public
 - errors: none of its own
@@ -24,6 +26,7 @@ Return API health.
 
 Give a person a role. You can only give a role whose permissions you all hold.
 
+- route: POST /api/v1/users/:userId/roles
 - kind: write
 - access: the roles.assign permission
 - errors: none of its own
@@ -33,6 +36,7 @@ Give a person a role. You can only give a role whose permissions you all hold.
 
 Every role with its permissions and the ids of the people who hold it, and every permission the actions declare. A managed role follows the code and holds every permission.
 
+- route: GET /api/v1/roles
 - kind: read
 - access: the roles.read permission
 - errors: none of its own
@@ -42,6 +46,7 @@ Every role with its permissions and the ids of the people who hold it, and every
 
 Create a role, or replace an existing role's permissions. You can only include permissions you hold. Managed roles follow the code and cannot be changed here.
 
+- route: PUT /api/v1/roles/:name
 - kind: write
 - access: the roles.write permission
 - errors: none of its own
@@ -51,6 +56,7 @@ Create a role, or replace an existing role's permissions. You can only include p
 
 Take a role from a person. You can only take a role whose permissions you all hold, and not the managed admin role from its last holder.
 
+- route: DELETE /api/v1/users/:userId/roles/:role
 - kind: write
 - access: the roles.unassign permission
 - errors: none of its own

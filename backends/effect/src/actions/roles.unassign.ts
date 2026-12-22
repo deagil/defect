@@ -10,6 +10,7 @@ import { heldBy, notHeld } from "./roles.save.js";
 export const rolesUnassign = defineAction({
   name: "roles.unassign",
   kind: "write",
+  http: "DELETE /users/:userId/roles/:role",
   access: permission("roles.unassign"),
   description:
     "Take a role from a person. You can only take a role whose permissions you all hold, " +

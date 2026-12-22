@@ -21,6 +21,7 @@ export const onlyAdmin = Effect.fn("onlyAdmin")(function* (userId: string) {
 export const orgRemoveMember = defineAction({
   name: "org.removeMember",
   kind: "write",
+  http: "DELETE /org/members/:userId",
   access: permission("org.remove-member"),
   description:
     "Take someone out of the organisation, with their roles and direct grants. You can only remove a person whose " +

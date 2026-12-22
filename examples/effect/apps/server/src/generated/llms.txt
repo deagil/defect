@@ -1,15 +1,15 @@
 # dstack-app API
 
-Call POST /actions/:name. Writes require Idempotency-Key.
+Every path is under /api/v1. Writes need an Idempotency-Key header.
 
-- errors.list: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.
-- health.get: Return API health.
-- invoices.approve: Approve an open invoice and start its payout.
-- invoices.cancel: Cancel an invoice that has not been paid. A payment already being taken is refunded.
-- invoices.list: The invoices the caller may see: their own, and every one for people who approve or cancel them.
-- invoices.markPaid: Record that an approved invoice was paid.
-- invoices.recordProblem: Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.
-- roles.assign: Give a person a role. You can only give a role whose permissions you all hold.
-- roles.list: Every role with its permissions and the ids of the people who hold it, and every permission the actions declare. A managed role follows the code and holds every permission.
-- roles.save: Create a role, or replace an existing role's permissions. You can only include permissions you hold. Managed roles follow the code and cannot be changed here.
-- roles.unassign: Take a role from a person. You can only take a role whose permissions you all hold, and not the managed admin role from its last holder.
+- GET /errors: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.
+- GET /health: Return API health.
+- POST /invoices/:invoiceId/approve: Approve an open invoice and start its payout.
+- POST /invoices/:invoiceId/cancel: Cancel an invoice that has not been paid. A payment already being taken is refunded.
+- GET /invoices: The invoices the caller may see: their own, and every one for people who approve or cancel them.
+- POST /invoices/:invoiceId/payment: Record that an approved invoice was paid.
+- POST /invoices/:invoiceId/problem: Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.
+- POST /users/:userId/roles: Give a person a role. You can only give a role whose permissions you all hold.
+- GET /roles: Every role with its permissions and the ids of the people who hold it, and every permission the actions declare. A managed role follows the code and holds every permission.
+- PUT /roles/:name: Create a role, or replace an existing role's permissions. You can only include permissions you hold. Managed roles follow the code and cannot be changed here.
+- DELETE /users/:userId/roles/:role: Take a role from a person. You can only take a role whose permissions you all hold, and not the managed admin role from its last holder.

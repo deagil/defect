@@ -99,6 +99,7 @@ const actions = actionRegistry([
   defineAction({
     name: "items.publicAdd",
     kind: "write",
+    http: "POST /items/publicadd",
     access: "public",
     description: "A write anyone can call.",
     input: Schema.Struct({ id: Schema.String }),
@@ -120,6 +121,7 @@ const actions = actionRegistry([
   defineAction({
     name: "vault.put",
     kind: "write",
+    http: "POST /vault/put",
     access: permission("items.write"),
     description: "Stores a secret and returns a token once.",
     input: Schema.Struct({ id: Schema.String, secret: Schema.String }),
@@ -139,6 +141,7 @@ const actions = actionRegistry([
   defineAction({
     ...Writing,
     name: "items.add",
+    http: "POST /items/add",
     description: "items.add",
     handler: function* (input) {
       const db = yield* Db;
@@ -155,6 +158,7 @@ const actions = actionRegistry([
   defineAction({
     ...Writing,
     name: "items.writeThenFail",
+    http: "POST /items/writethenfail",
     description: "items.writeThenFail",
     handler: function* (input) {
       const db = yield* Db;
@@ -165,6 +169,7 @@ const actions = actionRegistry([
   defineAction({
     ...Writing,
     name: "items.throws",
+    http: "POST /items/throws",
     description: "items.throws",
     handler: function* (input) {
       const db = yield* Db;
@@ -175,6 +180,7 @@ const actions = actionRegistry([
   defineAction({
     ...Writing,
     name: "items.replace",
+    http: "POST /items/replace",
     description: "items.replace",
     handler: function* (input) {
       const db = yield* Db;
@@ -186,6 +192,7 @@ const actions = actionRegistry([
   defineAction({
     ...Writing,
     name: "vault.leaks",
+    http: "POST /vault/leaks",
     description: "vault.leaks",
     handler: function* (input) {
       const db = yield* Db;
@@ -196,6 +203,7 @@ const actions = actionRegistry([
   defineAction({
     ...Writing,
     name: "items.writesLog",
+    http: "POST /items/writeslog",
     description: "items.writesLog",
     handler: function* () {
       const db = yield* Db;
@@ -206,12 +214,14 @@ const actions = actionRegistry([
   defineAction({
     ...Writing,
     name: "items.undeclaredEvent",
+    http: "POST /items/undeclaredevent",
     description: "items.undeclaredEvent",
     handler: () => emit("items.other", {}).pipe(Effect.as({ amount: 1 })),
   }),
   defineAction({
     ...Writing,
     name: "items.limited",
+    http: "POST /items/limited",
     description: "Uses a service, and an error with a status and fields of its own.",
     errors: [TooMany],
     handler: function* (input) {
@@ -227,6 +237,7 @@ const actions = actionRegistry([
   defineAction({
     name: "items.history",
     kind: "read",
+    http: "GET /items/history",
     access: permission("items.write"),
     description: "An item's history.",
     input: Schema.Struct({ id: Schema.String }),
@@ -239,6 +250,7 @@ const actions = actionRegistry([
   defineAction({
     name: "items.badOutput",
     kind: "read",
+    http: "GET /items/badoutput",
     access: "public",
     description: "Returns the wrong shape.",
     input: Schema.Struct({}),
@@ -248,6 +260,7 @@ const actions = actionRegistry([
   defineAction({
     name: "items.sneakyRead",
     kind: "read",
+    http: "GET /items/sneakyread",
     access: "public",
     description: "Tries to write from a read.",
     input: Schema.Struct({}),

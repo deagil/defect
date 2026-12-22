@@ -1,29 +1,21 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { OpenApi } from "effect/http-api";
 import { actions } from "../actions/index.js";
 import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import { type JsonSchema, typedClient } from "./generate-client.js";
 import { type ErrorClass, ownErrors } from "./failures.js";
+import { API_PREFIX, toHttpApi } from "./http-api.js";
 import { jsonSchema } from "./json-schema.js";
 import type { Access } from "./record-access.js";
+import { parseRoute } from "./route.js";
 import { errorStatus } from "./result.js";
 
 const actionList = Object.values(actions).toSorted((a, b) => (a.name < b.name ? -1 : 1));
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = process.env.DSTACK_GENERATED_DIR ?? join(here, "../generated");
-
-const statusText: Record<number, string> = {
-  400: "Invalid input, or a write without an idempotency key",
-  401: "Not signed in",
-  403: "Missing permission",
-  404: "Not found",
-  409: "Conflict with the current state, or a reused idempotency key",
-  413: "The body is too large",
-  500: "Unexpected failure",
-  504: "An outbound call timed out",
-};
 
 type OwnError = { code: string; status: number; details: JsonSchema | null };
 
@@ -33,49 +25,6 @@ const describeErrors = (declared: readonly ErrorClass[]): OwnError[] =>
     status,
     details: details && jsonSchema(details, "output"),
   }));
-
-function failureSchema({ code, details }: OwnError): unknown {
-  return {
-    type: "object",
-    properties: {
-      ok: { type: "boolean", const: false },
-      error: {
-        type: "object",
-        properties: {
-          code: { type: "string", const: code },
-          message: { type: "string" },
-          ...(details ? { details } : {}),
-        },
-        required: ["code", "message", ...(details ? ["details"] : [])],
-      },
-    },
-    required: ["ok", "error"],
-  };
-}
-
-/** Every action can fail in dstack's own ways. The errors it declares are added at their status. */
-function errorResponses(own: OwnError[]): Record<string, unknown> {
-  const common = new Set<number>(Object.values(errorStatus));
-  const statuses = [...new Set([...common, ...own.map((error) => error.status)])].toSorted((a, b) => a - b);
-  return Object.fromEntries(
-    statuses.map((status) => {
-      const matching = own.filter((error) => error.status === status);
-      const schemas = [
-        ...(common.has(status) ? [{ $ref: "#/components/schemas/Failure" }] : []),
-        ...matching.map(failureSchema),
-      ];
-      const names = matching.map((error) => error.code).join(", ");
-      const description = [statusText[status], names].filter(Boolean).join(". Or ");
-      return [
-        String(status),
-        {
-          description,
-          content: { "application/json": { schema: schemas.length === 1 ? schemas[0] : { anyOf: schemas } } },
-        },
-      ];
-    }),
-  );
-}
 
 /** Tools list no errors in MCP, so the description says which ones to expect. */
 function toolDescription(description: string, own: OwnError[]): string {
@@ -97,6 +46,32 @@ function toolInput(input: JsonSchema, isWrite: boolean): JsonSchema {
   };
 }
 
+const methods = { GET: "get", POST: "post", PUT: "put", PATCH: "patch", DELETE: "delete" } as const;
+
+/** Effect describes the routes. What the runner adds, sign-in and the summaries, is filled in here. */
+function describeApi(): unknown {
+  const spec = OpenApi.fromApi(toHttpApi(actionList).api);
+  for (const action of actionList) {
+    const { method, path } = parseRoute(action.http);
+    const address = `${API_PREFIX}${path.replaceAll(/:([^/]+)/g, "{$1}")}`;
+    const operation = spec.paths[address]?.[methods[method]];
+    if (!operation) throw new Error(`${action.name} is missing from the API description`);
+    operation.summary = action.description;
+    operation.security = action.auth === "session" ? [{ session: [] }, { bearer: [] }] : [];
+  }
+  return {
+    ...spec,
+    info: { title: `${APP_NAME} API`, version: APPLICATION_VERSION },
+    components: {
+      ...spec.components,
+      securitySchemes: {
+        session: { type: "apiKey", in: "cookie", name: "better-auth.session_token" },
+        bearer: { type: "http", scheme: "bearer" },
+      },
+    },
+  };
+}
+
 function describeAccess(access: Access): string {
   if (access === "public") return "public";
   if (access.kind === "permission") return `the ${access.name} permission`;
@@ -111,49 +86,11 @@ function write(name: string, contents: string): void {
 export function generate(): void {
   mkdirSync(outDir, { recursive: true });
 
-  const paths: Record<string, unknown> = {};
   const tools: unknown[] = [];
   const events = new Set<string>();
 
   for (const action of actionList) {
     const own = describeErrors(action.errors);
-    paths[`/actions/${action.name}`] = {
-      post: {
-        operationId: action.name,
-        summary: action.description,
-        security: action.auth === "session" ? [{ session: [] }, { bearer: [] }] : [],
-        parameters:
-          action.kind === "write"
-            ? [
-                {
-                  name: "Idempotency-Key",
-                  in: "header",
-                  required: true,
-                  schema: { type: "string" },
-                },
-              ]
-            : [],
-        requestBody: {
-          required: true,
-          content: { "application/json": { schema: jsonSchema(action.input, "input") } },
-        },
-        responses: {
-          "200": {
-            description: "Action result",
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  properties: { ok: { type: "boolean", const: true }, value: jsonSchema(action.output, "output") },
-                  required: ["ok", "value"],
-                },
-              },
-            },
-          },
-          ...errorResponses(own),
-        },
-      },
-    };
     tools.push({
       name: action.name,
       description: toolDescription(action.description, own),
@@ -162,34 +99,7 @@ export function generate(): void {
     for (const event of action.events) events.add(event);
   }
 
-  const openapi = {
-    openapi: "3.1.0",
-    info: { title: `${APP_NAME} API`, version: APPLICATION_VERSION },
-    paths,
-    components: {
-      schemas: {
-        Failure: {
-          type: "object",
-          properties: {
-            ok: { type: "boolean", const: false },
-            error: {
-              type: "object",
-              properties: {
-                code: { type: "string", enum: Object.keys(errorStatus) },
-                message: { type: "string" },
-              },
-              required: ["code", "message"],
-            },
-          },
-          required: ["ok", "error"],
-        },
-      },
-      securitySchemes: {
-        session: { type: "apiKey", in: "cookie", name: "better-auth.session_token" },
-        bearer: { type: "http", scheme: "bearer" },
-      },
-    },
-  };
+  const openapi = describeApi();
 
   const reference = [
     "# API reference",
@@ -201,6 +111,7 @@ export function generate(): void {
       "",
       action.description,
       "",
+      `- route: ${action.http.replace(" ", ` ${API_PREFIX}`)}`,
       `- kind: ${action.kind}`,
       `- access: ${describeAccess(action.access)}`,
       `- errors: ${
@@ -216,9 +127,9 @@ export function generate(): void {
   const llms = [
     `# ${APP_NAME} API`,
     "",
-    "Call POST /actions/:name. Writes require Idempotency-Key.",
+    `Every path is under ${API_PREFIX}. Writes need an Idempotency-Key header.`,
     "",
-    ...actionList.map((action) => `- ${action.name}: ${action.description}`),
+    ...actionList.map((action) => `- ${action.http}: ${action.description}`),
     "",
   ].join("\n");
 
@@ -233,11 +144,13 @@ export function generate(): void {
       actionList.map((action) => ({
         name: action.name,
         kind: action.kind,
+        http: action.http,
         input: jsonSchema(action.input, "input"),
         output: jsonSchema(action.output, "output"),
         errors: describeErrors(action.errors),
       })),
       Object.keys(errorStatus),
+      API_PREFIX,
     ),
   );
 }

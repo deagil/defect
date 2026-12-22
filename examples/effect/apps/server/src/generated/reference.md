@@ -6,6 +6,7 @@ Generated from `actions/`. Do not edit by hand.
 
 Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace.
 
+- route: GET /api/v1/errors
 - kind: read
 - access: the errors.read permission
 - errors: none of its own
@@ -15,6 +16,7 @@ Unexpected errors, one group per fingerprint (error type and where it was thrown
 
 Return API health.
 
+- route: GET /api/v1/health
 - kind: read
 - access: public
 - errors: none of its own
@@ -24,6 +26,7 @@ Return API health.
 
 Approve an open invoice and start its payout.
 
+- route: POST /api/v1/invoices/:invoiceId/approve
 - kind: write
 - access: whoever the rules of invoices let approve the record in invoiceId
 - errors: InvoiceInWrongStatus (409)
@@ -33,6 +36,7 @@ Approve an open invoice and start its payout.
 
 Cancel an invoice that has not been paid. A payment already being taken is refunded.
 
+- route: POST /api/v1/invoices/:invoiceId/cancel
 - kind: write
 - access: whoever the rules of invoices let cancel the record in invoiceId
 - errors: InvoiceInWrongStatus (409)
@@ -42,6 +46,7 @@ Cancel an invoice that has not been paid. A payment already being taken is refun
 
 The invoices the caller may see: their own, and every one for people who approve or cancel them.
 
+- route: GET /api/v1/invoices
 - kind: read
 - access: anyone signed in, limited to the invoices they can see
 - errors: none of its own
@@ -51,6 +56,7 @@ The invoices the caller may see: their own, and every one for people who approve
 
 Record that an approved invoice was paid.
 
+- route: POST /api/v1/invoices/:invoiceId/payment
 - kind: write
 - access: whoever the rules of invoices let mark as paid the record in invoiceId
 - errors: InvoiceInWrongStatus (409)
@@ -60,6 +66,7 @@ Record that an approved invoice was paid.
 
 Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.
 
+- route: POST /api/v1/invoices/:invoiceId/problem
 - kind: write
 - access: whoever the rules of invoices let record a problem with the record in invoiceId
 - errors: none of its own
@@ -69,6 +76,7 @@ Record why an approved invoice was not paid. `failed` means no money moved. `unk
 
 Give a person a role. You can only give a role whose permissions you all hold.
 
+- route: POST /api/v1/users/:userId/roles
 - kind: write
 - access: the roles.assign permission
 - errors: none of its own
@@ -78,6 +86,7 @@ Give a person a role. You can only give a role whose permissions you all hold.
 
 Every role with its permissions and the ids of the people who hold it, and every permission the actions declare. A managed role follows the code and holds every permission.
 
+- route: GET /api/v1/roles
 - kind: read
 - access: the roles.read permission
 - errors: none of its own
@@ -87,6 +96,7 @@ Every role with its permissions and the ids of the people who hold it, and every
 
 Create a role, or replace an existing role's permissions. You can only include permissions you hold. Managed roles follow the code and cannot be changed here.
 
+- route: PUT /api/v1/roles/:name
 - kind: write
 - access: the roles.write permission
 - errors: none of its own
@@ -96,6 +106,7 @@ Create a role, or replace an existing role's permissions. You can only include p
 
 Take a role from a person. You can only take a role whose permissions you all hold, and not the managed admin role from its last holder.
 
+- route: DELETE /api/v1/users/:userId/roles/:role
 - kind: write
 - access: the roles.unassign permission
 - errors: none of its own

@@ -30,6 +30,7 @@ const Occurrence = Schema.Struct({
 export const errorsList = defineAction({
   name: "errors.list",
   kind: "read",
+  http: "GET /errors",
   access: permission("errors.read"),
   description:
     "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. " +

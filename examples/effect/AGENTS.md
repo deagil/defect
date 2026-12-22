@@ -44,6 +44,7 @@ pnpm format         # oxfmt, or bun fmt on bun; the pre-commit hook runs it on s
 - Yield a declared error for an expected failure, listed in the action's `errors`. Everything written so far rolls back.
 - Lock a row with `.for("update")` before checking a status that decides the outcome.
 - Build idempotency keys from the business record. Never use a random value.
+- Give every action an `http` route named after the thing it is about, not after the action: `POST /invoices/:invoiceId/approve`. SPEC section 2 has the rules.
 - Give every action an `access`. Use a rule of the record it is about if the table has rules, and otherwise a permission of its own.
 - Never rename, remove or reorder the steps of a deployed workflow. Give the new version a new name, and keep every saved history passing.
 - Do not add `oxlint-disable` without a reason on the line above.

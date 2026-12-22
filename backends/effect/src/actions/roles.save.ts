@@ -29,6 +29,7 @@ export function notHeld(held: Set<string>, wanted: Iterable<string>): string[] {
 export const rolesSave = defineAction({
   name: "roles.save",
   kind: "write",
+  http: "PUT /roles/:name",
   access: holding("roles.write"),
   description:
     "Create a role, or replace an existing role's permissions. You can only include permissions you hold. " +

@@ -5,12 +5,15 @@ import type { Via } from "../db/platform-schema.js";
 import type { CallServices, CurrentActor, CurrentRequest, Db, Effects, ReadDb } from "./context.js";
 import { assertDistinct, type ErrorClass, type Forbidden, InvalidInput } from "./failures.js";
 import { toJson } from "./json.js";
+import { checkRoute, checkRoutes, type PathParams, type Route } from "./route.js";
 import type { Access, RecordAccess } from "./record-access.js";
 
 type Kind = "read" | "write";
 type Auth = "public" | "session";
 type AuthOf<X> = X extends "public" ? "public" : "session";
 type Codec = Schema.ConstraintCodec<unknown, unknown>;
+/** An input is a struct, because its fields are spread over the path, the query and the body. */
+type InputCodec = Codec & { readonly fields: Schema.Struct.Fields };
 
 /** What the runner provides to a handler, by the kind of action and who may call it. */
 type Provided<K extends Kind, A extends Auth> =
@@ -43,7 +46,8 @@ export type Handler<I extends Codec, O extends Codec, E, Y, S> = (
 type Yieldable<E> = Effect.Effect<unknown, E | Undeclared, unknown>;
 
 export type ActionSpec<
-  I extends Codec,
+  H extends Route,
+  I extends InputCodec,
   O extends Codec,
   K extends Kind,
   X extends Access,
@@ -56,6 +60,21 @@ export type ActionSpec<
     ([Missing<K, AuthOf<X>, Effect.Services<Y> | S>] extends [never]
       ? unknown
       : { "this kind of action cannot use": Missing<K, AuthOf<X>, Effect.Services<Y> | S> });
+  /**
+   * Its address under `/api/v1`, such as `"POST /invoices/:invoiceId/approve"`. A read is a GET. Inputs
+   * that are not in the path go in the query for GET and DELETE, and in the body otherwise.
+   */
+  http: H &
+    (PathParams<H> extends keyof I["Type"]
+      ? unknown
+      : { "the input has no": Exclude<PathParams<H>, keyof I["Type"]> }) &
+    (K extends "read"
+      ? H extends `GET ${string}`
+        ? unknown
+        : "a read is a GET"
+      : H extends `GET ${string}`
+        ? "a write is not a GET"
+        : unknown);
   /**
    * Who may run it: `"public"`, `permission("invoices.export")`, or a rule of the record it is about,
    * such as `invoiceAccess.edit("invoiceId")`.
@@ -91,8 +110,9 @@ export type ActionDef<R = unknown> = {
   kind: Kind;
   auth: Auth;
   access: Access;
+  http: string;
   description: string;
-  input: Codec;
+  input: InputCodec;
   output: Codec;
   errors: readonly ErrorClass[];
   events: readonly string[];
@@ -127,16 +147,19 @@ function wrap<Input, A, E, Y extends Effect.Effect<unknown, E, unknown>, S>(
 }
 
 export function defineAction<
-  I extends Codec,
+  const H extends Route,
+  I extends InputCodec,
   O extends Codec,
   const K extends Kind,
   const X extends Access,
   E extends ErrorClass = never,
   Y extends Yieldable<E["Type"]> = never,
   S = never,
->(spec: ActionSpec<I, O, K, X, E, Y, S>): ActionDef<Exclude<Effect.Services<Y> | S, CallServices>> {
+>(spec: ActionSpec<H, I, O, K, X, E, Y, S>): ActionDef<Exclude<Effect.Services<Y> | S, CallServices>> {
   type Used = Effect.Services<Y> | S;
   assertDistinct(spec.name, spec.errors ?? []);
+  const { name, http, kind, redact = [] } = spec;
+  checkRoute({ name, http, kind, redact, fields: Object.keys(spec.input.fields) });
   const handler = wrap<I["Type"], O["Type"], E["Type"] | Undeclared, Y, S>(spec.name, spec.handler);
   const decode = Schema.decodeUnknownEffect(spec.input);
   const encodeInput = Schema.encodeUnknownEffect(spec.input);
@@ -146,12 +169,13 @@ export function defineAction<
     kind: spec.kind,
     auth: spec.access === "public" ? "public" : "session",
     access: spec.access,
+    http,
     description: spec.description,
     input: spec.input,
     output: spec.output,
     errors: spec.errors ?? [],
     events: spec.events ?? [],
-    redact: spec.redact ?? [],
+    redact,
     auditRead: spec.auditRead ?? false,
     prepare: (raw) =>
       decode(raw).pipe(
@@ -184,6 +208,7 @@ type Listed = Omit<ActionDef, "prepare">;
 export function actionRegistry<const L extends readonly Listed[]>(list: L): ActionRegistry<ServicesOf<L[number]>> {
   const registry = Object.fromEntries(list.map((action) => [action.name, action]));
   if (Object.keys(registry).length !== list.length) throw new Error("two actions share a name");
+  checkRoutes(list);
   // `L` knows which services the list needs. `Object.fromEntries` forgets them.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return registry as ActionRegistry<ServicesOf<L[number]>>;

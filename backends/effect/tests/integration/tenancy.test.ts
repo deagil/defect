@@ -12,10 +12,10 @@ import { member, organisation, permission, session, user } from "../../src/db/pl
 import { migrate } from "../../src/db/migrate.js";
 import { addOrg } from "../support/access.js";
 import { temporaryDatabase } from "../support/database.js";
-import { bootServer, post, type RunningServer, signUp } from "../support/server.js";
+import { bootServer, callAction, post, type RunningServer, signUp } from "../support/server.js";
 
 const Created = z.object({ id: z.string() });
-const Invited = z.object({ value: z.object({ invitationId: z.string() }) });
+const Invited = z.object({ invitationId: z.string() });
 type Person = Awaited<ReturnType<typeof signUp>>;
 
 describe("two organisations in one database", () => {
@@ -28,9 +28,9 @@ describe("two organisations in one database", () => {
   let globex = "";
   let calls = 0;
 
-  const act = (person: Person, name: string, input: unknown, headers: Record<string, string> = {}) => {
+  const act = (person: Person, name: string, input: object, headers: Record<string, string> = {}) => {
     calls += 1;
-    return post(`${server.url}/actions/${name}`, input, {
+    return callAction(server.url, name, input, {
       authorization: person.authorization,
       "idempotency-key": `call-${calls}`,
       ...headers,
@@ -46,7 +46,7 @@ describe("two organisations in one database", () => {
   const invite = async (person: Person, email: string, role?: string) => {
     const invited = await act(person, "org.invite", { email, ...(role ? { role } : {}) });
     expect(invited).toMatchObject({ status: 200 });
-    return Invited.parse(invited.body).value.invitationId;
+    return Invited.parse(invited.body).invitationId;
   };
 
   beforeAll(async () => {
@@ -78,7 +78,7 @@ describe("two organisations in one database", () => {
     const { body, status } = await act(ada, "roles.list", {});
     expect(status).toBe(200);
     expect(body).toMatchObject({
-      value: { roles: expect.arrayContaining([expect.objectContaining({ name: "admin", holders: [ada.userId] })]) },
+      roles: expect.arrayContaining([expect.objectContaining({ name: "admin", holders: [ada.userId] })]),
     });
   });
 
@@ -103,7 +103,7 @@ describe("two organisations in one database", () => {
       expect(JSON.stringify(answer.body)).not.toContain(other);
       expect(JSON.stringify(answer.body)).not.toContain("operators");
     }
-    expect(answers[1]?.body).toMatchObject({ value: { groups: [{ count: 1 }] } });
+    expect(answers[1]?.body).toMatchObject({ groups: [{ count: 1 }] });
   });
 
   // dstack:feature mcp
