@@ -1,0 +1,261 @@
+// Run with: pnpm test:repo
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before as beforeAll, describe, it } from "node:test";
+import { readManifest } from "../src/change-feature.js";
+import { writeLock } from "../src/checks-lock.js";
+import type { NewOptions } from "../src/index.js";
+import { rebasePackage } from "../src/merge-package.js";
+import { scaffold } from "../src/scaffold.js";
+import { mergeUpdate, report, requireCurrent, type Updated } from "../src/update.js";
+
+const folder = mkdtempSync(join(tmpdir(), "dstack-update-test-"));
+after(() => rmSync(folder, { recursive: true, force: true }));
+
+const NEW = "b".repeat(40);
+const SERVER = "apps/server/src";
+const CHECK = "checks/scripts/check-migrations.ts";
+
+const read = (app: string, path: string) => readFileSync(join(app, path), "utf8");
+function edit(app: string, path: string, from: string | RegExp, to: string): void {
+  const text = read(app, path);
+  const edited = text.replace(from, to);
+  assert.notEqual(edited, text, `${path} has no ${from}`);
+  writeFileSync(join(app, path), edited);
+}
+const run = (app: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], {
+    cwd: app,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+function commit(app: string): void {
+  run(app, "add", "--all");
+  run(app, "commit", "--quiet", "--message", "work");
+}
+
+/** Makes an app as an older dstack would have, which differs from this one in a few places. */
+function makeOld(options: NewOptions): void {
+  scaffold(options);
+  const app = options.dir;
+  edit(app, `${SERVER}/core/log.ts`, "\n", "\n// An older first line.\n");
+  edit(app, `${SERVER}/actions/index.ts`, /healthGet, | {2}healthGet,\n/, "");
+  edit(app, `${SERVER}/db/schema.ts`, "Add your own tables here", "Your tables go here");
+  edit(app, "scripts/dev.ts", "spawnSync", "spawnSync /* older */");
+  edit(app, "apps/server/package.json", '"effect": "', '"effect": "0.0.1-');
+  edit(app, ".env.example", "BETTER_AUTH_SECRET=\n", "");
+  writeFileSync(join(app, "docs/OLD.md"), "Gone since.\n");
+  // Its first migration was among the app's.
+  const migrations = join(app, SERVER, "db/migrations");
+  writeFileSync(join(migrations, "0001_init.sql"), read(app, `${SERVER}/db/migrations/dstack/0001_init.sql`));
+  rmSync(join(migrations, "dstack"), { recursive: true });
+  appendFileSync(join(app, CHECK), "// An older last line.\n");
+  writeLock(app);
+}
+
+function oldApp(name: string, more: Partial<NewOptions> = {}): string {
+  const dir = join(folder, name);
+  makeOld({ name, dir, web: "none", runtime: "node", features: ["mcp", "docs"], ...more });
+  commit(dir);
+  return dir;
+}
+
+/** Every file of an app but dstack.json, with a hash of its contents. */
+function listed(app: string): string {
+  run(app, "add", "--all");
+  return run(app, "ls-files", "--stage", "--", ".", ":!dstack.json");
+}
+
+const KINDS: Record<string, Partial<NewOptions>> = {
+  "single-tenant": { web: "tanstack", runtime: "bun" },
+  "multi-tenant": { multiTenant: true, features: ["workflows", "docs"] },
+  next: { web: "next" },
+};
+
+for (const [name, more] of Object.entries(KINDS)) {
+  void describe(`updating an app nobody edited: ${name}`, () => {
+    let app = "";
+    let result: Updated;
+    let files: { updated: string; fresh: string };
+    beforeAll(() => {
+      app = oldApp(name, more);
+      result = mergeUpdate(app, NEW, makeOld);
+      const fresh = join(folder, `${name}-fresh`);
+      scaffold({ name, dir: fresh, web: "none", runtime: "node", features: ["mcp", "docs"], ...more });
+      files = { updated: listed(app), fresh: listed(fresh) };
+    });
+
+    void it("makes it the same as a new one", () => {
+      assert.equal(files.updated, files.fresh);
+      assert.equal(readManifest(app).version, NEW);
+    });
+
+    void it("reports no clash, the new setting, and no new migration for one that moved", () => {
+      const { conflicts, merged, settings, migrations } = result;
+      assert.deepEqual(
+        { conflicts, merged, settings, migrations },
+        { conflicts: [], merged: [], settings: ["BETTER_AUTH_SECRET"], migrations: false },
+      );
+    });
+  });
+}
+
+void describe("updating an app its owner edited", () => {
+  let app = "";
+  let result: Updated;
+  let undone = "";
+  beforeAll(() => {
+    const dir = oldApp("edited");
+    writeFileSync(join(dir, "README.md"), "Mine.\n");
+    writeFileSync(join(dir, SERVER, "db/migrations/0002_customers.sql"), "CREATE TABLE customers ();\n");
+    appendFileSync(join(dir, SERVER, "db/schema.ts"), "export const customers = 1;\n");
+    appendFileSync(join(dir, SERVER, "roles.ts"), "// Mine.\n");
+    edit(dir, `${SERVER}/actions/index.ts`, "errorsList, ", "customersList, errorsList, ");
+    edit(dir, "apps/server/package.json", '    "pg":', '    "nanoid": "5.0.0",\n    "pg":');
+    rmSync(join(dir, "scripts/dev.ts"));
+    appendFileSync(join(dir, "docs/OLD.md"), "Mine.\n");
+    commit(dir);
+    result = mergeUpdate(dir, NEW, makeOld);
+    app = join(folder, "edited-updated");
+    cpSync(dir, app, { recursive: true });
+    run(dir, "reset", "--merge");
+    undone = run(dir, "status", "--porcelain");
+  });
+
+  void it("says which files clash, which were merged and which were only updated", () => {
+    assert.deepEqual(result.conflicts, [`${SERVER}/actions/index.ts`, "docs/OLD.md", "scripts/dev.ts"]);
+    assert.deepEqual(result.merged, ["apps/server/package.json", `${SERVER}/db/schema.ts`]);
+    assert.ok(result.updated.includes(`${SERVER}/core/log.ts`));
+    const text = report(app, "a".repeat(40), NEW, result);
+    assert.match(text, /from aaaaaaa to bbbbbbb/);
+    assert.match(text, /3 files need you to choose:\n {6}apps\/server\/src\/actions\/index\.ts/);
+  });
+
+  void it("shows both versions of a clash, by name", () => {
+    const text = read(app, `${SERVER}/actions/index.ts`);
+    assert.match(text, /<<<<<<< your app\n.*customersList.*\n[^]*>>>>>>> dstack bbbbbbb\n/);
+  });
+
+  void it("keeps the owner's changes", () => {
+    assert.match(read(app, `${SERVER}/db/schema.ts`), /Add your own tables here[^]*customers = 1/);
+    assert.match(read(app, `${SERVER}/roles.ts`), /\/\/ Mine\.\n$/);
+    assert.equal(read(app, "README.md"), "Mine.\n");
+    assert.match(read(app, "docs/OLD.md"), /Mine/);
+    const { dependencies } = JSON.parse(read(app, "apps/server/package.json"));
+    assert.equal(dependencies.nanoid, "5.0.0");
+    assert.doesNotMatch(dependencies.effect, /^0\.0\.1-/);
+  });
+
+  void it("moves dstack's migration and leaves the app's where it is", () => {
+    assert.ok(existsSync(join(app, SERVER, "db/migrations/0002_customers.sql")));
+    assert.ok(existsSync(join(app, SERVER, "db/migrations/dstack/0001_init.sql")));
+  });
+
+  void it("can be undone", () => assert.equal(undone, ""));
+});
+
+void describe("updating twice", () => {
+  let result: Updated;
+  let status = "";
+  beforeAll(() => {
+    const app = oldApp("twice");
+    mergeUpdate(app, NEW, makeOld);
+    commit(app);
+    result = mergeUpdate(app, NEW, scaffold);
+    status = run(app, "status", "--porcelain");
+  });
+
+  void it("changes nothing the second time", () => {
+    assert.equal(status, "");
+    assert.deepEqual([result.updated, result.merged, result.conflicts], [[], [], []]);
+  });
+});
+
+void describe("what an update needs", () => {
+  let app = "";
+  beforeAll(() => {
+    app = oldApp("dirty");
+  });
+
+  void it("does not start with uncommitted changes, or outside a repository", () => {
+    writeFileSync(join(app, "new.txt"), "");
+    assert.throws(() => mergeUpdate(app, NEW, makeOld), /not committed/);
+    rmSync(join(app, ".git"), { recursive: true });
+    assert.throws(() => mergeUpdate(app, NEW, makeOld), /not the top folder/);
+  });
+
+  void it("comes before adding a feature to an app that is behind", () => {
+    const manifest = JSON.parse(read(app, "dstack.json"));
+    requireCurrent(app);
+    writeFileSync(join(app, "dstack.json"), JSON.stringify({ ...manifest, version: "a".repeat(40) }));
+    assert.throws(() => requireCurrent(app), /not up to date.*\n.* update$/);
+  });
+});
+
+/** What the app's own check says about the lock after an update, in an app whose owner changed a check. */
+function afterUpdate(name: string, record: boolean): { problems: string; merged: string[] } {
+  const app = oldApp(name);
+  edit(app, CHECK, "\n", "\n// Mine.\n");
+  if (record) writeLock(app);
+  commit(app);
+  const { merged } = mergeUpdate(app, NEW, makeOld);
+  const args = ["--import", import.meta.resolve("tsx"), "checks/scripts/check-lock.ts"];
+  const { status, stderr } = spawnSync(process.execPath, args, { cwd: app, encoding: "utf8" });
+  return { problems: status === 0 ? "" : stderr, merged };
+}
+
+void describe("the lock on checks/", () => {
+  let recorded: ReturnType<typeof afterUpdate>;
+  let unrecorded: ReturnType<typeof afterUpdate>;
+  beforeAll(() => {
+    recorded = afterUpdate("recorded", true);
+    unrecorded = afterUpdate("unrecorded", false);
+  });
+
+  void it("fits the merged checks if the owner had recorded the change", () => {
+    assert.deepEqual(recorded, { problems: "", merged: [CHECK] });
+  });
+
+  void it("still fails for a change nobody recorded, and only for that", () => {
+    assert.match(unrecorded.problems, /check-migrations\.ts was changed/);
+    assert.equal(unrecorded.problems.match(/was (changed|added|removed)/g)?.length, 1);
+  });
+});
+
+const pkg = (dependencies: Record<string, string>, more = {}) =>
+  `${JSON.stringify({ name: "x", dependencies, ...more }, null, 2)}\n`;
+
+const scripts = (names: string[]) => pkg({}, { scripts: Object.fromEntries(names.map((name) => [name, "x"])) });
+
+void describe("merging package.json", () => {
+  void it("leaves git only what dstack changed", () => {
+    const ours = pkg({ a: "1", b: "1", mine: "1", z: "1" });
+    const result = rebasePackage(pkg({ a: "1", b: "1", z: "1" }), ours, pkg({ a: "2", c: "1", z: "1" }));
+    assert.equal(result.base, ours);
+    assert.equal(result.theirs, pkg({ a: "2", c: "1", mine: "1", z: "1" }));
+  });
+
+  void it("keeps the starting value where both changed an entry", () => {
+    const result = rebasePackage(pkg({ a: "1" }), pkg({ a: "2", b: "1" }), pkg({ a: "3" }));
+    assert.equal(result.base, pkg({ a: "1", b: "1" }));
+    assert.equal(result.theirs, pkg({ a: "3", b: "1" }));
+  });
+
+  void it("changes nothing when dstack did not, or when both did the same", () => {
+    const ours = '{"name":"x","dependencies":{"a":"2"}}';
+    assert.deepEqual(rebasePackage(pkg({ a: "1" }), ours, pkg({ a: "2" })), { base: ours, theirs: ours });
+    assert.deepEqual(rebasePackage(pkg({ a: "1" }), ours, pkg({ a: "1" })), { base: ours, theirs: ours });
+  });
+
+  void it("puts a new script after the one it follows", () => {
+    const result = rebasePackage(
+      scripts(["start", "dev"]),
+      scripts(["start", "dev", "mine"]),
+      scripts(["start", "lint", "dev"]),
+    );
+    assert.equal(result.theirs, scripts(["start", "lint", "dev", "mine"]));
+  });
+});
