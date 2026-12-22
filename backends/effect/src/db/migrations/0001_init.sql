@@ -450,3 +450,12 @@ CREATE TABLE dstack.permission_grants (
   -- dstack:end single-tenant
 );
 CREATE INDEX permission_grants_permission_idx ON dstack.permission_grants (permission);
+-- dstack:multi-tenant
+
+-- Every action's transaction starts with this. core/org-guard.ts replaces it, when the server starts,
+-- with one that also turns on the row policies.
+CREATE FUNCTION dstack.enter_org(org text) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM set_config('dstack.org_id', coalesce(org, ''), true);
+END $$;
+-- dstack:end multi-tenant

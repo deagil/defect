@@ -395,6 +395,13 @@ orgId: text("org_id").notNull().references(() => organisation.id, { onDelete: "c
 - A raw `` sql`...` `` fragment is not looked into. Do not put a subquery in one: build it with `Db`.
 - A foreign key only checks that the row exists. When an id comes from the input, read that row through `Db` before pointing at it.
 
+**Postgres holds a second lock** (`core/org-guard.ts`). If something gets past `Db`, such as a table named in raw SQL, row policies still keep other organisations' rows out of an action.
+
+- When the server starts, it gives each app table with an `org_id` a policy, and makes the role `dstack_org`, which the policies apply to. A new table is covered from the next start.
+- Each action's transaction runs in that role, with its organisation set. The rest of the server uses the database's own user and is not limited: migrations, sign-in, workflows and cleanup.
+- The database user must be allowed to create roles. If not, the server starts anyway and logs a warning with the two statements an administrator can run to turn the lock on.
+- It is about organisations only. Access rules for records and fields stay in the code, because a row policy cannot hide a field.
+
 **Which organisation a call acts in** is decided by the surface and checked against `auth.member` every time: the `x-dstack-org` header (an id), then the session's active organisation (`POST /api/auth/organization/set-active`), then the only one the person belongs to. With none, a session action is `forbidden`. An MCP client signed in with OAuth has no session, so someone in several organisations sets the header in the client. Handlers read it as `ctx.orgId`. A public action has no organisation and cannot use an organisation's tables.
 
 **Calls the server makes itself:**

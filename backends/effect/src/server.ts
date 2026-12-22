@@ -10,6 +10,9 @@ import { declaredPermissions, syncAccess } from "./core/access.js";
 import { installErrorLog } from "./core/errors.js";
 import { log } from "./core/log.js";
 import { cleanupLayer } from "./core/logs.js";
+// dstack:multi-tenant
+import { guardOrganisations } from "./core/org-guard.js";
+// dstack:end multi-tenant
 import { JsonLogs } from "./core/trace.js";
 // dstack:feature workflows
 import { appActions } from "./core/workflow.js";
@@ -53,6 +56,9 @@ export const AppLive = Layer.unwrap(
           return open.end();
         }),
     );
+    // dstack:multi-tenant
+    yield* Effect.promise(() => guardOrganisations(pool));
+    // dstack:end multi-tenant
     // Before serving, so a permission removed from the code but still held stops the deploy.
     yield* Effect.promise(() =>
       syncAccess(pool, {

@@ -14,14 +14,14 @@ dstack is a thin framework on top of [Effect](https://effect.website). You defin
 
 It is built for code that agents write and people do not read line by line. So the easy way has to be the right way, and mistakes should fail to compile, stop the server from starting, or fail a check.
 
-| Stage                                                             | What it gives                                                                            |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [M1](https://github.com/deagil/stack/milestone/1) Core            | Done. Actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing     |
-| [M2](https://github.com/deagil/stack/milestone/2) On plain Effect | Now. Services, declared errors, access rules and REST. Field-level access rules are next |
-| [M3](https://github.com/deagil/stack/milestone/3) Batteries       | Email, account screens, file storage, rate limiting, more ways to sign in                |
-| [M4](https://github.com/deagil/stack/milestone/4) First real app  | Build something real, deploy it, and update apps already made                            |
-| [M5](https://github.com/deagil/stack/milestone/5) More features   | Billing, AI chat, live updates                                                           |
-| [M6](https://github.com/deagil/stack/milestone/6) Later           | Deeper testing, and publishing                                                           |
+| Stage                                                             | What it gives                                                                           |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [M1](https://github.com/deagil/stack/milestone/1) Core            | Done. Actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing    |
+| [M2](https://github.com/deagil/stack/milestone/2) On plain Effect | Nearly done. Services, declared errors, access rules and REST. Internal tidying is left |
+| [M3](https://github.com/deagil/stack/milestone/3) Batteries       | Email, account screens, file storage, rate limiting, more ways to sign in               |
+| [M4](https://github.com/deagil/stack/milestone/4) First real app  | Build something real, deploy it, and update apps already made                           |
+| [M5](https://github.com/deagil/stack/milestone/5) More features   | Billing, AI chat, live updates                                                          |
+| [M6](https://github.com/deagil/stack/milestone/6) Later           | Deeper testing, and publishing                                                          |
 
 It is not published yet, and has not run a real product. Some of the Effect modules it uses are still marked unstable, so versions are pinned.
 
@@ -128,9 +128,11 @@ export const invoiceAccess = defineAccess(invoices, {
 });
 ```
 
+A rule can also be about single fields, with `view: ["name", "website"]` or `allExcept("bankDetails")`. A hidden field is missing from the answer, and the client's types say it can be. `generated/access.md` lists who sees and changes what, so a change is easy to spot in a pull request.
+
 A rule can follow links between tables, such as "mentors see the companies they are paired with, until the pairing ends". An action names the ability it needs. Every query in every action also leaves out rows the caller may not see, so a handler cannot forget the rules. A link between the wrong columns stops the server from starting.
 
-Rules cover whole records today. Rules for single fields are being built in [#71](https://github.com/deagil/stack/issues/71).
+There are also rules for secret links, such as "reply to this invitation" in an email. In apps with organisations, Postgres holds a second lock between them.
 
 ### `defineWorkflow`: what has to finish
 

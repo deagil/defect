@@ -396,6 +396,11 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
   return value;
 });
 
+// dstack:multi-tenant
+/** For the rest of the transaction, Postgres itself keeps other organisations' rows out (`org-guard.ts`). */
+const enterOrg = (tx: Executor, orgId: string | null) => tx.execute(sql`select dstack.enter_org(${orgId}::text)`);
+// dstack:end multi-tenant
+
 const perform = Effect.fn("perform")(function* <R>(
   action: ActionDef<R>,
   rawInput: unknown,
@@ -415,7 +420,7 @@ const perform = Effect.fn("perform")(function* <R>(
         prepared.run(callContext(request, raw, reach, null)),
       );
     // dstack:multi-tenant
-    const work = (tx: Executor) => within(scopeToOrg(tx, request.orgId));
+    const work = (tx: Executor) => Effect.andThen(enterOrg(tx, request.orgId), within(scopeToOrg(tx, request.orgId)));
     // dstack:end multi-tenant
     // dstack:single-tenant
     // const work = within;
@@ -425,7 +430,14 @@ const perform = Effect.fn("perform")(function* <R>(
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;
   if (!key) return yield* new KeyRequired();
-  const value = yield* db.transaction((tx) => runWrite(tx, action, prepared, request, key, startedAt, secrets));
+  const writing = (tx: Executor) => runWrite(tx, action, prepared, request, key, startedAt, secrets);
+  // dstack:multi-tenant
+  const work = (tx: Executor) => Effect.andThen(enterOrg(tx, request.orgId), writing(tx));
+  // dstack:end multi-tenant
+  // dstack:single-tenant
+  // const work = writing;
+  // dstack:end single-tenant
+  const value = yield* db.transaction(work);
   // dstack:feature workflows
   // A workflow started in the transaction was announced before the commit, when it could not yet be
   // read. Ask again now. Runs owned by another server are found by its regular poll.
