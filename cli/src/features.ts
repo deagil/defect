@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { envExample } from "./app-files.js";
-import type { Backend, Runtime } from "./index.js";
+import type { Runtime } from "./index.js";
 import { applyTenancy, resolveTenancy } from "./tenancy.js";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -16,7 +16,6 @@ export type FeatureOptions = { template?: WebTemplate };
 export type AppManifest = {
   name: string;
   /** Fixed when the app was made. */
-  backend: Backend;
   runtime: Runtime;
   features: Record<string, FeatureOptions>;
   /** Fixed when the app was made. Left out of single-tenant apps. */
@@ -46,8 +45,8 @@ export type Feature = {
   afterAdd?: (context: Context) => void;
 };
 
-const server = (manifest: AppManifest, path: string): Copy => ({
-  from: `backends/${manifest.backend}/${path}`,
+const server = (path: string): Copy => ({
+  from: `backends/effect/${path}`,
   to: `apps/server/${path}`,
 });
 
@@ -79,15 +78,15 @@ export const features: Feature[] = [
     name: "mcp",
     summary: "An MCP endpoint at /mcp with a tool for every action",
     onByDefault: true,
-    files: ({ manifest }) =>
+    files: () =>
       ["src/surfaces/mcp.ts", "src/surfaces/mcp-auth.ts", "tests/integration/mcp-oauth.test.ts"].map((path) =>
-        server(manifest, path),
+        server(path),
       ),
     regions: ({ manifest }) => [
-      server(manifest, "src/server.ts"),
-      server(manifest, "src/auth.ts"),
-      server(manifest, "tests/integration/server.test.ts"),
-      ...(manifest.multiTenant ? [server(manifest, "tests/integration/tenancy.test.ts")] : []),
+      server("src/server.ts"),
+      server("src/auth.ts"),
+      server("tests/integration/server.test.ts"),
+      ...(manifest.multiTenant ? [server("tests/integration/tenancy.test.ts")] : []),
     ],
     serverPackages: () => ({
       dependencies: ["@better-auth/oauth-provider", "@modelcontextprotocol/server"],
@@ -98,76 +97,54 @@ export const features: Feature[] = [
     name: "docs",
     summary: "An API reference page at /docs, built from openapi.json",
     onByDefault: true,
-    files: ({ manifest }) => [server(manifest, "src/surfaces/docs-page.ts")],
-    regions: ({ manifest }) => [
-      server(manifest, "src/surfaces/http.ts"),
-      server(manifest, "tests/integration/server.test.ts"),
-    ],
+    files: () => [server("src/surfaces/docs-page.ts")],
+    regions: () => [server("src/surfaces/http.ts"), server("tests/integration/server.test.ts")],
   },
   {
     name: "passkeys",
     summary: "Sign-in with passkeys (WebAuthn) alongside email and password",
     onByDefault: false,
-    files: ({ manifest }) =>
-      ["tests/integration/passkeys.test.ts", "tests/support/webauthn.ts"].map((path) => server(manifest, path)),
-    regions: ({ manifest }) => [
-      server(manifest, "src/auth.ts"),
-      { to: ".env.example", text: envExample(manifest.backend, manifest.multiTenant) },
-    ],
+    files: () => ["tests/integration/passkeys.test.ts", "tests/support/webauthn.ts"].map((path) => server(path)),
+    regions: ({ manifest }) => [server("src/auth.ts"), { to: ".env.example", text: envExample(manifest.multiTenant) }],
     serverPackages: () => ({ dependencies: ["@better-auth/passkey"] }),
   },
   {
     name: "workflows",
-    summary: "Durable workflows started by actions or on a schedule (DBOS on classic, Effect Workflow on effect)",
+    summary: "Durable workflows started by actions or on a schedule",
     onByDefault: false,
-    files: ({ manifest }) =>
+    files: () =>
       [
         "src/core/workflow.ts",
         "src/core/replay.ts",
         "src/workflows",
         "tests/unit/workflow-histories.test.ts",
-        ...(manifest.backend === "classic"
-          ? ["src/core/workflow-runtime.ts", "tests/integration/workflows.test.ts"]
-          : [
-              "src/core/workflow-engine.ts",
-              "tests/integration/cluster.test.ts",
-              "tests/integration/workflow-recovery.test.ts",
-              "tests/support/recovery-worker.ts",
-            ]),
-      ].map((path) => server(manifest, path)),
+        "src/core/workflow-engine.ts",
+        "tests/integration/cluster.test.ts",
+        "tests/integration/workflow-recovery.test.ts",
+        "tests/support/recovery-worker.ts",
+      ].map((path) => server(path)),
     regions: ({ manifest }) => [
       ...["src/server.ts", "src/core/action.ts", "src/core/runner.ts", "tests/integration/runner.test.ts"].map((path) =>
-        server(manifest, path),
+        server(path),
       ),
-      ...(manifest.backend === "effect" ? [{ to: ".env.example", text: envExample("effect") }] : []),
+      { to: ".env.example", text: envExample(manifest.multiTenant) },
     ],
-    serverPackages: ({ manifest }) => ({ dependencies: manifest.backend === "classic" ? ["@dbos-inc/dbos-sdk"] : [] }),
   },
   {
     name: "otel",
     summary: "OpenTelemetry traces over OTLP when OTEL_EXPORTER_OTLP_ENDPOINT is set: actions, SQL, integrations",
     onByDefault: false,
-    files: ({ manifest }) =>
-      ["src/core/otel.ts", "tests/integration/tracing.test.ts"].map((path) => server(manifest, path)),
-    regions: ({ manifest }) => [server(manifest, "src/server.ts")],
-    serverPackages: ({ manifest }) => ({
-      dependencies:
-        manifest.backend === "classic"
-          ? [
-              "@opentelemetry/api",
-              "@opentelemetry/context-async-hooks",
-              "@opentelemetry/exporter-trace-otlp-http",
-              "@opentelemetry/resources",
-              "@opentelemetry/sdk-trace",
-            ]
-          : [
-              "@effect/opentelemetry",
-              "@opentelemetry/api",
-              "@opentelemetry/exporter-trace-otlp-http",
-              "@opentelemetry/resources",
-              "@opentelemetry/sdk-trace",
-              "@opentelemetry/semantic-conventions",
-            ],
+    files: () => ["src/core/otel.ts", "tests/integration/tracing.test.ts"].map((path) => server(path)),
+    regions: () => [server("src/server.ts")],
+    serverPackages: () => ({
+      dependencies: [
+        "@effect/opentelemetry",
+        "@opentelemetry/api",
+        "@opentelemetry/exporter-trace-otlp-http",
+        "@opentelemetry/resources",
+        "@opentelemetry/sdk-trace",
+        "@opentelemetry/semantic-conventions",
+      ],
     }),
   },
   {
@@ -302,7 +279,11 @@ function danglingImports(app: string, feature: Feature, removed: Set<string>): s
 export function readManifest(app: string): AppManifest {
   const path = join(app, MANIFEST);
   if (!existsSync(path)) throw new Error(`${app} has no ${MANIFEST}. Run this from an app made with dstack new.`);
-  const manifest: AppManifest = JSON.parse(readFileSync(path, "utf8"));
+  const manifest: AppManifest & { backend?: string } = JSON.parse(readFileSync(path, "utf8"));
+  // Apps made before Effect became the only backend name theirs. Effect's files would break a classic one.
+  if (manifest.backend === "classic") {
+    throw new Error(`${app} uses the classic backend. Run dstack from the classic branch of its repository instead.`);
+  }
   return manifest;
 }
 
@@ -314,12 +295,9 @@ export function writeManifest(app: string, manifest: AppManifest): void {
 }
 
 function editServerPackages(app: string, context: Context, feature: Feature, add: boolean): void {
-  const { manifest } = context;
   const packages = feature.serverPackages?.(context);
   if (!packages) return;
-  const source: PackageJson = JSON.parse(
-    readFileSync(join(repoRoot, "backends", manifest.backend, "package.json"), "utf8"),
-  );
+  const source: PackageJson = JSON.parse(readFileSync(join(repoRoot, "backends/effect/package.json"), "utf8"));
   editPackage(join(app, "apps/server/package.json"), (pkg) => {
     for (const section of ["dependencies", "devDependencies"] as const) {
       const current = { ...pkg[section] };
@@ -329,7 +307,7 @@ function editServerPackages(app: string, context: Context, feature: Feature, add
           continue;
         }
         const version = source[section]?.[name];
-        if (!version) throw new Error(`backends/${manifest.backend}/package.json has no ${name} in ${section}`);
+        if (!version) throw new Error(`backends/effect/package.json has no ${name} in ${section}`);
         current[name] = version;
       }
       pkg[section] = sorted(current);

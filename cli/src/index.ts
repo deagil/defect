@@ -9,14 +9,12 @@ import { writeLock } from "./checks-lock.js";
 import { addFeature, features, findFeature, readManifest, removeFeature, type WebTemplate } from "./features.js";
 import { scaffold } from "./scaffold.js";
 
-export type Backend = "classic" | "effect";
 export type Web = "tanstack" | "next" | "none";
 export type Runtime = "bun" | "node";
 
 export type NewOptions = {
   name: string;
   dir: string;
-  backend: Backend;
   web: Web;
   runtime: Runtime;
   /** Server features to keep, besides web. */
@@ -25,7 +23,6 @@ export type NewOptions = {
   multiTenant?: boolean;
 };
 
-const backends: Backend[] = ["classic", "effect"];
 const webs: Web[] = ["tanstack", "next", "none"];
 const runtimes: Runtime[] = ["bun", "node"];
 
@@ -60,9 +57,11 @@ async function promptText(label: string, provided: string | undefined, fallback:
 }
 
 async function parseNew(args: string[]): Promise<NewOptions> {
+  if (args.includes("--backend")) {
+    throw new Error("--backend is gone: every app uses Effect. The classic backend is on the classic branch of dstack");
+  }
   const name = await promptText("name", readFlag(args, "--name"), "app");
   const dir = await promptText("dir", readFlag(args, "--dir"), name);
-  const backend = await promptChoice("backend", backends, "classic", readFlag(args, "--backend"));
   const web = await promptChoice("web", webs, "tanstack", readFlag(args, "--web"));
   const runtime = await promptChoice("runtime", runtimes, "bun", readFlag(args, "--runtime"));
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
@@ -76,7 +75,6 @@ async function parseNew(args: string[]): Promise<NewOptions> {
   return {
     name,
     dir,
-    backend,
     web,
     runtime,
     features: [...chosen].filter((feature) => !without.includes(feature)),
@@ -86,14 +84,14 @@ async function parseNew(args: string[]): Promise<NewOptions> {
 
 const USAGE = [
   "Usage:",
-  "  dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]",
+  "  dstack new [--name NAME] [--dir DIR] [--web tanstack|next|none] [--runtime bun|node]",
   "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant]",
   "  dstack add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
   "  dstack remove FEATURE [--dir DIR]                     remove a feature and its code",
   "  dstack features [--dir DIR]                           list features, and which the app has",
   "  dstack lock [--dir DIR]   record the current checks/ files as the locked ones",
   "",
-  "The backend, the runtime and --multi-tenant are fixed when the app is made. Features can be added or removed later.",
+  "The runtime and --multi-tenant are fixed when the app is made. Features can be added or removed later.",
   "With --multi-tenant, the app serves many organisations from one database and keeps their rows apart.",
 ].join("\n");
 
@@ -157,7 +155,6 @@ async function main(): Promise<void> {
   scaffold(options);
   const tool = options.runtime === "bun" ? "bun" : "pnpm";
   console.log(`created ${options.dir}\n\nNext:\n  cd ${options.dir}\n  ${tool} install\n  ${tool} run dev`);
-  if (options.backend === "effect") console.log("\nThe effect backend is experimental.");
 }
 
 main().catch((error: unknown) => {

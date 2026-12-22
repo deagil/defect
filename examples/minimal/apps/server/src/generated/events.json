@@ -1,6 +1,0 @@
-{
-  "events": [
-    "invoices.approved",
-    "invoices.paid"
-  ]
-}

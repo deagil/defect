@@ -1,5 +1,5 @@
 // Makes an app the way a person would, then runs its full gate:
-//   tsx scripts/smoke.ts --backend classic --web none --runtime node [--without docs] [--round-trip mcp]
+//   tsx scripts/smoke.ts --web none --runtime node [--without docs] [--round-trip mcp]
 // With --round-trip, it then removes each feature named, runs the full gate again, adds them back,
 // and checks every file but the lockfile is exactly as it was.
 // Needs DATABASE_URL, and a built CLI (pnpm --filter dstack build).

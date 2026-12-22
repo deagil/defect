@@ -142,8 +142,8 @@ PASSKEY_ORIGINS=
 `;
 
 /** Features take their settings in and out of .env.example: workflows the cluster ones, passkeys the origins. */
-export function envExample(backend: NewOptions["backend"], multiTenant = false): string {
-  const workflows = backend === "effect" ? `# dstack:feature workflows\n${CLUSTER_ENV}# dstack:end workflows\n` : "";
+export function envExample(multiTenant = false): string {
+  const workflows = `# dstack:feature workflows\n${CLUSTER_ENV}# dstack:end workflows\n`;
   // In a multi-tenant app, whoever creates an organisation is its admin.
   const admin = multiTenant ? "" : ADMIN_ENV;
   return `${ENV_EXAMPLE}${admin}${workflows}# dstack:feature passkeys\n${PASSKEY_ENV}# dstack:end passkeys\n`;
@@ -191,10 +191,6 @@ function rootPackage(options: NewOptions): string {
 
 function readme(options: NewOptions): string {
   const run = options.runtime === "bun" ? "bun run" : "pnpm";
-  const effectNote =
-    options.backend === "effect"
-      ? "\nThe Effect backend is experimental: the Effect modules it uses for HTTP, SQL and workflows are still marked unstable.\n"
-      : "";
   const access = options.multiTenant
     ? `This app is multi-tenant: every row belongs to one organisation, and organisations never see each other's.
 Signed-in users can do nothing until they belong to one. Create one with
@@ -213,8 +209,11 @@ After that, manage roles with the \`roles.list\`, \`roles.save\`, \`roles.assign
 Nobody can give out a permission they do not hold.`;
   return `# ${options.name}
 
-Made with \`dstack new\` (backend: ${options.backend}, runtime: ${options.runtime}).
-${effectNote}
+Made with \`dstack new\` (runtime: ${options.runtime}).
+
+The server is written with [Effect](https://effect.website). Its versions are pinned, because the Effect modules used for
+HTTP, SQL and workflows are still marked unstable. Upgrade them deliberately.
+
 ## Start
 
 1. Start Postgres and check \`DATABASE_URL\` in \`.env\`.
@@ -255,7 +254,7 @@ export function appFiles(options: NewOptions): Record<string, string> {
   return {
     ".oxfmtrc.json": FORMAT_CONFIG,
     ".prettierignore": FORMAT_IGNORE,
-    ".env.example": envExample(options.backend, options.multiTenant),
+    ".env.example": envExample(options.multiTenant),
     ".github/workflows/ci.yml": ciWorkflow(isBun),
     ".gitignore": GITIGNORE,
     "README.md": readme(options),

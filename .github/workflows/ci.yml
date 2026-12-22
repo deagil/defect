@@ -30,18 +30,11 @@ jobs:
       - run: pnpm --filter dstack typecheck
       - run: pnpm test:repo
       - run: pnpm quality:fast
-        working-directory: examples/minimal
-      - run: pnpm quality:fast
         working-directory: examples/effect
 
   example:
-    name: example (${{ matrix.example }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        example: [minimal, effect]
     services:
       postgres:
         image: postgres:16
@@ -67,11 +60,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm quality:full
-        working-directory: examples/${{ matrix.example }}
+        working-directory: examples/effect
 
   # What a person gets from the CLI, tested the way they would use it.
   generated-app:
-    name: generated app (${{ matrix.backend }}, ${{ matrix.web }}, ${{ matrix.runtime }}${{ matrix.tenancy }})
+    name: generated app (${{ matrix.web }}, ${{ matrix.runtime }}${{ matrix.tenancy }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -79,33 +72,19 @@ jobs:
       matrix:
         include:
           - {
-              backend: classic,
-              web: tanstack,
-              runtime: node,
-              extra: "--with workflows,passkeys --round-trip mcp,docs,workflows,passkeys",
-            }
-          - { backend: classic, web: next, runtime: bun, extra: "--without docs --with otel" }
-          - {
-              backend: effect,
               web: none,
               runtime: node,
               extra: "--with workflows,otel,passkeys --round-trip mcp,docs,workflows,otel,passkeys",
             }
-          - { backend: effect, web: tanstack, runtime: bun, extra: "--without mcp" }
+          - { web: tanstack, runtime: bun, extra: "--without mcp" }
+          - { web: next, runtime: bun, extra: "--without docs --with otel" }
           - {
-              backend: classic,
               web: none,
               runtime: node,
               tenancy: ", multi-tenant",
               extra: "--multi-tenant --with workflows,passkeys,otel --round-trip mcp,workflows",
             }
-          - {
-              backend: effect,
-              web: tanstack,
-              runtime: bun,
-              tenancy: ", multi-tenant",
-              extra: "--multi-tenant --with workflows",
-            }
+          - { web: tanstack, runtime: bun, tenancy: ", multi-tenant", extra: "--multi-tenant --with workflows" }
     services:
       postgres:
         image: postgres:16
@@ -134,7 +113,7 @@ jobs:
           bun-version: 1.5.0
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter dstack build
-      - run: pnpm smoke --backend ${{ matrix.backend }} --web ${{ matrix.web }} --runtime ${{ matrix.runtime }} ${{ matrix.extra }}
+      - run: pnpm smoke --web ${{ matrix.web }} --runtime ${{ matrix.runtime }} ${{ matrix.extra }}
 
   # Make this the required check on main. It fails if any job fails, is cancelled or is skipped.
   required:

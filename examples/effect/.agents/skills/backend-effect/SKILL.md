@@ -1,11 +1,11 @@
 ---
 name: backend-effect
-description: Work on the Effect dstack backend: Effect 4.2 HTTP, Workflow, SQL, Schema, and effect-tsgo.
+description: Work on the dstack server: Effect 4.2 HTTP, Workflow, SQL, Schema, and effect-tsgo.
 ---
 
 # Effect backend
 
-Use this skill when `--backend effect` is selected.
+Use this skill when you change `apps/server/`.
 
 ## Stack
 
@@ -32,7 +32,7 @@ Use this skill when `--backend effect` is selected.
 
 ## Workflow rules
 
-- `defineWorkflow({ name, input, key, permissions, schedule, handler })`, the same shape as classic (SPEC section 6). The handler is a generator function of the input.
+- `defineWorkflow({ name, input, key, permissions, schedule, handler })` (SPEC section 6). The handler is a generator function of the input.
 - Each side effect in `step({ name, success, failure?, execute })`. Data changes through `actionStep({ name, input, success? })`, never a direct write. It runs with the workflow's `permissions` and returns the action's result; pass `success` to type it.
 - Deal with every way a step can fail, or the workflow does not compile. `StepGaveUp` means the retries ran out and the work may have happened anyway, so do not treat it as "nothing happened". `ActionRefused` means the action said no. Errors you list in `failure` are answers, and are not retried. Use `Effect.orDie` only where ending the run is right, not to silence the compiler.
 - After a step that moves money, think about what happens if the next one is refused. `examples/effect` refunds a charge when its invoice was cancelled in the meantime.

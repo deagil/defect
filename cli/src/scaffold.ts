@@ -45,7 +45,7 @@ const bunScripts: Record<string, string> = {
 
 function writeServer(target: string, options: NewOptions): void {
   const server = join(target, "apps/server");
-  copy(join("backends", options.backend), server);
+  copy("backends/effect", server);
   // The backend keeps generated files for both kinds of app: src/generated/ is the single-tenant one.
   const generated = join(server, "multi-tenant/generated");
   if (options.multiTenant) cpSync(generated, join(server, "src/generated"), { recursive: true });
@@ -72,12 +72,8 @@ export function scaffold(options: NewOptions): void {
   // VISION.md explains why dstack exists, so it stays in the dstack repository.
   copy("AGENTS.md", join(target, "AGENTS.md"));
   copy("docs/SPEC.md", join(target, "docs/SPEC.md"));
-  const skills = [
-    "dstack-core",
-    "fast-ci-checks",
-    options.backend === "classic" ? "backend-classic-dbos" : "backend-effect",
-  ];
-  for (const skill of skills) copy(join(".agents/skills", skill), join(target, ".agents/skills", skill));
+  for (const skill of ["dstack-core", "fast-ci-checks", "backend-effect"])
+    copy(join(".agents/skills", skill), join(target, ".agents/skills", skill));
 
   for (const [path, contents] of Object.entries(appFiles(options))) {
     mkdirSync(dirname(join(target, path)), { recursive: true });
@@ -98,7 +94,6 @@ export function scaffold(options: NewOptions): void {
   const serverFeatures = features.filter((feature) => feature.name !== "web").map((feature) => feature.name);
   writeManifest(target, {
     name: options.name,
-    backend: options.backend,
     runtime: options.runtime,
     features: Object.fromEntries(serverFeatures.map((name) => [name, {}])),
     ...(options.multiTenant ? { multiTenant: true } : {}),

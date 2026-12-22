@@ -8,7 +8,7 @@
     "checks/scripts/check-determinism.ts": "5dbe60ff29ffe54b2871a4f67a19992a54a44b7e49b19b0989c4fe487fdfc238",
     "checks/scripts/check-lock.ts": "b34eb2e0e36e1fc00f8e41a6eb9d2816c4a63c5d70ee1dc87e27c7443a4aec02",
     "checks/scripts/check-migrations.ts": "95d6cac8a8aedc5619bce2cefb0819d83f16f9b0a44cbc644abf4238ae73a7cf",
-    "checks/scripts/check-primitives.ts": "9ceda502cbdf59f5ba0a2b6a6f44fa9e734c37192bc7c0c035f17945c8bef98f",
+    "checks/scripts/check-primitives.ts": "ba29cb66825b9e826c986b7a56f9130ac4fc6abf59ccbc71f657238fb0e03171",
     "checks/scripts/check-structure.ts": "0dc1424489eec957deebef34002ffda6e7a4a0b16599b3c592287e96b500719d",
     "checks/scripts/install-hooks.ts": "598e4b94262e009e444e0c502812a96a22934e6c3dd0e699cd704b69803712d4",
     "checks/scripts/quality.ts": "e3ad010a1d82a844fd23900f7f7f2ffae7cea24ddee27230620f7e4cb5ba7704"

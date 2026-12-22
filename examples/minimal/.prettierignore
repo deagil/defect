@@ -1,5 +1,0 @@
-# Read by oxfmt and bun fmt. Generated files are compared against the generator's output.
-**/generated/
-**/routeTree.gen.ts
-pnpm-lock.yaml
-bun.lock

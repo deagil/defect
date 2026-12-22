@@ -28,7 +28,7 @@ function snapshot(app: string): Record<string, string> {
 
 const make = (name: string, more: Partial<Parameters<typeof scaffold>[0]> = {}) => {
   const dir = join(folder, name);
-  scaffold({ name, dir, backend: "classic", web: "none", runtime: "node", features: ["mcp", "docs"], ...more });
+  scaffold({ name, dir, web: "none", runtime: "node", features: ["mcp", "docs"], ...more });
   return dir;
 };
 
@@ -59,68 +59,72 @@ void describe("regions", () => {
   });
 });
 
-for (const backend of ["classic", "effect"] as const) {
-  void describe(`features on ${backend}`, () => {
-    for (const feature of ["mcp", "docs", "workflows", "otel", "web"]) {
-      void it(`returns the app to the same files after removing and adding ${feature}, or adding and removing it`, () => {
-        const app = make(`${backend}-${feature}`, {
-          backend,
-          web: feature === "web" ? "tanstack" : "none",
-          features: ["mcp", "docs", "workflows", "otel"],
-        });
-        const before = snapshot(app);
-        removeFeature(app, feature);
-        assert.notDeepEqual(snapshot(app), before);
-        const removed = snapshot(app);
-        addFeature(app, feature, feature === "web" ? { template: "tanstack" } : {});
-        assert.deepEqual(snapshot(app), before);
-        removeFeature(app, feature);
-        assert.deepEqual(snapshot(app), removed);
+void describe("features", () => {
+  for (const feature of ["mcp", "docs", "workflows", "otel", "web"]) {
+    void it(`returns the app to the same files after removing and adding ${feature}, or adding and removing it`, () => {
+      const app = make(`with-${feature}`, {
+        web: feature === "web" ? "tanstack" : "none",
+        features: ["mcp", "docs", "workflows", "otel"],
       });
-    }
-
-    void it("does nothing when a feature is added twice or removed twice", () => {
-      const app = make(`${backend}-twice`, { backend });
       const before = snapshot(app);
-      assert.equal(addFeature(app, "mcp").changed, false);
-      assert.deepEqual(snapshot(app), before);
-      removeFeature(app, "mcp");
+      removeFeature(app, feature);
+      assert.notDeepEqual(snapshot(app), before);
       const removed = snapshot(app);
-      assert.equal(removeFeature(app, "mcp").changed, false);
+      addFeature(app, feature, feature === "web" ? { template: "tanstack" } : {});
+      assert.deepEqual(snapshot(app), before);
+      removeFeature(app, feature);
       assert.deepEqual(snapshot(app), removed);
     });
+  }
 
-    void it("leaves workflows out unless asked for, with no engine and no startWorkflow", () => {
-      const app = make(`${backend}-plain`, { backend });
-      assert.equal(readManifest(app).features.workflows, undefined);
-      const action = readFileSync(join(app, "apps/server/src/core/action.ts"), "utf8");
-      assert.doesNotMatch(action, /startWorkflow/);
-      assert.doesNotMatch(readFileSync(join(app, "apps/server/src/server.ts"), "utf8"), /workflows\/index/);
-      assert.throws(() => statSync(join(app, "apps/server/src/workflows")));
-    });
-
-    void it("installs no OpenTelemetry package without the otel feature", () => {
-      const app = make(`${backend}-no-otel`, { backend, features: ["mcp", "docs", "workflows"] });
-      assert.doesNotMatch(readFileSync(join(app, "apps/server/package.json"), "utf8"), /opentelemetry/);
-      assert.doesNotMatch(readFileSync(join(app, "apps/server/src/server.ts"), "utf8"), /core\/otel/);
-      assert.throws(() => statSync(join(app, "apps/server/src/core/otel.ts")));
-    });
-
-    void it("leaves a feature out at creation as if it had been removed", () => {
-      const app = make(`${backend}-without`, { backend, features: ["docs"] });
-      assert.deepEqual(Object.keys(readManifest(app).features), ["docs"]);
-      const server = readFileSync(join(app, "apps/server/src/server.ts"), "utf8");
-      assert.match(server, /\/\/ dstack:feature mcp \(off\)/);
-      assert.doesNotMatch(server, /mcp\.js/);
-      const pkg = readFileSync(join(app, "apps/server/package.json"), "utf8");
-      assert.doesNotMatch(pkg, /modelcontextprotocol/);
-    });
-
-    void it("refuses to remove a feature that other code still imports", () => {
-      const app = make(`${backend}-dangling`, { backend });
-      writeFileSync(join(app, "apps/server/src/extra.ts"), 'export { docsHtml } from "./surfaces/docs-page.js";\n');
-      assert.throws(() => removeFeature(app, "docs"), /src\/extra\.ts imports \.\/surfaces\/docs-page\.js/);
-      assert.ok(readManifest(app).features.docs);
-    });
+  void it("does nothing when a feature is added twice or removed twice", () => {
+    const app = make("twice");
+    const before = snapshot(app);
+    assert.equal(addFeature(app, "mcp").changed, false);
+    assert.deepEqual(snapshot(app), before);
+    removeFeature(app, "mcp");
+    const removed = snapshot(app);
+    assert.equal(removeFeature(app, "mcp").changed, false);
+    assert.deepEqual(snapshot(app), removed);
   });
-}
+
+  void it("leaves workflows out unless asked for, with no engine and no startWorkflow", () => {
+    const app = make("plain");
+    assert.equal(readManifest(app).features.workflows, undefined);
+    const action = readFileSync(join(app, "apps/server/src/core/action.ts"), "utf8");
+    assert.doesNotMatch(action, /startWorkflow/);
+    assert.doesNotMatch(readFileSync(join(app, "apps/server/src/server.ts"), "utf8"), /workflows\/index/);
+    assert.throws(() => statSync(join(app, "apps/server/src/workflows")));
+  });
+
+  void it("installs no OpenTelemetry package without the otel feature", () => {
+    const app = make("no-otel", { features: ["mcp", "docs", "workflows"] });
+    assert.doesNotMatch(readFileSync(join(app, "apps/server/package.json"), "utf8"), /opentelemetry/);
+    assert.doesNotMatch(readFileSync(join(app, "apps/server/src/server.ts"), "utf8"), /core\/otel/);
+    assert.throws(() => statSync(join(app, "apps/server/src/core/otel.ts")));
+  });
+
+  void it("leaves a feature out at creation as if it had been removed", () => {
+    const app = make("without", { features: ["docs"] });
+    assert.deepEqual(Object.keys(readManifest(app).features), ["docs"]);
+    const server = readFileSync(join(app, "apps/server/src/server.ts"), "utf8");
+    assert.match(server, /\/\/ dstack:feature mcp \(off\)/);
+    assert.doesNotMatch(server, /mcp\.js/);
+    const pkg = readFileSync(join(app, "apps/server/package.json"), "utf8");
+    assert.doesNotMatch(pkg, /modelcontextprotocol/);
+  });
+
+  void it("refuses an app on the classic backend, whose files are not here", () => {
+    const app = make("old-classic");
+    const path = join(app, "dstack.json");
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), backend: "classic" }));
+    assert.throws(() => addFeature(app, "workflows"), /classic branch/);
+  });
+
+  void it("refuses to remove a feature that other code still imports", () => {
+    const app = make("dangling");
+    writeFileSync(join(app, "apps/server/src/extra.ts"), 'export { docsHtml } from "./surfaces/docs-page.js";\n');
+    assert.throws(() => removeFeature(app, "docs"), /src\/extra\.ts imports \.\/surfaces\/docs-page\.js/);
+    assert.ok(readManifest(app).features.docs);
+  });
+});

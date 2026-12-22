@@ -1,7 +1,7 @@
 // Keeps code on dstack's primitives where lint rules cannot see the difference:
 // - in integrations/, fetch and vendor SDKs only inside the `run` of a defineIntegration method,
 //   which gives every call a deadline and an idempotency key;
-// - HTTP routes only in surfaces/ (and the Hono app in server.ts), which call the action runner.
+// - HTTP routes only in surfaces/, which call the action runner.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 

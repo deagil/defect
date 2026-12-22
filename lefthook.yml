@@ -23,9 +23,6 @@ pre-push:
       run: pnpm lint
     cli-types:
       run: pnpm --filter dstack typecheck
-    example-minimal:
-      root: examples/minimal/
-      run: pnpm quality:fast
-    example-effect:
+    example:
       root: examples/effect/
       run: pnpm quality:fast
