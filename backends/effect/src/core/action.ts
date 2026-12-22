@@ -6,6 +6,7 @@ import type { CallServices, CurrentActor, CurrentLink, CurrentRequest, Db, Effec
 import { assertDistinct, type ErrorClass, type Forbidden, InvalidInput } from "./failures.js";
 import { toJson } from "./json.js";
 import { checkRoute, checkRoutes, type PathParams, type Route } from "./route.js";
+import { checkRateLimit, type RateLimit } from "./rate-limit.js";
 import type { Access, RecordAccess } from "./record-access.js";
 
 type Kind = "read" | "write";
@@ -100,6 +101,12 @@ export type ActionSpec<
   events?: readonly string[];
   /** Top-level input, output and error fields replaced with "[redacted]" in the logs and the stored replay response. */
   redact?: readonly string[];
+  /**
+   * How often one person may call it, or one IP address if nobody is signed in: `{ calls: 5, seconds: 60 }`.
+   * These calls are counted apart from other actions. Without it they share the limit in
+   * `src/rate-limit.ts`. `false` means no limit.
+   */
+  rateLimit?: RateLimit | false;
   /** Reads are not audited unless this is true. Writes are always audited. */
   auditRead?: boolean;
   handler: Handler<I, O, E["Type"], Y, S>;
@@ -125,6 +132,8 @@ export type ActionDef<R = unknown> = {
   errors: readonly ErrorClass[];
   events: readonly string[];
   redact: readonly string[];
+  /** Undefined for the default. */
+  rateLimit: RateLimit | false | undefined;
   auditRead: boolean;
   prepare: (raw: unknown) => Effect.Effect<Prepared<R>, InvalidInput>;
 };
@@ -174,6 +183,7 @@ export function defineAction<
   const { name, http, kind, redact = [], sessionOnly = false } = spec;
   if (sessionOnly && authOf(spec.access) !== "session") throw new Error(`${name}: sessionOnly needs someone signed in`);
   checkRoute({ name, http, kind, redact, fields: Object.keys(spec.input.fields) });
+  if (spec.rateLimit) checkRateLimit(name, spec.rateLimit);
   const handler = wrap<I["Type"], O["Type"], E["Type"] | Undeclared, Y, S>(spec.name, spec.handler);
   const decode = Schema.decodeUnknownEffect(spec.input);
   const encodeInput = Schema.encodeUnknownEffect(spec.input);
@@ -191,6 +201,7 @@ export function defineAction<
     errors: spec.errors ?? [],
     events: spec.events ?? [],
     redact,
+    rateLimit: spec.rateLimit,
     auditRead: spec.auditRead ?? false,
     prepare: (raw) =>
       decode(raw).pipe(

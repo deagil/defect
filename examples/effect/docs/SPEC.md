@@ -35,6 +35,7 @@ An action declares:
 - the errors it may fail with, beyond the usual ones
 - the events it may emit
 - fields to `redact` from the action log
+- `rateLimit`, if the default does not suit it (section 3)
 - a handler: a generator function that `defineAction` wraps in `Effect.fn(name)`. A handler that yields nothing may return an Effect instead.
 
 The handler is ordinary Effect code. It receives the input and asks for the rest:
@@ -169,6 +170,17 @@ On every call it:
 
 Handlers write through `Db`, which logs every inserted, updated, and deleted row itself. A table needs a primary key to be written this way, and updates and deletes need a `where`.
 
+### Rate limits
+
+- One person may make 300 calls a minute, over HTTP, MCP and chat together. `src/rate-limit.ts` sets that default. A call with nobody signed in counts for its IP address instead, and so does any call to a public action over HTTP.
+- `rateLimit: { calls: 5, seconds: 60 }` gives an action a limit of its own, counted apart from the default. `rateLimit: false` gives it none.
+- One call too many is `rate_limited`: a 429 with a `Retry-After` header over HTTP and chat, and an error result over MCP. `details.retryAfter` has the seconds. It is not written to `action_log`, so a flood does not fill it, but it has its line in the server's log.
+- The runner counts, right after finding out whether someone is signed in and before it follows a secret link, so guessing at links is limited too. Webhooks, workflows and schedules are not counted.
+- The counts are in `dstack.rate_limits`, so all servers share them. A period starts with the first call, and the count starts again when it is over. If counting fails, the error is reported and the call goes ahead.
+- better-auth limits its own routes under `/api/auth` by address: 100 calls in 10 seconds for each route, and 3 for signing in or up. Its counts are in `auth.rate_limit`.
+
+**Behind a proxy, set `TRUSTED_PROXIES`** to its addresses or networks, comma separated, such as `10.0.0.0/8`. Anyone can send an `x-forwarded-for` header, so the server only believes one that comes from there, and takes the last address in it that is not a trusted proxy. The proxy must add the caller's address to the header. Without the setting, everyone behind the proxy counts as one address, and the server logs a warning the first time it ignores the header. An IPv6 address counts as its whole /64 network.
+
 ### Redaction
 
 - An action's `redact` list replaces those top-level input and output fields with `"[redacted]"` in `action_log` and in the response stored for its idempotency key. A replay of that key returns the redacted response, so a value such as a token is only ever returned once.
@@ -188,7 +200,7 @@ Every call names how it arrived (`via`) and, through `action_log.actor_id`, the 
 | `workflow` | the run id               | the user whose action started the run |
 | `schedule` | the run id               | nobody                                |
 
-`actor_id` is for accountability only. Permissions still come from the caller: a workflow step runs with the workflow's own permissions, whoever started it. `client` is what the caller says it is (`x-dstack-client`, set by the generated client as `web /<path>`, or the user agent) and `ip` comes from `x-forwarded-for`. Neither is ever used for permissions. `trace_id` is filled when the `otel` feature is exporting traces. Every row also records `ok`, `error_code` and `duration_ms`.
+`actor_id` is for accountability only. Permissions still come from the caller: a workflow step runs with the workflow's own permissions, whoever started it. `client` is what the caller says it is (`x-dstack-client`, set by the generated client as `web /<path>`, or the user agent) and `ip` is the address that rate limits use. Neither is ever used for permissions. `trace_id` is filled when the `otel` feature is exporting traces. Every row also records `ok`, `error_code` and `duration_ms`.
 
 ### Platform tables
 
@@ -203,6 +215,7 @@ dstack's tables live in the `dstack` Postgres schema and better-auth's (`user`, 
 | `dstack.error_groups`      | A view of `error_log` with one row per fingerprint: count, first and last seen, the latest message                                                                                                          |
 | `dstack.workflow_runs`     | Each workflow run an action started, and the user it acts for                                                                                                                                               |
 | `dstack.idempotency_keys`  | Key space, action, key, input hash, and the redacted response. Kept 30 days by default                                                                                                                      |
+| `dstack.rate_limits`       | Calls counted for the rate limits: who, how many, since when. Kept a day                                                                                                                                    |
 | `dstack.permission`        | Every permission the actions declare, refreshed when the server starts                                                                                                                                      |
 | `dstack.role`              | Roles: `name`, `description`, and `managed` for a role whose permissions follow the code                                                                                                                    |
 | `dstack.role_permission`   | Which role holds which permission                                                                                                                                                                           |

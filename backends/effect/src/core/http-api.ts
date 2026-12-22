@@ -21,6 +21,7 @@ const common = [...new Set(Object.values(errorStatus))].map((status) =>
   failure(
     Schema.Literals(Object.entries(errorStatus).flatMap(([code, each]) => (each === status ? [code] : []))),
     status,
+    status === errorStatus.rate_limited ? Schema.Struct({ retryAfter: Schema.Int }) : undefined,
   ),
 );
 
