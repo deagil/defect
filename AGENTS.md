@@ -11,6 +11,7 @@ This file is the operating manual for coding agents in a dstack repository or a 
 ## Where code goes
 
 - New business capability: `apps/server/src/actions/<name>.ts` with `defineAction`, then add it to `actions/index.ts`, then run `spec:generate`.
+- Who can see or change a table's records: `defineAccess` in `apps/server/src/access/`, added to `access/index.ts`. See SPEC section 2.
 - Logic that several actions share: a service in `apps/server/src/services/`, merged into `ServicesLive` in `services/index.ts`.
 - New outbound vendor: `apps/server/src/integrations/<vendor>.ts`, with `defineIntegration`. Each method has a deadline and a key built from its input. Call it from a workflow step, never from an action.
 - Durable or multi-step work: `apps/server/src/workflows/`, then add it to `workflows/index.ts` and save a history. Run `dstack add workflows` first if the app has no `workflows/` folder.
@@ -49,7 +50,7 @@ pnpm format         # oxfmt, or bun fmt on bun; the pre-commit hook runs it on s
 - Yield a declared error for an expected failure, listed in the action's `errors`. Everything written so far rolls back.
 - Lock a row with `.for("update")` before checking a status that decides the outcome.
 - Build idempotency keys from the business record. Never use a random value.
-- Give every session action its own permission.
+- Give every action an `access`. Use a rule of the record it is about if the table has rules, and otherwise a permission of its own.
 - Never rename, remove or reorder the steps of a deployed workflow. Give the new version a new name, and keep every saved history passing.
 - Do not add `oxlint-disable` without a reason on the line above.
 - Do not skip hooks with `--no-verify`.

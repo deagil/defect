@@ -3,6 +3,7 @@ import { errorsList } from "./errors.list.js";
 import { healthGet } from "./health.get.js";
 import { invoicesApprove } from "./invoices.approve.js";
 import { invoicesCancel } from "./invoices.cancel.js";
+import { invoicesList } from "./invoices.list.js";
 import { invoicesMarkPaid } from "./invoices.mark-paid.js";
 import { invoicesRecordProblem } from "./invoices.record-problem.js";
 import { rolesAssign } from "./roles.assign.js";
@@ -15,6 +16,7 @@ export const actions = actionRegistry([
   healthGet,
   invoicesApprove,
   invoicesCancel,
+  invoicesList,
   invoicesMarkPaid,
   invoicesRecordProblem,
   rolesAssign,

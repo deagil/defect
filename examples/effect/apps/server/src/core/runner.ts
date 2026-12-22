@@ -24,6 +24,7 @@ import { reportError } from "./errors.js";
 import { Conflict, Forbidden, toAppError } from "./failures.js";
 import { canonicalJson, toJson } from "./json.js";
 import { log as writeLog } from "./log.js";
+import { checkRecord, limitRows } from "./record-access.js";
 import { currentTraceId } from "./trace.js";
 import { err, ok, type Result } from "./result.js";
 import { type Executor, type Reader, type RecordChange, trackWrites } from "./tracked-db.js";
@@ -96,22 +97,39 @@ function logRow(
 }
 
 const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, request: RunRequest) {
-  if (action.auth === "public") return true;
-  if (!action.permission || !request.actorId) return false;
-  if (request.grants) return request.grants.includes(action.permission);
+  const { access } = action;
+  // The rules of a record are checked in the transaction, where the record is.
+  if (access === "public" || access.kind !== "permission") return true;
+  if (!request.actorId) return false;
+  if (request.grants) return request.grants.includes(access.name);
   const db = yield* AppDb;
   // From a role the person holds, or from a direct grant.
   const viaRole = db
     .select({ permission: rolePermission.permission })
     .from(userRole)
     .innerJoin(rolePermission, eq(rolePermission.roleId, userRole.roleId))
-    .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, action.permission)));
+    .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, access.name)));
   const direct = db
     .select({ permission: permissionGrants.permission })
     .from(permissionGrants)
-    .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, action.permission)));
+    .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, access.name)));
   const rows = yield* viaRole.unionAll(direct).limit(1);
   return rows.length > 0;
+});
+
+/**
+ * What this call may touch: the transaction, limited by the access rules, after checking the
+ * caller against the record the action is about.
+ */
+const limited = Effect.fn("limited")(function* (tx: Executor, action: ActionDef, input: unknown, request: RunRequest) {
+  const { access } = action;
+  const asker = {
+    id: request.actorId,
+    grants: request.grants,
+  };
+  const everyRow = access !== "public" && access.kind === "permission" ? access.everyRow : [];
+  if (access === "public" || access.kind !== "record") return limitRows(tx, { asker, everyRow });
+  return limitRows(tx, { asker, everyRow, record: yield* checkRecord(tx, access, input, asker) });
 });
 
 /** The services every handler gets for one call. Writes get `Db` and `Effects` as well. */
@@ -163,7 +181,8 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
   const engine = yield* WorkflowEngine.WorkflowEngine;
   const runs: { runId: string; workflow: string }[] = [];
   // dstack:end workflows
-  const db = trackWrites(tx, changes, secrets);
+  const scoped = yield* limited(tx, action, prepared.input, request);
+  const db = trackWrites(scoped, changes, secrets);
   const effects = Context.make(Effects, {
     emit: (event, payload) =>
       Effect.sync(() => {
@@ -246,12 +265,16 @@ const perform = Effect.fn("perform")(function* <R>(
 ) {
   const db = yield* AppDb;
   if (!(yield* isPermitted(action, request))) {
-    return yield* new Forbidden({ message: `Requires the ${action.permission} permission` });
+    const name = action.access !== "public" && action.access.kind === "permission" ? action.access.name : "";
+    return yield* new Forbidden({ message: `Requires the ${name} permission` });
   }
   if (action.kind === "read") {
     const prepared = yield* action.prepare(rawInput);
-    const work = (tx: Executor) => prepared.run(callContext(request, tx, null));
-    return yield* db.transaction(work, { accessMode: "read only" });
+    const rows = (tx: Executor) => limited(tx, action, prepared.input, request);
+    return yield* db.transaction(
+      (tx) => Effect.flatMap(rows(tx), (reader) => prepared.run(callContext(request, reader, null))),
+      { accessMode: "read only" },
+    );
   }
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;

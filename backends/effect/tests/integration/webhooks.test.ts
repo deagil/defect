@@ -5,6 +5,7 @@ import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
 import { CurrentActor } from "../../src/core/context.js";
+import { permission } from "../../src/core/record-access.js";
 // dstack:multi-tenant
 import { createPool } from "../../src/db/client.js";
 // dstack:end multi-tenant
@@ -26,8 +27,7 @@ const actions = actionRegistry([
   defineAction({
     name: "payments.record",
     kind: "write",
-    auth: "session",
-    permission: "payments.record",
+    access: permission("payments.record"),
     description: "Record a payment.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ actor: Schema.String }),

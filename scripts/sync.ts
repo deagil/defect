@@ -56,11 +56,13 @@ function mirror(from: string, to: string, owned: string[] = []): void {
 
 /** The example is an app made from the backend, plus these files of its own. */
 const invoiceFiles = [
+  "src/access/",
   "src/actions/index.ts",
   "src/actions/invoices.",
   "src/db/schema.ts",
   "src/db/migrations/0002_",
   "src/db/migrations/0003_",
+  "src/db/migrations/0004_",
   "src/generated/",
   "src/integrations/payments.ts",
   "src/services/",

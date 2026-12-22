@@ -6,6 +6,7 @@ Call POST /actions/:name. Writes require Idempotency-Key.
 - health.get: Return API health.
 - invoices.approve: Approve an open invoice and start its payout.
 - invoices.cancel: Cancel an invoice that has not been paid. A payment already being taken is refunded.
+- invoices.list: The invoices the caller may see: their own, and every one for people who approve or cancel them.
 - invoices.markPaid: Record that an approved invoice was paid.
 - invoices.recordProblem: Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.
 - roles.assign: Give a person a role. You can only give a role whose permissions you all hold.

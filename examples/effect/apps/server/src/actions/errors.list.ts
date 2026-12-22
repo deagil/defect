@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { Schema } from "effect";
 import { defineAction } from "../core/action.js";
 import { ReadDb } from "../core/context.js";
+import { permission } from "../core/record-access.js";
 import { errorGroups, errorLog } from "../db/platform-schema.js";
 
 const Group = Schema.Struct({
@@ -29,8 +30,7 @@ const Occurrence = Schema.Struct({
 export const errorsList = defineAction({
   name: "errors.list",
   kind: "read",
-  auth: "session",
-  permission: "errors.read",
+  access: permission("errors.read"),
   description:
     "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. " +
     "Pass a fingerprint to get its latest occurrences with stack and context. Each occurrence's requestId " +

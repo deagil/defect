@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
 import { CurrentActor, Db, emit, ReadDb } from "../../src/core/context.js";
 import { Conflict, ownErrors } from "../../src/core/failures.js";
+import { permission } from "../../src/core/record-access.js";
 import { AppDb } from "../../src/db/client.js";
 
 class Archived extends Schema.TaggedError<Archived, { readonly brand: unique symbol }>()("Archived", {
@@ -12,9 +13,9 @@ class Clocks extends Context.Service<Clocks, { readonly now: number }>()("test/C
 
 const Done = Schema.Struct({ done: Schema.Boolean });
 const common = { description: "x", input: Schema.Struct({}), output: Done };
-const write = { ...common, kind: "write", auth: "session", permission: "x" } as const;
-const read = { ...common, kind: "read", auth: "session", permission: "x" } as const;
-const open = { ...common, kind: "write", auth: "public" } as const;
+const write = { ...common, kind: "write", access: permission("x") } as const;
+const read = { ...common, kind: "read", access: permission("x") } as const;
+const open = { ...common, kind: "write", access: "public" } as const;
 
 const tick = defineAction({
   ...write,

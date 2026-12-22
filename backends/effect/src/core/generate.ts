@@ -6,6 +6,7 @@ import { APP_NAME, APPLICATION_VERSION } from "../app-info.js";
 import { type JsonSchema, typedClient } from "./generate-client.js";
 import { type ErrorClass, ownErrors } from "./failures.js";
 import { jsonSchema } from "./json-schema.js";
+import type { Access } from "./record-access.js";
 import { errorStatus } from "./result.js";
 
 const actionList = Object.values(actions).toSorted((a, b) => (a.name < b.name ? -1 : 1));
@@ -94,6 +95,13 @@ function toolInput(input: JsonSchema, isWrite: boolean): JsonSchema {
     },
     required: [...(input.required ?? []), "idempotencyKey"],
   };
+}
+
+function describeAccess(access: Access): string {
+  if (access === "public") return "public";
+  if (access.kind === "permission") return `the ${access.name} permission`;
+  if (access.kind === "list") return `anyone signed in, limited to the ${access.rules.name} they can see`;
+  return `whoever the rules of ${access.rules.name} let ${access.ability} the record in ${access.param}`;
 }
 
 function write(name: string, contents: string): void {
@@ -194,8 +202,7 @@ export function generate(): void {
       action.description,
       "",
       `- kind: ${action.kind}`,
-      `- auth: ${action.auth}`,
-      `- permission: ${action.permission ?? "none"}`,
+      `- access: ${describeAccess(action.access)}`,
       `- errors: ${
         describeErrors(action.errors)
           .map((error) => `${error.code} (${error.status})`)

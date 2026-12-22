@@ -5,9 +5,11 @@ import type { Via } from "../db/platform-schema.js";
 import type { CallServices, CurrentActor, CurrentRequest, Db, Effects, ReadDb } from "./context.js";
 import { assertDistinct, type ErrorClass, type Forbidden, InvalidInput } from "./failures.js";
 import { toJson } from "./json.js";
+import type { Access, RecordAccess } from "./record-access.js";
 
 type Kind = "read" | "write";
 type Auth = "public" | "session";
+type AuthOf<X> = X extends "public" ? "public" : "session";
 type Codec = Schema.ConstraintCodec<unknown, unknown>;
 
 /** What the runner provides to a handler, by the kind of action and who may call it. */
@@ -40,13 +42,26 @@ export type Handler<I extends Codec, O extends Codec, E, Y, S> = (
 
 type Yieldable<E> = Effect.Effect<unknown, E | Undeclared, unknown>;
 
-export type ActionSpec<I extends Codec, O extends Codec, K extends Kind, A extends Auth, E extends ErrorClass, Y, S> = {
+export type ActionSpec<
+  I extends Codec,
+  O extends Codec,
+  K extends Kind,
+  X extends Access,
+  E extends ErrorClass,
+  Y,
+  S,
+> = {
   name: string;
   kind: K &
-    ([Missing<K, A, Effect.Services<Y> | S>] extends [never]
+    ([Missing<K, AuthOf<X>, Effect.Services<Y> | S>] extends [never]
       ? unknown
-      : { "this kind of action cannot use": Missing<K, A, Effect.Services<Y> | S> });
-  auth: A;
+      : { "this kind of action cannot use": Missing<K, AuthOf<X>, Effect.Services<Y> | S> });
+  /**
+   * Who may run it: `"public"`, `permission("invoices.export")`, or a rule of the record it is about,
+   * such as `invoiceAccess.edit("invoiceId")`.
+   */
+  access: X &
+    (X extends RecordAccess<infer P> ? (P extends keyof I["Type"] ? unknown : { "the input has no": P }) : unknown);
   description: string;
   input: I;
   output: O;
@@ -62,7 +77,7 @@ export type ActionSpec<I extends Codec, O extends Codec, K extends Kind, A exten
   /** Reads are not audited unless this is true. Writes are always audited. */
   auditRead?: boolean;
   handler: Handler<I, O, E["Type"], Y, S>;
-} & (A extends "session" ? { permission: string } : { permission?: undefined });
+};
 
 /** Valid input, bound to the handler that accepts it. The runner passes in the services of the call. */
 export type Prepared<R> = {
@@ -75,8 +90,7 @@ export type ActionDef<R = unknown> = {
   name: string;
   kind: Kind;
   auth: Auth;
-  /** Permission the actor must hold. Null only for public actions. */
-  permission: string | null;
+  access: Access;
   description: string;
   input: Codec;
   output: Codec;
@@ -116,11 +130,11 @@ export function defineAction<
   I extends Codec,
   O extends Codec,
   const K extends Kind,
-  const A extends Auth,
+  const X extends Access,
   E extends ErrorClass = never,
   Y extends Yieldable<E["Type"]> = never,
   S = never,
->(spec: ActionSpec<I, O, K, A, E, Y, S>): ActionDef<Exclude<Effect.Services<Y> | S, CallServices>> {
+>(spec: ActionSpec<I, O, K, X, E, Y, S>): ActionDef<Exclude<Effect.Services<Y> | S, CallServices>> {
   type Used = Effect.Services<Y> | S;
   assertDistinct(spec.name, spec.errors ?? []);
   const handler = wrap<I["Type"], O["Type"], E["Type"] | Undeclared, Y, S>(spec.name, spec.handler);
@@ -130,8 +144,8 @@ export function defineAction<
   return {
     name: spec.name,
     kind: spec.kind,
-    auth: spec.auth,
-    permission: spec.permission ?? null,
+    auth: spec.access === "public" ? "public" : "session",
+    access: spec.access,
     description: spec.description,
     input: spec.input,
     output: spec.output,

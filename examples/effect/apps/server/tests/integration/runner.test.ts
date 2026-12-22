@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction, type RunRequest } from "../../src/core/action.js";
 import { CurrentActor, Db, emit, ReadDb } from "../../src/core/context.js";
 import { Conflict, httpStatus, NotFound } from "../../src/core/failures.js";
+import { permission } from "../../src/core/record-access.js";
 import { ok } from "../../src/core/result.js";
 import { declaredPermissions, syncAccess } from "../../src/core/access.js";
 import { installErrorLog, reportError } from "../../src/core/errors.js";
@@ -56,8 +57,7 @@ let handlerRuns = 0;
 
 const Writing = {
   kind: "write",
-  auth: "session",
-  permission: "items.write",
+  access: permission("items.write"),
   input: Input,
   output: Output,
   errors: [Conflict, NotFound],
@@ -87,7 +87,7 @@ const actions = actionRegistry([
   defineAction({
     name: "items.publicAdd",
     kind: "write",
-    auth: "public",
+    access: "public",
     description: "A write anyone can call.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ amount: Schema.Finite, receipt: Schema.String }),
@@ -108,8 +108,7 @@ const actions = actionRegistry([
   defineAction({
     name: "vault.put",
     kind: "write",
-    auth: "session",
-    permission: "items.write",
+    access: permission("items.write"),
     description: "Stores a secret and returns a token once.",
     input: Schema.Struct({ id: Schema.String, secret: Schema.String }),
     output: Schema.Struct({ id: Schema.String, token: Schema.String }),
@@ -216,8 +215,7 @@ const actions = actionRegistry([
   defineAction({
     name: "items.history",
     kind: "read",
-    auth: "session",
-    permission: "items.write",
+    access: permission("items.write"),
     description: "An item's history.",
     input: Schema.Struct({ id: Schema.String }),
     output: Schema.Struct({ ops: Schema.Array(Schema.String), actors: Schema.Array(Schema.NullOr(Schema.String)) }),
@@ -229,7 +227,7 @@ const actions = actionRegistry([
   defineAction({
     name: "items.badOutput",
     kind: "read",
-    auth: "public",
+    access: "public",
     description: "Returns the wrong shape.",
     input: Schema.Struct({}),
     output: Positive,
@@ -238,7 +236,7 @@ const actions = actionRegistry([
   defineAction({
     name: "items.sneakyRead",
     kind: "read",
-    auth: "public",
+    access: "public",
     description: "Tries to write from a read.",
     input: Schema.Struct({}),
     output: Output,

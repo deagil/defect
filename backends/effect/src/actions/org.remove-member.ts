@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect";
 import { defineAction } from "../core/action.js";
 import { CurrentActor, Db, ReadDb } from "../core/context.js";
 import { Conflict, Forbidden, NotFound, notFound } from "../core/failures.js";
+import { permission } from "../core/record-access.js";
 import { member, permissionGrants, role, userRole } from "../db/platform-schema.js";
 import { heldBy, notHeld } from "./roles.save.js";
 
@@ -20,8 +21,7 @@ export const onlyAdmin = Effect.fn("onlyAdmin")(function* (userId: string) {
 export const orgRemoveMember = defineAction({
   name: "org.removeMember",
   kind: "write",
-  auth: "session",
-  permission: "org.remove-member",
+  access: permission("org.remove-member"),
   description:
     "Take someone out of the organisation, with their roles and direct grants. You can only remove a person whose " +
     "permissions you all hold, and not the last admin. Remove yourself to leave.",

@@ -79,6 +79,32 @@
       }
     },
     {
+      "name": "invoices.list",
+      "description": "The invoices the caller may see: their own, and every one for people who approve or cancel them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "approved",
+              "paid",
+              "cancelled",
+              "payment_failed",
+              "payment_unknown"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    {
       "name": "invoices.markPaid",
       "description": "Record that an approved invoice was paid. Can fail with: InvoiceInWrongStatus.",
       "inputSchema": {

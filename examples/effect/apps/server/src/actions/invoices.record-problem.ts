@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { invoiceAccess } from "../access/invoices.js";
 import { defineAction } from "../core/action.js";
 import { emit } from "../core/context.js";
 import { NotFound } from "../core/failures.js";
@@ -7,8 +8,7 @@ import { Invoices } from "../services/invoices.js";
 export const invoicesRecordProblem = defineAction({
   name: "invoices.recordProblem",
   kind: "write",
-  auth: "session",
-  permission: "invoices.record-problem",
+  access: invoiceAccess.can("record a problem with", "invoiceId"),
   description:
     "Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check " +
     "with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.",
