@@ -17,7 +17,8 @@ const wiring = [".github/workflows/ci.yml", "lefthook.yml", ".gitignore", ".oxfm
 
 const generated = ["client.ts", "openapi.json", "mcp-tools.json", "events.json", "reference.md", "llms.txt"];
 
-const surfaces = ["http.ts", "mcp.ts", "chat.ts", "webhooks.ts"];
+// mcp.ts is a feature, so an app may leave it out.
+const surfaces = ["http.ts", "chat.ts", "webhooks.ts"];
 
 function fail(message: string): never {
   console.error(`check-structure: ${message}`);

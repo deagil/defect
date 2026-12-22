@@ -1,0 +1,9 @@
+{
+  "name": "dstack-minimal",
+  "backend": "classic",
+  "runtime": "node",
+  "features": {
+    "docs": {},
+    "mcp": {}
+  }
+}

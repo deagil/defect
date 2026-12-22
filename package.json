@@ -5,10 +5,11 @@
   "scripts": {
     "dstack": "node cli/dist/index.js",
     "build": "pnpm --filter dstack build",
-    "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src scripts checks",
+    "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src cli/tests scripts checks",
     "sync": "tsx scripts/sync.ts",
     "check:sync": "tsx scripts/sync.ts --check",
     "smoke": "tsx scripts/smoke.ts",
+    "test:cli": "tsx --test cli/tests/*.test.ts",
     "prepare": "tsx checks/scripts/install-hooks.ts",
     "format": "oxfmt .",
     "format:check": "oxfmt --check ."

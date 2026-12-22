@@ -176,14 +176,34 @@ defineWorkflow({
 
 Surfaces parse the protocol, call the runner, and encode the result.
 
-- `http` exposes `POST /actions/:name`, `GET /openapi.json`, and `/docs`. Errors use the matching HTTP status.
+- `http` exposes `POST /actions/:name` and `GET /openapi.json`, and `/docs` with the `docs` feature. Errors use the matching HTTP status.
 - Every surface refuses a body over 1 MB (`MAX_BODY_BYTES`) with `too_large` (413).
 - `/docs` loads the Scalar script from a CDN, pinned to one version and checked against its sha384 hash. Upgrading means changing both in `surfaces/docs-page.ts`.
-- `mcp` is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument.
+- `mcp` (the `mcp` feature, on by default) is a stateless MCP endpoint at `/mcp`, built on the official server package. Write tools take `idempotencyKey` as an argument.
 - `chat` accepts a message and may only invoke actions.
 - `webhooks` accepts only the sources listed in `webhook-sources.ts`. Each verifies its own signature and runs one fixed action, with the delivery id as the idempotency key.
 
 No surface contains a business rule.
+
+### Features
+
+`dstack.json` at the app root records the backend and runtime, which are fixed, and the features the app has. `dstack features` lists them, and `dstack add FEATURE` and `dstack remove FEATURE` change them. `dstack new --with` and `--without` choose them at creation, through the same code.
+
+| Feature | Default | What it adds                                                                                    |
+| ------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `mcp`   | on      | `surfaces/mcp.ts`, its packages, and its route                                                  |
+| `docs`  | on      | `surfaces/docs-page.ts` and the `/docs` route                                                   |
+| `web`   | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill |
+
+A feature owns whole files, plus regions of shared files marked like this:
+
+```ts
+// dstack:feature mcp
+import { createMcpApp } from "./surfaces/mcp.js";
+// dstack:end mcp
+```
+
+Removing the feature deletes its files and packages and leaves `// dstack:feature mcp (off)` where each region was. Adding it puts the regions back from dstack at those markers. So an app without a feature has none of its files, packages or boot steps. Keep the markers, and keep your own code outside the regions: a region is replaced whole. `dstack remove` refuses while code outside the feature still imports its files.
 
 ## 8. Auth
 

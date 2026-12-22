@@ -2,7 +2,11 @@
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { writeLock } from "./checks-lock.js";
+import { addFeature, features, findFeature, readManifest, removeFeature, type WebTemplate } from "./features.js";
 import { scaffold } from "./scaffold.js";
 
 export type Backend = "classic" | "effect";
@@ -15,6 +19,8 @@ export type NewOptions = {
   backend: Backend;
   web: Web;
   runtime: Runtime;
+  /** Server features to keep, besides web. */
+  features: string[];
 };
 
 const backends: Backend[] = ["classic", "effect"];
@@ -60,7 +66,60 @@ async function parseNew(args: string[]): Promise<NewOptions> {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) {
     throw new Error("name may contain only lowercase letters, digits and hyphens");
   }
-  return { name, dir, backend, web, runtime };
+  const list = (flag: string) => (readFlag(args, flag) ?? "").split(",").filter(Boolean);
+  const without = list("--without");
+  const chosen = new Set([...features.filter((f) => f.onByDefault).map((f) => f.name), ...list("--with")]);
+  for (const feature of [...chosen, ...without]) findFeature(feature);
+  if (chosen.has("web") || without.includes("web")) throw new Error("Choose the web app with --web, not --with");
+  return { name, dir, backend, web, runtime, features: [...chosen].filter((feature) => !without.includes(feature)) };
+}
+
+const USAGE = [
+  "Usage:",
+  "  dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]",
+  "             [--with FEATURE,...] [--without FEATURE,...]",
+  "  dstack add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
+  "  dstack remove FEATURE [--dir DIR]                     remove a feature and its code",
+  "  dstack features [--dir DIR]                           list features, and which the app has",
+  "  dstack lock [--dir DIR]   record the current checks/ files as the locked ones",
+  "",
+  "The backend and runtime are fixed when the app is made. Features can be added or removed later.",
+].join("\n");
+
+/** Regenerates generated/ if the app's packages are installed, since a feature can change the actions. */
+function regenerate(app: string): void {
+  if (!existsSync(join(app, "apps/server/node_modules"))) {
+    console.log("Install the packages, then run spec:generate.");
+    return;
+  }
+  const tool = readManifest(app).runtime === "bun" ? "bun" : "pnpm";
+  spawnSync(tool, tool === "bun" ? ["run", "spec:generate"] : ["spec:generate"], { cwd: app, stdio: "inherit" });
+}
+
+function changeFeature(args: string[], add: boolean): void {
+  const name = args[1];
+  if (!name || name.startsWith("--")) throw new Error(`Name the feature: dstack ${add ? "add" : "remove"} FEATURE`);
+  const app = resolve(readFlag(args, "--dir") ?? ".");
+  const template = readFlag(args, "--web");
+  if (template !== undefined && template !== "tanstack" && template !== "next") {
+    throw new Error("--web must be tanstack or next");
+  }
+  const options: { template?: WebTemplate } = name === "web" ? { template: template ?? "tanstack" } : {};
+  const change = add ? addFeature(app, name, options) : removeFeature(app, name);
+  console.log(change.message);
+  if (change.changed) {
+    regenerate(app);
+    console.log("Install the packages again, so the lockfile matches.");
+  }
+}
+
+function listFeatures(args: string[]): void {
+  const app = resolve(readFlag(args, "--dir") ?? ".");
+  const installed = existsSync(join(app, "dstack.json")) ? readManifest(app).features : {};
+  for (const feature of features) {
+    const mark = feature.name in installed ? "*" : " ";
+    console.log(`${mark} ${feature.name.padEnd(6)} ${feature.summary}`);
+  }
 }
 
 async function main(): Promise<void> {
@@ -71,14 +130,16 @@ async function main(): Promise<void> {
     console.log(`updated ${dir}/checks/lock.json. Say why the checks changed in the pull request.`);
     return;
   }
+  if (args[0] === "add" || args[0] === "remove") {
+    changeFeature(args, args[0] === "add");
+    return;
+  }
+  if (args[0] === "features") {
+    listFeatures(args);
+    return;
+  }
   if (args[0] !== "new") {
-    console.log(
-      [
-        "Usage:",
-        "  dstack new [--name NAME] [--dir DIR] [--backend classic|effect] [--web tanstack|next|none] [--runtime bun|node]",
-        "  dstack lock [--dir DIR]   record the current checks/ files as the locked ones",
-      ].join("\n"),
-    );
+    console.log(USAGE);
     process.exit(args.length === 0 ? 0 : 1);
   }
   const options = await parseNew(args.slice(1));

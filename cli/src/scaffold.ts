@@ -2,12 +2,11 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { appFiles } from "./app-files.js";
 import { writeLock } from "./checks-lock.js";
+import { addFeature, features, removeFeature, repoRoot, writeManifest } from "./features.js";
 import type { NewOptions } from "./index.js";
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SKIP = new Set(["node_modules", "dist", ".next", ".output", ".tanstack"]);
 const TEMPLATE_NAME = "dstack-app";
 
@@ -58,30 +57,11 @@ function writeServer(target: string, options: NewOptions): void {
     replaceName(join(server, "src/generated", file), options.name);
 }
 
-function writeWeb(target: string, options: NewOptions): void {
-  if (options.web === "none") return;
-  const web = join(target, "apps/web");
-  copy(join("cli/templates", `web-${options.web}`), web);
-  editManifest(join(web, "package.json"), (manifest) => {
-    manifest.name = `@${options.name}/web`;
-    manifest.dependencies = { [`@${options.name}/server`]: "workspace:*", ...manifest.dependencies };
-    if (options.runtime === "bun") {
-      manifest.scripts = { ...manifest.scripts, typecheck: "bun check" };
-      delete manifest.devDependencies?.tsrs;
-    }
-  });
-  const sources = readdirSync(web, { recursive: true, encoding: "utf8" }).filter((file) =>
-    /\.(ts|tsx|css|json)$/.test(file),
-  );
-  for (const file of sources) replaceName(join(web, file), options.name);
-}
-
 export function scaffold(options: NewOptions): void {
   const target = resolve(options.dir);
   if (existsSync(target)) throw new Error(`${target} already exists`);
 
   writeServer(target, options);
-  writeWeb(target, options);
   copy("checks", join(target, "checks"));
   // VISION.md explains why dstack exists, so it stays in the dstack repository.
   copy("AGENTS.md", join(target, "AGENTS.md"));
@@ -90,7 +70,6 @@ export function scaffold(options: NewOptions): void {
     "dstack-core",
     "fast-ci-checks",
     options.backend === "classic" ? "backend-classic-dbos" : "backend-effect",
-    ...(options.web === "none" ? [] : ["frontend-web"]),
   ];
   for (const skill of skills) copy(join(".agents/skills", skill), join(target, ".agents/skills", skill));
 
@@ -98,6 +77,18 @@ export function scaffold(options: NewOptions): void {
     mkdirSync(dirname(join(target, path)), { recursive: true });
     writeFileSync(join(target, path), contents);
   }
+
+  // The backend was copied whole, so the app starts with every server feature. Features are then
+  // removed and added the way `dstack remove` and `dstack add` do it, so there is one mechanism.
+  const serverFeatures = features.filter((feature) => feature.name !== "web").map((feature) => feature.name);
+  writeManifest(target, {
+    name: options.name,
+    backend: options.backend,
+    runtime: options.runtime,
+    features: Object.fromEntries(serverFeatures.map((name) => [name, {}])),
+  });
+  for (const name of serverFeatures) if (!options.features.includes(name)) removeFeature(target, name);
+  if (options.web !== "none") addFeature(target, "web", { template: options.web });
   writeLock(target);
 
   const env = readFileSync(join(target, ".env.example"), "utf8");
