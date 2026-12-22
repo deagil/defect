@@ -120,6 +120,9 @@ BETTER_AUTH_URL=http://localhost:3000
 BETTER_AUTH_SECRET=
 # Never set this to development on a server other people can reach.
 DSTACK_ENV=development
+# Gives the admin role to whoever signed up with this address, when the server starts.
+# Sign up first, start the server once, then unset it.
+# ADMIN_EMAIL=you@example.com
 `;
 
 const CLUSTER_ENV = `# With servers on more than one machine: each one's address as the others reach it, on a
@@ -130,13 +133,13 @@ const CLUSTER_ENV = `# With servers on more than one machine: each one's address
 # CLUSTER_SECRET=
 `;
 
-/** The workflows feature takes the cluster settings in and out with the engine. */
 const PASSKEY_ENV = `
 # Passkeys belong to the site at BETTER_AUTH_URL. List any other origin that offers them,
 # such as a web app on its own domain, comma separated.
 PASSKEY_ORIGINS=
 `;
 
+/** Features take their settings in and out of .env.example: workflows the cluster ones, passkeys the origins. */
 export function envExample(backend: NewOptions["backend"]): string {
   const workflows = backend === "effect" ? `# dstack:feature workflows\n${CLUSTER_ENV}# dstack:end workflows\n` : "";
   return `${ENV_EXAMPLE}${workflows}# dstack:feature passkeys\n${PASSKEY_ENV}# dstack:end passkeys\n`;
@@ -156,6 +159,7 @@ function rootPackage(options: NewOptions): string {
       dev: api("dev"),
       start: api("start"),
       "db:migrate": api("db:migrate"),
+      grant: api("grant"),
       "spec:generate": api("spec:generate"),
       format: isBun ? "bun fmt ." : "oxfmt .",
       "quality:fast": `${runner} checks/scripts/quality.ts fast`,
@@ -199,13 +203,15 @@ ${effectNote}
 
 \`dstack features\` lists what the app has. Add or remove one with \`dstack add\` or \`dstack remove\`.
 
-## Give someone a permission
+## Who can do what
 
-Signed-in users can do nothing until they are granted a permission:
+Signed-in users can do nothing until they hold a role. Actions declare permissions, roles hold permissions,
+and people hold roles. The roles an app starts with are in \`apps/server/src/roles.ts\`: admin holds every
+permission.
 
-\`\`\`sql
-INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('<user id>', '<permission>');
-\`\`\`
+Make yourself admin: sign up, then run \`${run} grant you@example.com\` (or set \`ADMIN_EMAIL\` and restart).
+After that, manage roles with the \`roles.list\`, \`roles.save\`, \`roles.assign\` and \`roles.unassign\` actions.
+Nobody can give out a permission they do not hold.
 
 ## Check your work
 

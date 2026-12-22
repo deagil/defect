@@ -11,6 +11,26 @@ export type Actions = {
     input: { "ping": string };
     output: { "status": "ok"; "ping": string };
   };
+  "roles.assign": {
+    kind: "write";
+    input: { "userId": string; "role": string };
+    output: { "userId": string; "role": string };
+  };
+  "roles.list": {
+    kind: "read";
+    input: Record<string, unknown>;
+    output: { "roles": Array<{ "name": string; "description": string; "managed": boolean; "permissions": Array<string>; "holders": Array<string> }>; "permissions": Array<string> };
+  };
+  "roles.save": {
+    kind: "write";
+    input: { "name": string; "description"?: string; "permissions": Array<string> };
+    output: { "name": string; "permissions": Array<string> };
+  };
+  "roles.unassign": {
+    kind: "write";
+    input: { "userId": string; "role": string };
+    output: { "userId": string; "role": string; "removed": boolean };
+  };
 };
 
 export type ErrorCode = "invalid_input" | "idempotency_required" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "too_large" | "internal" | "deadline_exceeded";

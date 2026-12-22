@@ -45,6 +45,7 @@ function mirror(from: string, to: string, owned: string[] = []): void {
 
 const sharedByBackends = [
   "src/app-info.ts",
+  "src/core/access.ts",
   "src/core/generate-client.ts",
   "src/core/generate.ts",
   "src/core/errors.ts",
@@ -57,6 +58,8 @@ const sharedByBackends = [
   "src/db/platform-schema.ts",
   "src/db/schema.ts",
   "src/env.ts",
+  "src/grant.ts",
+  "src/roles.ts",
   "src/integrations",
   "src/surfaces/actor.ts",
   "src/surfaces/docs-page.ts",
@@ -65,6 +68,7 @@ const sharedByBackends = [
   "src/surfaces/webhook-sources.ts",
   "tests/integration/mcp-oauth.test.ts",
   "tests/integration/passkeys.test.ts",
+  "tests/integration/roles.test.ts",
   "tests/integration/migrations.test.ts",
   "tests/integration/server.test.ts",
   "tests/support/database.ts",

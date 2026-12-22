@@ -40,11 +40,19 @@ function asRows(rows: unknown): Row[] {
 
 /** Only the runner writes dstack's tables, and only better-auth writes its own. */
 const PROTECTED_SCHEMAS = new Set(["dstack", "auth"]);
+/** Except who holds what, which the roles actions change so that every change is logged. */
+const ACTION_WRITABLE = new Set([
+  "dstack.role",
+  "dstack.role_permission",
+  "dstack.user_role",
+  "dstack.permission_grants",
+]);
 
 function describeTable(table: PgTable) {
   const config = getTableConfig(table);
-  if (config.schema && PROTECTED_SCHEMAS.has(config.schema)) {
-    throw new Error(`${config.schema}.${config.name} cannot be written from an action`);
+  const qualified = config.schema ? `${config.schema}.${config.name}` : config.name;
+  if (config.schema && PROTECTED_SCHEMAS.has(config.schema) && !ACTION_WRITABLE.has(qualified)) {
+    throw new Error(`${qualified} cannot be written from an action`);
   }
   const composite = config.primaryKeys[0]?.columns.map((column) => column.name) ?? [];
   const single = config.columns.filter((column) => column.primary).map((column) => column.name);
@@ -54,7 +62,7 @@ function describeTable(table: PgTable) {
   const keyProperties = Object.entries(getTableColumns(table))
     .filter(([, column]) => keyColumns.includes(column.name))
     .map(([property]) => property);
-  return { name: config.name, idOf: (row: Row) => keyProperties.map((property) => String(row[property])).join(":") };
+  return { name: qualified, idOf: (row: Row) => keyProperties.map((property) => String(row[property])).join(":") };
 }
 
 function requireWhere(where: SQL | undefined, verb: string, table: string): SQL {

@@ -1,0 +1,132 @@
+import type pg from "pg";
+import type { RoleSeed } from "../roles.js";
+import { log } from "./log.js";
+
+/** The role `ADMIN_EMAIL` and the grant script give. */
+export const ADMIN_ROLE = "admin";
+
+/** Every permission the given actions declare, sorted and without repeats. */
+export function declaredPermissions(actions: Iterable<{ permission: string | null }>): string[] {
+  const names = new Set<string>();
+  for (const action of actions) if (action.permission) names.add(action.permission);
+  return [...names].toSorted();
+}
+
+function seededPermissions(seed: RoleSeed, permissions: string[]): string[] {
+  if (seed.permissions === "all") return permissions;
+  const wanted = seed.permissions;
+  return typeof wanted === "function"
+    ? permissions.filter((name) => wanted(name))
+    : permissions.filter((name) => wanted.includes(name));
+}
+
+/**
+ * Brings the permission list and the roles in line with the code. Runs when the server starts, in one
+ * transaction that other instances wait for:
+ *
+ * 1. Adds the permissions the actions declare.
+ * 2. Creates any role from `roles` that is missing. Managed roles get every permission each time.
+ * 3. Drops permissions no action declares any more. If a role or a direct grant still uses one, it
+ *    stops with an error naming them, so the deploy fails rather than leaving a dangling grant.
+ * 4. With `adminEmail`, gives the admin role to the person who signed up with that address.
+ */
+export async function syncAccess(
+  pool: pg.Pool,
+  options: { permissions: string[]; roles: RoleSeed[]; adminEmail?: string | undefined },
+): Promise<void> {
+  const { permissions } = options;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('dstack_access', 0))");
+    await client.query("INSERT INTO dstack.permission (name) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING", [
+      permissions,
+    ]);
+
+    for (const seed of options.roles) {
+      const managed = seed.permissions === "all";
+      const created = await client.query<{ id: string }>(
+        `INSERT INTO dstack.role (name, description, managed) VALUES ($1, $2, $3)
+         ON CONFLICT (name) DO NOTHING RETURNING id`,
+        [seed.name, seed.description, managed],
+      );
+      if (!managed && created.rows.length === 0) continue;
+      const roleId = await client.query<{ id: string }>("SELECT id FROM dstack.role WHERE name = $1", [seed.name]);
+      const id = roleId.rows[0]?.id;
+      if (managed) {
+        await client.query("DELETE FROM dstack.role_permission WHERE role_id = $1 AND NOT (permission = ANY($2))", [
+          id,
+          permissions,
+        ]);
+        await client.query("UPDATE dstack.role SET managed = true WHERE id = $1", [id]);
+      }
+      await client.query(
+        `INSERT INTO dstack.role_permission (role_id, permission)
+         SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
+        [id, seededPermissions(seed, permissions)],
+      );
+    }
+
+    const stale = await client.query<{ name: string }>(
+      "SELECT name FROM dstack.permission WHERE NOT (name = ANY($1)) ORDER BY name",
+      [permissions],
+    );
+    const staleNames = stale.rows.map((row) => row.name);
+    if (staleNames.length > 0) {
+      const users = await client.query<{ permission: string; holder: string }>(
+        `SELECT rp.permission, 'role ' || r.name AS holder
+           FROM dstack.role_permission rp JOIN dstack.role r ON r.id = rp.role_id
+          WHERE rp.permission = ANY($1)
+         UNION ALL
+         SELECT permission, 'a direct grant to ' || actor_id FROM dstack.permission_grants WHERE permission = ANY($1)
+         ORDER BY 1, 2`,
+        [staleNames],
+      );
+      if (users.rows.length > 0) {
+        const lines = users.rows.map((row) => `  ${row.permission}: ${row.holder}`).join("\n");
+        throw new Error(
+          `These permissions are no longer declared by any action but are still held:\n${lines}\n` +
+            "Remove them from those roles (roles.save) and grants, or declare them again, then start the server.",
+        );
+      }
+      await client.query("DELETE FROM dstack.permission WHERE name = ANY($1)", [staleNames]);
+      log("info", "dropped permissions no action declares", { permissions: staleNames });
+    }
+
+    if (options.adminEmail) await giveAdmin(client, options.adminEmail);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function giveAdmin(client: pg.PoolClient, email: string): Promise<void> {
+  const given = await client.query<{ user_id: string }>(
+    `INSERT INTO dstack.user_role (user_id, role_id)
+     SELECT u.id, r.id FROM auth."user" u, dstack.role r WHERE lower(u.email) = lower($1) AND r.name = $2
+     ON CONFLICT DO NOTHING RETURNING user_id`,
+    [email, ADMIN_ROLE],
+  );
+  const found = await client.query('SELECT 1 FROM auth."user" WHERE lower(email) = lower($1)', [email]);
+  if (found.rows.length === 0) {
+    log("warn", "ADMIN_EMAIL is set, but no one has signed up with it yet. Sign up, then restart.", { email });
+  } else if (given.rows.length > 0) {
+    log("warn", "gave the admin role to ADMIN_EMAIL. Unset ADMIN_EMAIL now that there is an admin.", { email });
+  }
+}
+
+/** Gives a role to the person with this email. For the grant script and for tests. */
+export async function giveRole(pool: pg.Pool, email: string, roleName: string): Promise<string> {
+  const result = await pool.query<{ user_id: string }>(
+    `INSERT INTO dstack.user_role (user_id, role_id)
+     SELECT u.id, r.id FROM auth."user" u, dstack.role r WHERE lower(u.email) = lower($1) AND r.name = $2
+     ON CONFLICT (user_id, role_id) DO UPDATE SET user_id = EXCLUDED.user_id RETURNING user_id`,
+    [email, roleName],
+  );
+  const userId = result.rows[0]?.user_id;
+  if (!userId) throw new Error(`no one has signed up as ${email}, or there is no role named ${roleName}`);
+  return userId;
+}

@@ -78,7 +78,7 @@ describe("approving and paying an invoice", () => {
   it("requires a session and the permission", async () => {
     const id = await addInvoice();
     const carol = await signUp(server.url);
-    expect(await approve(id, { userId: "", authorization: "Bearer nope" })).toMatchObject({ status: 401 });
+    expect(await approve(id, { userId: "", email: "", authorization: "Bearer nope" })).toMatchObject({ status: 401 });
     expect(await approve(id, carol)).toMatchObject({ status: 403 });
     expect(await statusOf(id)).toBe("open");
   });

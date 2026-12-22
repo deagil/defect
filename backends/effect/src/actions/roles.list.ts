@@ -1,0 +1,40 @@
+import { asc } from "drizzle-orm";
+import { Schema } from "effect";
+import { defineAction } from "../core/action.js";
+import { permission, role, rolePermission, userRole } from "../db/platform-schema.js";
+
+const Role = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+  managed: Schema.Boolean,
+  permissions: Schema.Array(Schema.String),
+  holders: Schema.Array(Schema.String),
+});
+
+export const rolesList = defineAction({
+  name: "roles.list",
+  kind: "read",
+  auth: "session",
+  permission: "roles.read",
+  description:
+    "Every role with its permissions and the ids of the people who hold it, and every permission the actions " +
+    "declare. A managed role follows the code and holds every permission.",
+  input: Schema.Struct({}),
+  output: Schema.Struct({ roles: Schema.Array(Role), permissions: Schema.Array(Schema.String) }),
+  handler: function* (ctx) {
+    const roles = yield* ctx.db.select().from(role).orderBy(asc(role.name));
+    const grants = yield* ctx.db.select().from(rolePermission).orderBy(asc(rolePermission.permission));
+    const holders = yield* ctx.db.select().from(userRole).orderBy(asc(userRole.userId));
+    const permissions = yield* ctx.db.select().from(permission).orderBy(asc(permission.name));
+    return {
+      roles: roles.map((each) => ({
+        name: each.name,
+        description: each.description,
+        managed: each.managed,
+        permissions: grants.filter((grant) => grant.roleId === each.id).map((grant) => grant.permission),
+        holders: holders.filter((holder) => holder.roleId === each.id).map((holder) => holder.userId),
+      })),
+      permissions: permissions.map((each) => each.name),
+    };
+  },
+});

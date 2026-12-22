@@ -305,8 +305,40 @@ CREATE TABLE dstack.idempotency_keys (
 );
 CREATE INDEX idempotency_keys_created_at_idx ON dstack.idempotency_keys (created_at);
 
+-- Every permission the actions declare. The server refreshes this list when it starts.
+CREATE TABLE dstack.permission (
+  name text PRIMARY KEY
+);
+
+-- Roles hold permissions, and people hold roles. A managed role's permissions follow the code.
+CREATE TABLE dstack.role (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL UNIQUE,
+  description text NOT NULL DEFAULT '',
+  managed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE dstack.role_permission (
+  role_id uuid NOT NULL REFERENCES dstack.role(id) ON DELETE CASCADE,
+  -- A permission still held by a role cannot be dropped from the list.
+  permission text NOT NULL REFERENCES dstack.permission(name),
+  PRIMARY KEY (role_id, permission)
+);
+CREATE INDEX role_permission_permission_idx ON dstack.role_permission (permission);
+
+CREATE TABLE dstack.user_role (
+  user_id text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE,
+  role_id uuid NOT NULL REFERENCES dstack.role(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, role_id)
+);
+CREATE INDEX user_role_role_id_idx ON dstack.user_role (role_id);
+
+-- A permission given to one person directly, for exceptions. Roles are the usual way.
 CREATE TABLE dstack.permission_grants (
-  actor_id text NOT NULL,
-  permission text NOT NULL,
+  actor_id text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE,
+  permission text NOT NULL REFERENCES dstack.permission(name),
   PRIMARY KEY (actor_id, permission)
 );
+CREATE INDEX permission_grants_permission_idx ON dstack.permission_grants (permission);

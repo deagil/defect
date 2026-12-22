@@ -90,11 +90,11 @@ export async function post(url: string, body: unknown, headers: Record<string, s
 }
 
 /** Signs up through the public API and returns a bearer token. */
-export async function signUp(url: string): Promise<{ userId: string; authorization: string }> {
+export async function signUp(url: string): Promise<{ userId: string; email: string; authorization: string }> {
   const email = `${crypto.randomUUID()}@example.com`;
   const input = { email, password: "a-long-password", name: "Test" };
   const result = await post(`${url}/api/auth/sign-up/email`, input, { origin: url });
   if (result.status !== 200) throw new Error(`sign-up failed: ${result.status} ${JSON.stringify(result.body)}`);
   const { token, user } = SignUp.parse(result.body);
-  return { userId: user.id, authorization: `Bearer ${token}` };
+  return { userId: user.id, email, authorization: `Bearer ${token}` };
 }

@@ -31,6 +31,99 @@
           "ping"
         ]
       }
+    },
+    {
+      "name": "roles.assign",
+      "description": "Give a person a role. You can only give a role whose permissions you all hold.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "userId",
+          "role",
+          "idempotencyKey"
+        ]
+      }
+    },
+    {
+      "name": "roles.list",
+      "description": "Every role with its permissions and the ids of the people who hold it, and every permission the actions declare. A managed role follows the code and holds every permission.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "roles.save",
+      "description": "Create a role, or replace an existing role's permissions. You can only include permissions you hold. Managed roles follow the code and cannot be changed here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "permissions": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "name",
+          "permissions",
+          "idempotencyKey"
+        ]
+      }
+    },
+    {
+      "name": "roles.unassign",
+      "description": "Take a role from a person. You can only take a role whose permissions you all hold, and not the managed admin role from its last holder.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Identifies this operation. Send the same value when retrying, and a new one otherwise."
+          }
+        },
+        "required": [
+          "userId",
+          "role",
+          "idempotencyKey"
+        ]
+      }
     }
   ]
 }

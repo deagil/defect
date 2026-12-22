@@ -1,10 +1,9 @@
 import { once } from "node:events";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
-// dstack:feature workflows
 import { actions } from "./actions/index.js";
-// dstack:end workflows
 import { createAuth } from "./auth.js";
+import { declaredPermissions, syncAccess } from "./core/access.js";
 import { installErrorLog, reportError } from "./core/errors.js";
 import { log } from "./core/log.js";
 import { startCleanup } from "./core/logs.js";
@@ -16,6 +15,7 @@ import { createDb, createPool } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
 import { retention } from "./retention.js";
+import { roles } from "./roles.js";
 import { bodyLimit } from "./surfaces/body-limit.js";
 import { createChatApp } from "./surfaces/chat.js";
 import { createHttpApp, sendResult } from "./surfaces/http.js";
@@ -62,6 +62,12 @@ export async function startServer(): Promise<Listener> {
   // dstack:end otel
   await migrate(env.databaseUrl);
   const pool = createPool(env.databaseUrl);
+  // Before serving, so a permission removed from the code but still held stops the deploy.
+  await syncAccess(pool, {
+    permissions: declaredPermissions(Object.values(actions)),
+    roles,
+    adminEmail: env.adminEmail,
+  });
   const db = createDb(pool);
   installErrorLog(pool);
   const auth = createAuth(db, env.authSecret, env.authUrl);

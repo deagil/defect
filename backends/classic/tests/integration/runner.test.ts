@@ -11,6 +11,7 @@ import {
 } from "../../src/core/action.js";
 import { err, ok } from "../../src/core/result.js";
 import type { RunRequest } from "../../src/core/action.js";
+import { declaredPermissions, syncAccess } from "../../src/core/access.js";
 import { installErrorLog, reportError } from "../../src/core/errors.js";
 import { applyRetention, recordHistory, scrubPersonalData } from "../../src/core/logs.js";
 import { defineIntegration, method } from "../../src/core/ports.js";
@@ -28,7 +29,6 @@ import {
   errorLog,
   eventLog,
   idempotencyKeys,
-  permissionGrants,
   type Via,
   // dstack:feature workflows
   workflowRuns,
@@ -208,19 +208,25 @@ describe("runAction", () => {
       `INSERT INTO auth."user" (id, name, email, email_verified, created_at, updated_at)
        SELECT id, id, id || '@example.com', true, now(), now() FROM unnest(ARRAY['alice', 'bob', 'mallory']) AS id`,
     );
+    await syncAccess(pool, {
+      permissions: declaredPermissions(Object.values(actions)),
+      roles: [{ name: "writer", description: "Writes items", permissions: ["items.write"] }],
+    });
   });
   beforeEach(async () => {
     handlerRuns = 0;
     await pool.query(
-      "TRUNCATE items, vault, dstack.error_log, dstack.action_log, dstack.change_log, dstack.event_log, dstack.workflow_runs, dstack.idempotency_keys, dstack.permission_grants",
+      "TRUNCATE items, vault, dstack.error_log, dstack.action_log, dstack.change_log, dstack.event_log, dstack.workflow_runs, dstack.idempotency_keys, dstack.permission_grants, dstack.user_role",
     );
     await db.insert(items).values([
       { id: "one", amount: 1 },
       { id: "two", amount: 2 },
     ]);
-    await db
-      .insert(permissionGrants)
-      .values(["alice", "bob"].map((actorId) => ({ actorId, permission: "items.write" })));
+    // Alice and Bob may write items through a role, as people do in an app.
+    await pool.query(
+      `INSERT INTO dstack.user_role (user_id, role_id)
+       SELECT id, (SELECT id FROM dstack.role WHERE name = 'writer') FROM unnest(ARRAY['alice', 'bob']) AS id`,
+    );
   });
   afterAll(async () => {
     installErrorLog(undefined);
@@ -357,6 +363,11 @@ describe("runAction", () => {
     expect(await run("items.add", { id: "one" }, null)).toMatchObject({ error: { code: "idempotency_required" } });
     expect(await db.select().from(actionLog)).toHaveLength(0);
     expect(handlerRuns).toBe(0);
+  });
+
+  it("also honours a permission given directly, for exceptions", async () => {
+    await pool.query("INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('mallory', 'items.write')");
+    expect(await run("items.add", { id: "one" }, "k", "mallory")).toMatchObject({ ok: true });
   });
 
   it("uses server-issued grants instead of the table when they are given", async () => {
