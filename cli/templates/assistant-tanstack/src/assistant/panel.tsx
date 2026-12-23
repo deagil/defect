@@ -171,7 +171,7 @@ function Panel({ takesFocus }: { takesFocus: boolean }) {
         {entries.length === 0 ? (
           <Welcome suggestions={SUGGESTIONS} onPick={(suggestion) => void send(suggestion)} />
         ) : (
-          <Entries entries={entries} busy={busy} />
+          <Entries entries={entries} busy={busy && question === undefined} />
         )}
         <div className="grid gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {question && <Ask key={question.id} {...question} />}

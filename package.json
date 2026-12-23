@@ -18,8 +18,9 @@
   "scripts": {
     "defect": "node cli/dist/index.js",
     "build": "pnpm --filter defect build",
-    "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src cli/tests cli/templates/app scripts site checks",
-    "site": "tsx site/build.ts",
+    "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src cli/tests cli/templates/app scripts site checks --ignore-pattern site/preview/app",
+    "site": "tsx site/build.ts && pnpm site:preview",
+    "site:preview": "tsx site/preview/build.ts",
     "sync": "tsx scripts/sync.ts",
     "generate": "tsx scripts/generate.ts",
     "check:sync": "tsx scripts/sync.ts --check",

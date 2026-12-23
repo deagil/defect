@@ -234,15 +234,15 @@ Underneath: Effect 4.2 for HTTP, schemas and workflows, Drizzle on Postgres, and
 
 ## Working on Defect
 
-| Path               | What it is                                                                                          |
-| ------------------ | --------------------------------------------------------------------------------------------------- |
-| `backends/effect/` | The server every app starts from                                                                    |
-| `examples/effect/` | The invoice app, mostly copied from the backend                                                     |
-| `checks/`          | The checks copied into every app                                                                    |
-| `cli/`             | `defect new`, `add`, `remove`, `features` and `update`, and the web templates                       |
-| `site/`            | The page that builds a `defect new` command. `pnpm site` makes it, and main puts it on GitHub Pages |
-| `.agents/skills/`  | Instructions for agents: `defect-core`, `backend-effect`, and others                                |
-| `plugins/`         | Written recipes for billing, AI chat and docs. Not installable yet                                  |
+| Path               | What it is                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `backends/effect/` | The server every app starts from                                                                                                         |
+| `examples/effect/` | The invoice app, mostly copied from the backend                                                                                          |
+| `checks/`          | The checks copied into every app                                                                                                         |
+| `cli/`             | `defect new`, `add`, `remove`, `features` and `update`, and the web templates                                                            |
+| `site/`            | The page that builds a `defect new` command. `pnpm site` makes it, with the preview in `site/preview/`, and main puts it on GitHub Pages |
+| `.agents/skills/`  | Instructions for agents: `defect-core`, `backend-effect`, and others                                                                     |
+| `plugins/`         | Written recipes for billing, AI chat and docs. Not installable yet                                                                       |
 
 Many files are copies. Change the source, never the copy:
 
