@@ -107,7 +107,7 @@ function said(messages: readonly unknown[]): { id: string; text: string } | null
 }
 
 function problem(status: unknown): string {
-  if (status === 401) return "The assistant's API key was refused. Check ANTHROPIC_API_KEY.";
+  if (status === 401) return "The assistant's API key was refused. Check AI_GATEWAY_API_KEY or ANTHROPIC_API_KEY.";
   if (status === 402) return "The assistant's account has no credit left.";
   if (status === 429 || status === 529) return "The assistant is busy. Try again in a minute.";
   return "The assistant could not answer. Try again.";
@@ -221,7 +221,10 @@ export function assistantRoutes<R>({ actions, ...options }: ActorOptions & { act
     const model = yield* AssistantModel;
     if (Option.isNone(model)) {
       return sendResult(
-        err("not_found", "The assistant has no model yet. Set ANTHROPIC_API_KEY in .env, and restart."),
+        err(
+          "not_found",
+          "The assistant has no model yet. Set AI_GATEWAY_API_KEY or ANTHROPIC_API_KEY in .env, and restart.",
+        ),
       );
     }
     const runs = yield* AssistantRuns;
