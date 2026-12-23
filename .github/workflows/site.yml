@@ -1,0 +1,41 @@
+# Puts the page in site/ on GitHub Pages. Its address, such as a subdomain, is set in the repository's
+# settings under Pages, where the source must be "GitHub Actions". Nothing here depends on it.
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths: [site/**, cli/src/**, pnpm-lock.yaml, .github/workflows/site.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,1056 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Create a dstack app</title>
+    <meta
+      name="description"
+      content="Pick a stack, features and a look for a new app, and copy the command that makes it."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 0v32' stroke='%23e6261f' stroke-width='9'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23fff' stroke='%23111' stroke-width='4'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#fff, #0e1116);
+        --ink: light-dark(#111, #f3f4f6);
+        --soft: light-dark(#5a5e66, #a5abb6);
+        --rule: light-dark(#d9dce1, #333a45);
+        --off: light-dark(#c6cad1, #434b58);
+        --red: light-dark(#e6261f, #ff5a52);
+        --blue: light-dark(#0a5cff, #5c94ff);
+        --amber: light-dark(#ffb400, #ffc02e);
+        --green: light-dark(#00a05a, #22c07a);
+        --violet: light-dark(#8a3ffc, #b184ff);
+        --teal: light-dark(#008d96, #2ec4cd);
+        --pink: light-dark(#e0218a, #ff6fb5);
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.45 Figtree,
+          system-ui,
+          sans-serif;
+        overflow: hidden;
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+      }
+      main,
+      .bar > div {
+        width: 100%;
+        max-width: 1120px;
+        margin: auto;
+        padding-inline: max(4vw, 16px);
+      }
+      main {
+        height: 100%;
+        padding-block: clamp(14px, 3.5vh, 32px) 0;
+        display: grid;
+        gap: clamp(10px, 2.5vh, 24px) clamp(32px, 6vw, 88px);
+        grid-template-rows: auto auto minmax(0, 1fr);
+      }
+      h1 {
+        font-size: clamp(26px, 5vw, 42px);
+        line-height: 1.05;
+        font-weight: 800;
+        margin: 0;
+        letter-spacing: -0.02em;
+      }
+      form {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 16px;
+        min-height: 0;
+      }
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        position: relative;
+      }
+      .steps button {
+        background: none;
+        border: 0;
+        color: var(--soft);
+        padding: 0 0 2px;
+        display: grid;
+        justify-items: center;
+        gap: 4px;
+        position: relative;
+        font-weight: 500;
+      }
+      .steps button::before {
+        content: "";
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: 4px solid var(--off);
+        background: var(--bg);
+        z-index: 1;
+      }
+      .steps button + button::after {
+        content: "";
+        position: absolute;
+        top: 7px;
+        height: 6px;
+        right: 50%;
+        width: 100%;
+        background: var(--off);
+      }
+      .steps button.done::before,
+      .steps [aria-selected="true"]::before {
+        border-color: var(--ink);
+      }
+      .steps button.done::after,
+      .steps [aria-selected="true"]::after {
+        background: var(--red) !important;
+      }
+      .steps [aria-selected="true"] {
+        color: var(--ink);
+        font-weight: 700;
+      }
+      .steps [aria-selected="true"]::before {
+        background: var(--ink);
+      }
+      .page {
+        overflow-y: auto;
+        padding: 4px 4px 20px;
+        margin-inline: -4px;
+        display: grid;
+        gap: 20px;
+        align-content: start;
+      }
+      .page[hidden] {
+        display: none;
+      }
+      .nav {
+        display: flex;
+        justify-content: space-between;
+      }
+      .nav button {
+        background: none;
+        border: 2px solid var(--ink);
+        color: inherit;
+        padding: 0 18px;
+      }
+      .nav .next {
+        margin-left: auto;
+      }
+      .steps button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .chips {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+        gap: 8px;
+      }
+      .chips label {
+        position: relative;
+      }
+      .chips input,
+      .sw input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        margin: 0;
+        cursor: pointer;
+        width: 100%;
+        height: 100%;
+      }
+      .chips span {
+        display: grid;
+        place-items: center;
+        min-height: 44px;
+        border: 2px solid var(--rule);
+        border-radius: 8px;
+        font-weight: 500;
+      }
+      .chips input:checked + span {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: var(--bg);
+      }
+      :is(.chips, .sw) input:focus-visible + span {
+        outline: 3px solid var(--blue);
+        outline-offset: 2px;
+      }
+      .sw {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .sw label {
+        position: relative;
+        width: 32px;
+        height: 32px;
+      }
+      .sw span {
+        display: block;
+        height: 100%;
+        border-radius: 50%;
+        background: var(--c);
+        border: 4px solid var(--bg);
+        box-shadow: 0 0 0 1px var(--rule);
+      }
+      .sw input:checked + span {
+        box-shadow: 0 0 0 3px var(--ink);
+      }
+      .two {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+        gap: 12px;
+      }
+      select {
+        width: 100%;
+        height: 44px;
+        font: inherit;
+        color: inherit;
+        background: var(--bg);
+        border: 2px solid var(--rule);
+        border-radius: 8px;
+        padding: 0 10px;
+      }
+      #sample {
+        display: grid;
+        gap: 6px;
+      }
+      #sample[hidden],
+      #colour[hidden] {
+        display: none;
+      }
+      .demo {
+        border: 1px solid var(--rule);
+        border-radius: var(--r2);
+        padding: var(--p);
+        display: grid;
+        gap: var(--g);
+        font-family: var(--font);
+        background: light-dark(#fff, #17191e);
+      }
+      .demo h2 {
+        font: 600 19px/1.2 var(--head);
+        margin: 0;
+      }
+      .demo p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--soft);
+      }
+      .demo div {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .demo i {
+        font: 500 14px/1 var(--font);
+        height: var(--h);
+        padding: 0 14px;
+        display: grid;
+        place-items: center;
+        border-radius: var(--r);
+        border: 1px solid var(--rule);
+      }
+      .demo i:first-child {
+        background: var(--pc);
+        color: #fff;
+        border-color: transparent;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      .map {
+        min-height: 0;
+        display: grid;
+      }
+      fieldset {
+        border: 0;
+        margin: 0;
+        padding: 0;
+      }
+      legend,
+      .lab {
+        font-weight: 600;
+        padding: 0;
+        margin-bottom: 8px;
+        display: block;
+      }
+      small {
+        font-size: 14px;
+        color: var(--soft);
+        font-weight: 400;
+      }
+      #name {
+        width: 100%;
+        height: 48px;
+        font: inherit;
+        font-weight: 500;
+        color: inherit;
+        background: none;
+        border: 2px solid var(--ink);
+        border-radius: 8px;
+        padding: 0 14px;
+      }
+      #name[aria-invalid="true"] {
+        border-color: var(--red);
+      }
+      #problem {
+        margin: 6px 0 0;
+        font-size: 14px;
+        color: var(--red);
+      }
+      #problem:empty {
+        display: none;
+      }
+      .seg {
+        display: flex;
+        border: 2px solid var(--ink);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .seg label {
+        flex: 1 1 auto;
+        cursor: pointer;
+        position: relative;
+      }
+      .seg label + label {
+        border-left: 2px solid var(--ink);
+      }
+      .seg input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        margin: 0;
+        cursor: pointer;
+      }
+      .seg span {
+        min-height: 44px;
+        padding: 6px 8px;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        font-weight: 500;
+        line-height: 1.2;
+      }
+      .seg input:checked + span {
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .seg input:focus-visible + span {
+        outline: 3px solid var(--blue);
+        outline-offset: -5px;
+      }
+      .f {
+        display: grid;
+        grid-template-columns: 46px 1fr;
+        gap: 14px;
+        padding: 10px 0;
+        cursor: pointer;
+        border-top: 1px solid var(--rule);
+      }
+      .f b {
+        font-weight: 600;
+        display: block;
+      }
+      .f input {
+        appearance: none;
+        margin: 2px 0 0;
+        width: 46px;
+        height: 26px;
+        border-radius: 13px;
+        background: var(--off);
+        cursor: pointer;
+        position: relative;
+        transition: background 0.15s;
+      }
+      .f input::after {
+        content: "";
+        position: absolute;
+        inset: 4px auto 4px 4px;
+        width: 18px;
+        border-radius: 50%;
+        background: var(--bg);
+        transition: translate 0.15s;
+      }
+      .f input:checked {
+        background: var(--c);
+      }
+      .f input:checked::after {
+        translate: 20px;
+      }
+      :is(button, .f input, #name):focus-visible {
+        outline: 3px solid var(--blue);
+        outline-offset: 3px;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        max-height: 560px;
+        overflow: visible;
+        font-family: inherit;
+      }
+      svg path {
+        fill: none;
+        stroke-width: 9;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      svg circle {
+        fill: var(--bg);
+        stroke: var(--ink);
+        stroke-width: 3.5;
+      }
+      svg text {
+        fill: var(--ink);
+        font-size: 15px;
+        font-weight: 600;
+      }
+      svg .s {
+        font-size: 13.5px;
+        font-weight: 400;
+        fill: var(--soft);
+      }
+      .no path {
+        stroke: var(--off) !important;
+        stroke-width: 3;
+        stroke-dasharray: 1 8;
+      }
+      .no circle {
+        stroke: var(--off);
+      }
+      .no text,
+      .no .s {
+        fill: var(--soft);
+        font-weight: 400;
+      }
+      .bar {
+        background: #111;
+        color: #fff;
+        border-top: 1px solid #333a45;
+      }
+      .bar > div {
+        padding-block: 14px max(14px, env(safe-area-inset-bottom, 0px));
+        display: grid;
+        gap: 6px 24px;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+      }
+      code {
+        font:
+          15px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Consolas,
+          monospace;
+        overflow-wrap: break-word;
+        user-select: all;
+      }
+      code {
+        max-height: 6em;
+        overflow-y: auto;
+      }
+      code i {
+        font-style: normal;
+        white-space: nowrap;
+      }
+      code .d {
+        color: #a5abb6;
+      }
+      #then {
+        margin: 0;
+        font-size: 14px;
+        color: #a5abb6;
+        grid-column: 1/-1;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        min-height: 44px;
+        border-radius: 8px;
+      }
+      #copy {
+        background: #fff;
+        color: #111;
+        border: 0;
+        min-width: 128px;
+        padding: 0 18px;
+      }
+      #copy:disabled {
+        background: #444b57;
+        color: #b9bec8;
+        cursor: not-allowed;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 20px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .pre {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 18px;
+      }
+      .pre button {
+        background: none;
+        border: 0;
+        padding: 0;
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        text-decoration-thickness: 1px;
+      }
+      .top {
+        grid-column: 1/-1;
+      }
+      @media (min-width: 680px) {
+        main {
+          grid-template: auto minmax(0, 1fr)/minmax(0, 1fr) minmax(0, 1.1fr);
+        }
+        .map {
+          order: 3;
+        }
+        form {
+          order: 2;
+        }
+        svg {
+          margin-block: 0 16px;
+        }
+      }
+      @media (max-width: 679px) {
+        .map {
+          height: clamp(180px, 31vh, 250px);
+        }
+        form {
+          gap: 8px;
+        }
+        .steps button {
+          min-height: 40px;
+          font-size: 15px;
+        }
+        .bar > div {
+          padding-block: 10px;
+        }
+        code {
+          font-size: 13px;
+          white-space: nowrap;
+          overflow-x: auto;
+        }
+        #copy {
+          min-width: 0;
+        }
+        #then {
+          font-size: 13px;
+        }
+        .pre {
+          font-size: 15px;
+        }
+        .pre button {
+          min-height: 32px;
+        }
+        main {
+          gap: 8px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="top">
+        <h1 id="title">Create an app</h1>
+        <div class="pre">
+          <button type="button" data-p="usual">Usual setup</button
+          ><button type="button" data-p="api">Server only</button><button type="button" data-p="all">Everything</button>
+        </div>
+      </div>
+      <div class="map"><svg id="map" role="img" aria-label="Map of the app these choices make"></svg></div>
+      <form id="form" autocomplete="off">
+        <div class="steps" role="tablist" aria-label="Settings">
+          <button type="button" role="tab" id="tab-stack" data-step="stack" aria-controls="page-stack">Stack</button>
+          <button type="button" role="tab" id="tab-features" data-step="features" aria-controls="page-features">
+            Features
+          </button>
+          <button type="button" role="tab" id="tab-style" data-step="style" aria-controls="page-style">Style</button>
+          <button type="button" role="tab" id="tab-details" data-step="details" aria-controls="page-details">
+            Details
+          </button>
+        </div>
+        <div class="page" id="page-stack" role="tabpanel" aria-labelledby="tab-stack">
+          <div>
+            <label class="lab" for="name">Name</label
+            ><input
+              id="name"
+              maxlength="60"
+              spellcheck="false"
+              autocapitalize="none"
+              placeholder="my-app"
+              aria-describedby="problem"
+            />
+            <p id="problem" role="status"></p>
+          </div>
+          <div id="choices" style="display: grid; gap: 20px"></div>
+          <div class="nav"><button type="button" class="next" data-step="features">Next: features</button></div>
+        </div>
+        <div class="page" id="page-features" role="tabpanel" aria-labelledby="tab-features">
+          <div>
+            <small>All of these can be added or removed later.</small>
+            <div id="features" style="margin-top: 8px"></div>
+          </div>
+          <div class="nav">
+            <button type="button" data-step="stack">Back</button
+            ><button type="button" class="next" data-step="style">Next: style</button>
+          </div>
+        </div>
+        <div class="page" id="page-style" role="tabpanel" aria-labelledby="tab-style">
+          <p id="noweb" style="margin: 0">
+            This app has no web app, so there is nothing to style.
+            <button
+              type="button"
+              id="addweb"
+              style="background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; min-height: 0"
+            >
+              Add one
+            </button>
+          </p>
+          <fieldset id="styles">
+            <legend>shadcn style</legend>
+            <div class="chips" id="style"></div>
+          </fieldset>
+          <div id="sample">
+            <div class="demo" id="demo" aria-hidden="true">
+              <h2>Invite your team</h2>
+              <p>They can sign in as soon as you add them.</p>
+              <div><i>Send invites</i><i>Not now</i></div>
+            </div>
+            <small
+              >A rough idea only.
+              <a id="real" target="_blank" rel="noopener">See it on real components at shadcn</a></small
+            >
+          </div>
+          <fieldset id="colour">
+            <legend>Colour</legend>
+            <div class="sw" id="theme"></div>
+          </fieldset>
+          <div class="nav">
+            <button type="button" data-step="features">Back</button
+            ><button type="button" class="next" id="more" data-step="details">Next: details</button>
+          </div>
+        </div>
+        <div class="page" id="page-details" role="tabpanel" aria-labelledby="tab-details">
+          <div class="two" id="selects"></div>
+          <div class="nav"><button type="button" data-step="style">Back</button></div>
+        </div>
+      </form>
+    </main>
+    <div class="bar">
+      <div>
+        <code id="cmd"></code><button id="copy" type="button">Copy command</button>
+        <p id="then"></p>
+      </div>
+    </div>
+    <script>
+      {
+        /* command.ts */
+        const { commandFor, hasLook, needsGenerate, presetOf } = dstack;
+        const data = /* data.ts */ null;
+
+        // Copied from the questions in cli/src/ask.ts, which does not export them. The first of each is the usual answer.
+        const choices = [
+          {
+            key: "web",
+            title: "Web app",
+            note: "",
+            options: [
+              ["tanstack", "TanStack Start"],
+              ["next", "Next.js"],
+              ["none", "None"],
+            ],
+          },
+          {
+            key: "runtime",
+            title: "Runtime",
+            note: "fixed once made",
+            options: [
+              ["bun", "Bun"],
+              ["node", "Node"],
+            ],
+          },
+          {
+            key: "tenants",
+            title: "Who is it for?",
+            note: "fixed once made",
+            options: [
+              ["one", "One group of people"],
+              ["many", "Many organisations"],
+            ],
+          },
+        ];
+        const colours = {
+          passkeys: "red",
+          mcp: "blue",
+          docs: "amber",
+          workflows: "green",
+          otel: "violet",
+          storage: "teal",
+          email: "pink",
+        };
+
+        const $ = (id) => document.getElementById(id);
+        /** What shadcn gives each style to start from: icons, font, headings. Copied from its CLI's named presets. */
+        const styleStart = {
+          nova: ["lucide", "geist"],
+          vega: ["lucide", "inter"],
+          maia: ["hugeicons", "figtree"],
+          lyra: ["phosphor", "jetbrains-mono"],
+          mira: ["hugeicons", "inter"],
+          luma: ["lucide", "inter"],
+          sera: ["lucide", "noto-sans", "playfair-display"],
+          rhea: ["lucide", "inter"],
+        };
+        /** For the rough preview only: corner, control height, padding, gap. */
+        const feel = {
+          nova: [8, 32, 16, 12],
+          vega: [8, 36, 22, 16],
+          maia: [18, 36, 24, 18],
+          lyra: [0, 32, 16, 12],
+          mira: [6, 28, 14, 10],
+          luma: [18, 36, 24, 18],
+          sera: [0, 40, 26, 18],
+          rhea: [14, 32, 16, 12],
+        };
+        const words = (v) =>
+          v
+            .split("-")
+            .map((w) => ({ ibm: "IBM", dm: "DM", eb: "EB" })[w] || w[0].toUpperCase() + w.slice(1))
+            .join(" ");
+        const selects = [
+          ["font", "Font", data.fonts, words],
+          ["fontHeading", "Headings", ["inherit", ...data.fonts], (v) => (v === "inherit" ? "Same as text" : words(v))],
+          ["radius", "Corners", data.radii, (v) => (v === "default" ? "Style default" : words(v))],
+          ["baseColor", "Greys", data.greys, words],
+          ["iconLibrary", "Icons", data.icons, words],
+          [
+            "menuColor",
+            "Menus",
+            data.menus,
+            (v) =>
+              ({
+                default: "Light",
+                inverted: "Dark",
+                "default-translucent": "Light, see-through",
+                "inverted-translucent": "Dark, see-through",
+              })[v] || words(v),
+          ],
+        ];
+        const usual = data.features.filter((f) => f.onByDefault).map((f) => f.name);
+        const every = data.features.map((f) => f.name);
+        const requires = (name) => data.features.find((f) => f.name === name).requires;
+        const steps = ["stack", "features", "style", "details"];
+        const start = () => ({
+          name: "my-app",
+          web: "tanstack",
+          runtime: "bun",
+          tenants: "one",
+          features: [...usual],
+          look: { ...data.starting },
+          step: "stack",
+        });
+        let state = start();
+
+        /** Turning one on brings what it requires. Turning one off takes what requires it. */
+        function toggle(name, on) {
+          const set = new Set(state.features);
+          const add = (n) => {
+            requires(n).forEach(add);
+            set.add(n);
+          };
+          const drop = (n) => {
+            set.delete(n);
+            every.filter((o) => set.has(o) && requires(o).includes(n)).forEach(drop);
+          };
+          on ? add(name) : drop(name);
+          state.features = every.filter((n) => set.has(n));
+        }
+
+        const appName = () => state.name || "my-app";
+        const valid = () => /^[a-z0-9][a-z0-9-]*$/.test(appName());
+
+        const choicesNow = () => ({ ...state, name: appName() });
+        const styled = () => hasLook(choicesNow(), data);
+        const command = () => commandFor(choicesNow(), data);
+
+        function map() {
+          const small = matchMedia("(max-width:679px)").matches;
+          // Heights: start of the lines, web app, sign-in, server, its height, the ends, their labels, and the nearer ends.
+          const [T, W, S, V, H, E, L, N] = small
+            ? [34, 66, 98, 124, 36, 228, 256, 182]
+            : [60, 122, 188, 240, 50, 402, 440, 334];
+          const mid = V + H / 2,
+            low = V + H - 8,
+            up = V + 8;
+          const has = (n) => state.features.includes(n);
+          const web = { tanstack: "TanStack Start", next: "Next.js" }[state.web];
+          // Nothing for a feature that this dstack does not have.
+          const line = (n, d, rest) =>
+            every.includes(n)
+              ? `<g class="${has(n) ? "" : "no"}"><path d="${d}" style="stroke:var(--${colours[n]})"/>${rest}</g>`
+              : "";
+          const at = (x, y, title, sub, anchor = "start") =>
+            `<text x="${x}" y="${y}" text-anchor="${anchor}">${title}</text>${small ? "" : `<text class="s" x="${x}" y="${y + 18}" text-anchor="${anchor}">${sub}</text>`}`;
+          const beside = (y, title, sub) => at(54, small ? y + 5 : y - 3, title, sub);
+          const stop = (x, y, extra = "") => `<circle cx="${x}" cy="${y}" r="8" style="${extra}"/>`;
+          const red = (d) => `<path d="${d}" style="stroke:var(--red)"/>`;
+          const top = small ? 16 : 22,
+            many = state.tenants === "many";
+          $("map").setAttribute("viewBox", small ? "0 0 372 264" : "0 0 372 464");
+          return (
+            red(`M36 ${T}V${up}`) +
+            stop(36, T) +
+            at(22, top, web ? "People" : "Your client", web ? "in a browser" : "calls the API") +
+            (web
+              ? stop(36, W, `fill:${colourOf(state.look)}`) + beside(W, "Web app", `${web}, ${words(state.look.style)}`)
+              : "") +
+            stop(36, S) +
+            beside(S, "Sign-in", has("passkeys") ? "Password or passkey" : "Password") +
+            line(
+              "mcp",
+              small ? `M190 ${T}V72L220 102V${up}` : `M190 ${T}V80L220 110V${up}`,
+              stop(190, T) + at(190, top, "AI agents", has("mcp") ? "tools at /mcp" : "off", "middle"),
+            ) +
+            line(
+              "docs",
+              `M316 ${T}V${up}`,
+              stop(316, T) + at(316, top, "API reference", has("docs") ? "page at /docs" : "off", "middle"),
+            ) +
+            (many
+              ? red(
+                  `M36 ${low}V${E - (small ? 26 : 72)}l-13 13V${E}M36 ${low}V${E}M36 ${low}V${E - (small ? 26 : 72)}l13 13V${E}`,
+                )
+              : red(`M36 ${low}V${E}`)) +
+            (many
+              ? `<rect x="12" y="${E - 8}" width="48" height="17" rx="8.5" style="fill:var(--bg);stroke:var(--ink);stroke-width:3.5"/>`
+              : stop(36, E)) +
+            at(10, L, "Postgres", many ? "rows kept apart" : "shared data") +
+            line(
+              "workflows",
+              `M152 ${low}V${E - 30}L182 ${E}L212 ${E - 30}V${low}`,
+              stop(182, E) + at(182, L, "Workflows", has("workflows") ? "in background" : "off", "middle"),
+            ) +
+            line(
+              "storage",
+              `M100 ${low}V${N}`,
+              stop(100, N) + at(100, N + (small ? 24 : 28), "Storage", has("storage") ? "uploads" : "off", "middle"),
+            ) +
+            // From the workflows' line, because a workflow sends it.
+            line(
+              "email",
+              `M212 ${N - 30}L242 ${N}H254`,
+              stop(254, N) + at(254, N + (small ? 24 : 28), "Email", has("email") ? "by Resend" : "off", "middle"),
+            ) +
+            line(
+              "otel",
+              `M330 ${low}V${E}`,
+              stop(330, E) + at(364, L, "Traces", has("otel") ? "OpenTelemetry" : "off", "end"),
+            ) +
+            `<rect x="8" y="${V}" width="356" height="${H}" rx="${H / 2}" style="fill:var(--bg);stroke:var(--ink);stroke-width:4"/><text x="32" y="${mid + 6}" style="font-size:18px;font-weight:800">Server</text><text class="s" x="340" y="${mid + 5}" text-anchor="end">${state.runtime === "bun" ? "Bun" : "Node"}, port ${web ? 3001 : 3000}</text>`
+          );
+        }
+
+        const colourOf = ({ theme, baseColor }) => (theme === "grey" ? data.dark[baseColor] : data.colours[theme]);
+
+        function drawLook() {
+          const { look } = state,
+            none = state.web === "none",
+            corner = { none: 0, small: 6, medium: 8, large: 12 };
+          $("noweb").hidden = !none;
+          $("styles").hidden = none;
+          $("sample").hidden = $("colour").hidden = $("more").hidden = $("tab-details").disabled = none;
+          // The sample stays above whichever controls change it.
+          if (state.step === "details") $("page-details").prepend($("sample"));
+          else $("colour").before($("sample"));
+          $(`style-${look.style}`).checked = true;
+          $(`theme-${look.theme}`).checked = true;
+          for (const [key] of selects) $(key).value = look[key];
+          if (none) return;
+          const [r, h, p, g] = feel[look.style] || [8, 34, 18, 14],
+            round = corner[look.radius] ?? r;
+          const family = (v) => `"${words(v)}", system-ui, sans-serif`;
+          const vars = {
+            "--r": `${round}px`,
+            "--r2": `${round && round + 4}px`,
+            "--h": `${h}px`,
+            "--p": `${p}px`,
+            "--g": `${g}px`,
+            "--pc": colourOf(look),
+            "--font": family(look.font),
+            "--head": family(look.fontHeading === "inherit" ? look.font : look.fontHeading),
+          };
+          for (const [k, v] of Object.entries(vars)) $("demo").style.setProperty(k, v);
+          for (const v of [look.font, look.fontHeading]) {
+            if (v === "inherit" || $(`gf-${v}`)) continue;
+            const link = Object.assign(document.createElement("link"), {
+              id: `gf-${v}`,
+              rel: "stylesheet",
+              href: `https://fonts.googleapis.com/css2?family=${words(v).replaceAll(" ", "+")}&display=swap`,
+            });
+            document.head.append(link);
+          }
+          $("real").href = `https://ui.shadcn.com/create?preset=${presetOf(look)}&base=ui-sdk`;
+        }
+
+        function draw() {
+          if (state.step === "details" && state.web === "none") state.step = "style";
+          $("problem").textContent = valid()
+            ? ""
+            : "Use only lowercase letters, digits and hyphens, and start with a letter or a digit";
+          $("name").setAttribute("aria-invalid", !valid());
+          if ($("name").value !== state.name) $("name").value = state.name;
+          for (const c of choices) $(`${c.key}-${state[c.key]}`).checked = true;
+          for (const n of every) $(`f-${n}`).checked = state.features.includes(n);
+          for (const tab of document.querySelectorAll("[role=tab]")) {
+            const on = tab.dataset.step === state.step;
+            tab.setAttribute("aria-selected", on);
+            tab.classList.toggle("done", steps.indexOf(tab.dataset.step) < steps.indexOf(state.step));
+            $(`page-${tab.dataset.step}`).hidden = !on;
+          }
+          drawLook();
+          $("map").innerHTML = map();
+          $("cmd").replaceChildren(
+            ...command().flatMap((part, i) => {
+              const el = document.createElement("i");
+              el.textContent = part;
+              if (i < 2) el.className = "d";
+              if (i === 0) el.style.whiteSpace = "normal";
+              return i ? [" ", el] : [el];
+            }),
+          );
+          const tool = state.runtime === "bun" ? "bun" : "pnpm";
+          const needs = `Needs Node, Docker and ${tool === "bun" ? "Bun 1.5 or newer" : "pnpm"}.`;
+          $("then").textContent =
+            `${needs} Then: cd ${valid() ? appName() : "my-app"}, ${styled() ? "" : `${tool} install, `}${!styled() && needsGenerate(choicesNow(), data) ? `${tool} spec:generate, ` : ""}${tool} dev.`;
+          $("copy").disabled = !valid();
+          $("copy").textContent = "Copy command";
+        }
+
+        $("title").textContent = `Create a ${data.product} app`;
+        $("choices").innerHTML = choices
+          .map(
+            (c) =>
+              `<fieldset><legend>${c.title} <small>${c.note}</small></legend><div class="seg">${c.options.map(([v, l]) => `<label><input type="radio" name="${c.key}" id="${c.key}-${v}" value="${v}"><span>${l}</span></label>`).join("")}</div></fieldset>`,
+          )
+          .join("");
+        $("features").innerHTML = data.features
+          .map(
+            (f) =>
+              `<label class="f"><input type="checkbox" role="switch" id="f-${f.name}" style="--c:var(--${colours[f.name] || "ink"})"><span><b>${f.title}</b><small>${f.summary}${f.requires.length ? `. Also adds ${f.requires.join(" and ")}` : ""}</small></span></label>`,
+          )
+          .join("");
+
+        $("style").innerHTML = data.styles
+          .map(
+            (v) =>
+              `<label><input type="radio" name="style" id="style-${v}" value="${v}"><span>${words(v)}</span></label>`,
+          )
+          .join("");
+        $("theme").innerHTML = ["grey", ...Object.keys(data.colours)]
+          .map(
+            (v) =>
+              `<label title="${words(v)}"><input type="radio" name="theme" id="theme-${v}" value="${v}" aria-label="${words(v)}"><span style="--c:${data.colours[v] || "#444"}"></span></label>`,
+          )
+          .join("");
+        $("selects").innerHTML = selects
+          .map(
+            ([k, l, o, name]) =>
+              `<div><label class="lab" for="${k}">${l}</label><select id="${k}">${o.map((v) => `<option value="${v}">${name(v)}</option>`).join("")}</select></div>`,
+          )
+          .join("");
+
+        $("form").addEventListener("submit", (e) => e.preventDefault());
+        $("form").addEventListener("input", ({ target: t }) => {
+          if (t.id === "name") state.name = t.value.trim();
+          else if (t.name === "style") {
+            const [iconLibrary, font, fontHeading = "inherit"] = styleStart[t.value] || ["lucide", "inter"];
+            const { theme, baseColor, radius } = state.look;
+            // dstack's own version of its starting style, and shadcn's of the others.
+            const own =
+              t.value === data.starting.style
+                ? data.starting
+                : { iconLibrary, font, fontHeading, menuColor: "default" };
+            state.look = { ...state.look, ...own, style: t.value, theme, baseColor, radius };
+          } else if (t.name === "theme") state.look.theme = t.value;
+          else if (t.tagName === "SELECT") state.look[t.id] = t.value;
+          else if (t.type === "radio") state[t.name] = t.value;
+          else toggle(t.id.slice(2), t.checked);
+          draw();
+        });
+        $("form").addEventListener("click", ({ target: t }) => {
+          if (t.id === "addweb") state.web = "tanstack";
+          else if (t.dataset.step) state.step = t.dataset.step;
+          else return;
+          draw();
+        });
+        document.querySelector(".steps").addEventListener("keydown", (e) => {
+          const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+          if (!by) return;
+          const open = state.web !== "none" ? steps : steps.slice(0, 3);
+          state.step = open[(open.indexOf(state.step) + by + open.length) % open.length];
+          draw();
+          $(`tab-${state.step}`).focus();
+        });
+        matchMedia("(max-width:679px)").addEventListener("change", () => draw());
+        document.querySelector(".pre").addEventListener(
+          "click",
+          ({
+            target: {
+              dataset: { p },
+            },
+          }) => {
+            if (!p) return;
+            state = { ...start(), name: state.name, look: state.look, step: state.step };
+            if (p === "api") state.web = "none";
+            if (p === "all") state.features = [...every];
+            draw();
+          },
+        );
+        $("copy").addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(command().join(" "));
+            $("copy").textContent = "Copied";
+          } catch {
+            getSelection().selectAllChildren($("cmd"));
+            $("copy").textContent = "Press Ctrl or ⌘ C";
+          }
+        });
+        draw();
+      }
+    </script>
+  </body>
+</html>

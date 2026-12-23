@@ -18,7 +18,8 @@
   "scripts": {
     "dstack": "node cli/dist/index.js",
     "build": "pnpm --filter dstack build",
-    "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src cli/tests cli/templates/app scripts checks",
+    "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src cli/tests cli/templates/app scripts site checks",
+    "site": "tsx site/build.ts",
     "sync": "tsx scripts/sync.ts",
     "generate": "tsx scripts/generate.ts",
     "check:sync": "tsx scripts/sync.ts --check",

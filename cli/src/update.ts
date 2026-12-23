@@ -11,6 +11,7 @@ import type { NewOptions } from "./index.js";
 import { rebasePackage } from "./merge-package.js";
 import { COMMAND } from "./place.js";
 import { scaffold } from "./scaffold.js";
+import { likeStyled, STYLED_FILES } from "./style.js";
 import * as versions from "./versions.js";
 import { git, mustGit, short } from "./versions.js";
 
@@ -146,7 +147,9 @@ export function mergeUpdate(app: string, version: string, makeOld: (options: New
 
     const known = settingsIn(read(join(older, ENV_FILE)));
     const settings = settingsIn(read(join(newer, ENV_FILE))).filter((name) => !known.includes(name));
-    for (const path of NOT_MERGED) {
+    const styled = manifest.features.web?.preset !== undefined;
+    if (styled) for (const folder of [older, newer]) likeStyled(app, folder);
+    for (const path of styled ? [...NOT_MERGED, ...STYLED_FILES] : NOT_MERGED) {
       for (const folder of [older, newer]) rmSync(join(folder, path), { recursive: true, force: true });
     }
     const editedPackages = new Set<string>();
