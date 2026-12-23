@@ -8,7 +8,7 @@ import { log } from "@clack/prompts";
 import { ask, asCommand, finish, type Given, nameProblem, specIsStale, styleOption, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
 import { bunProblem } from "./bun-version.js";
-import { addFeature, MANIFEST, readManifest, refuseOldApp, removeFeature } from "./change-feature.js";
+import { addFeature, MANIFEST, readManifest, refuseOldApp, refuseUnfit, removeFeature } from "./change-feature.js";
 import type { WebTemplate } from "./features/feature.js";
 import { choose, features, findFeature, worksWith } from "./features/index.js";
 import { offeredPacks, packs, type Style } from "./packs.js";
@@ -216,7 +216,10 @@ function changeFeature(args: string[], add: boolean): void {
   if (template !== undefined && template !== "tanstack" && template !== "next") {
     throw new Error("--web must be tanstack or next");
   }
-  if (add) requireCurrent(app);
+  if (add) {
+    refuseUnfit(readManifest(app), name);
+    requireCurrent(app);
+  }
   const options: { template?: WebTemplate } = name === "web" ? { template: template ?? "tanstack" } : {};
   const change = add ? addFeature(app, name, options) : removeFeature(app, name);
   console.log(change.message);

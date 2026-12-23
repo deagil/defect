@@ -232,6 +232,14 @@ function addOne(app: string, manifest: AppManifest, feature: Feature, options: F
 
 export type Change = { changed: boolean; message: string };
 
+/** Refuses a feature that the app can never have, whatever version of Defect it is up to date with. */
+export function refuseUnfit(manifest: AppManifest, name: string): void {
+  if (fitsApp(findFeature(name), manifest)) return;
+  throw new Error(
+    `${name} needs a server, and this app was made with --web-only. Make a new app without it, and move your pages over`,
+  );
+}
+
 /** Adds a feature, after any it requires that the app does not have. */
 export function addFeature(app: string, name: string, options: FeatureOptions = {}): Change {
   const manifest = readManifest(app);
@@ -239,11 +247,7 @@ export function addFeature(app: string, name: string, options: FeatureOptions = 
   const added = withRequired([name])
     .filter((each) => !manifest.features[each])
     .map(findFeature);
-  if (!added.every((feature) => fitsApp(feature, manifest))) {
-    throw new Error(
-      `${name} needs a server, and this app was made with --web-only. Make a new app without it, and move your pages over`,
-    );
-  }
+  refuseUnfit(manifest, name);
   const template = manifest.features.web ? (manifest.features.web.template ?? "tanstack") : options.template;
   const unfit = added.find((feature) => !worksWith(feature, template ?? "tanstack"));
   if (unfit) throw new Error(`${unfit.name} works only in a web app made with --web ${unfit.template}`);
