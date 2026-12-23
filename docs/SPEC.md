@@ -32,6 +32,7 @@ An action declares:
 - `access`: who may run it. `"public"`, `permission("invoices.export")`, or a rule of the record it is about
 - `sessionOnly`, for things a person must do by hand
 - `mcp: "hidden"`, to keep it from MCP clients, and `destructive` (section 7)
+- `label`: what a person reads while the assistant runs it, and after: `{ running: "Listing files", done: "Listed files" }`. Every action that agents can run needs one, or `spec:generate` fails
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the errors it may fail with, beyond the usual ones
 - the events it may emit
@@ -352,7 +353,7 @@ A call that times out may still have succeeded. Retries are safe only because th
 Checks keep vendor calls on this primitive:
 
 - Outside `integrations/`, `fetch` is a lint error and vendor SDKs (`stripe`, `openai`, `axios`, …) are import errors.
-- Inside `integrations/`, `check-primitives` fails on `fetch` or any value imported from a package other than `zod` or `effect` unless it is used inside `run` of a `method(...)`. Build SDK clients there too.
+- Inside `integrations/`, `check-primitives` fails on `fetch` or any value imported from a package other than `zod` or `effect` unless it is used inside `run` of a `method(...)`. Build SDK clients there too. TanStack AI's adapters are allowed, because the assistant calls the model for as long as an answer takes (§9).
 - HTTP routes live in `surfaces/`: `HttpRouter.add`, `route` or `prefixAll` anywhere else fail `check-primitives`.
 
 ## 6. Durable workflows
@@ -414,16 +415,18 @@ No surface contains a business rule.
 
 `defect.json` at the app root records the runtime, which is fixed, and the features the app has. `defect` here is short for `npx --allow-git=root github:deagil/defect`, which runs from any folder. `defect features` lists them, and `defect add FEATURE` and `defect remove FEATURE` change them. `defect new --with` and `--without` choose them at creation, through the same code.
 
-| Feature     | Default | What it adds                                                                                                  |
-| ----------- | ------- | ------------------------------------------------------------------------------------------------------------- |
-| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it             |
-| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                                |
-| `email`     | off     | Email through Resend, with password reset, address verification and invitations: see §8. Requires `workflows` |
-| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                                 |
-| `storage`   | off     | Uploads and downloads with S3 or a service like it: see File storage below. Requires `workflows`              |
-| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                             |
-| `otel`      | off     | OpenTelemetry traces: see Observability below                                                                 |
-| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill               |
+| Feature     | Default | What it adds                                                                                                   |
+| ----------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it              |
+| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                                 |
+| `email`     | off     | Email through Resend, with password reset, address verification and invitations: see §8. Requires `workflows`  |
+| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                                  |
+| `storage`   | off     | Uploads and downloads with S3 or a service like it: see File storage below. Requires `workflows`               |
+| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                              |
+| `otel`      | off     | OpenTelemetry traces: see Observability below                                                                  |
+| `assistant` | off     | A chat beside every page of the app shell that reads and works the page, with Claude: see §9. Requires `shell` |
+| `shell`     | off     | A frame for the TanStack Start web app, with its first pages: see §9. Requires `web`                           |
+| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill                |
 
 A feature owns whole files, plus regions of shared files marked like this:
 
@@ -474,9 +477,10 @@ Each file belongs to one organisation, and the permissions reach no further. In 
 
 - **Clashes:** where you and Defect changed the same lines, or one deleted what the other changed, it is a git conflict and the summary names the file. A file you both changed in different places is merged and named too.
 - **Yours for good:** `README.md` and the sample home page are never updated.
-- **A look from `--preset`** is yours too: `components.json`, the stylesheet, `lib/utils.ts` and `components/ui/`. Bring in newer versions of those with shadcn.
+- **A look from `--preset`** is yours too: `components.json`, the stylesheet, `lib/utils.ts` and `components/ui/`. Bring in newer versions of those with shadcn. A style pack is merged like everything else.
 - **`package.json`** is merged entry by entry, so only the same entry can clash.
 - **`generated/`** is left alone. Run `spec:generate` after.
+- **`routeTree.gen.ts`**, the page list of a TanStack app, is left alone too. If pages came or went, the summary tells you to build the web app, which writes it again.
 - **`checks/`** is merged, and the lock written again. A check that was changed without `defect lock` still fails.
 - **`.env`** is left alone. The summary names new settings.
 - **Migrations** from Defect arrive in `migrations/defect/` and the features' folders, and run when the server next starts.
@@ -570,10 +574,11 @@ Roles, direct grants, idempotency keys and all four logs are kept per organisati
 
 The `email` feature sends email through Resend, and turns on what needs it. Asking for each goes to better-auth's own routes:
 
-| What                 | Asked for with                                          | The link opens                                                 |
-| -------------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
-| Password reset       | `POST /api/auth/request-password-reset`                 | The web app's `/reset-password#token=…`                        |
-| Address verification | Signing up, or `POST /api/auth/send-verification-email` | `/api/auth/verify-email`, which sends the person on to the app |
+| What                 | Asked for with                                          | The link opens                                                   |
+| -------------------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
+| Sign-in code         | `POST /api/auth/email-otp/send-verification-otp`        | No link: the six digits go to `POST /api/auth/sign-in/email-otp` |
+| Password reset       | `POST /api/auth/request-password-reset`                 | The web app's `/reset-password#token=…`                          |
+| Address verification | Signing up, or `POST /api/auth/send-verification-email` | `/api/auth/verify-email`, which sends the person on to the app   |
 
 <!-- defect:multi-tenant -->
 
@@ -583,7 +588,9 @@ An invitation is sent by the `org.invite` action, and its link opens the web app
 
 - **The app makes the pages that links open.** `/reset-password` reads `token` from `location.hash` and posts it with `newPassword` to `/api/auth/reset-password`. The paths are in `emails/templates.ts`, and `redirectTo` is not used. What is after the `#` is never sent to a server, so it is in no log on the way.
 - **A reset signs the person out everywhere**, and its link works once, for an hour.
-- **One address gets at most five of each in an hour**, whoever asks (`auth-email.ts`). Past that nothing is sent, and the answer is the same.
+- **One address gets at most five of each in an hour**, and ten sign-in codes, whoever asks (`auth-email.ts`). Past that nothing is sent, and the answer is the same.
+- **A sign-in code** works once, for five minutes, and can be tried three times. It proves the address, so a new one gets an account, and a password that was set before the address was verified stops working. To let in only people who have an account, set `disableSignUp` in `auth.ts`.
+- **Someone who only uses codes has no password**, so they cannot use the plain page at `/oauth/sign-in`. If they sign in to the web app first, an MCP client goes straight to asking for consent.
 - **Verifying is not required to sign in.** Add `requireEmailVerification: true` in `auth.ts` to change that. People who signed up before then have to verify too.
 - **How emails look** is in `emails/layout.ts`, and what they say in `emails/templates.ts`.
 
@@ -613,12 +620,76 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - It starts as `shadcn init --preset b27Gcu70 --base ui-sdk --pointer` makes it: the theme, light and dark, and the button. Run `shadcn add dialog` in `apps/web` for more. The colours are in its one CSS file, and dark ones apply inside an element with the class `dark`.
 - Files in `components/ui` are yours to change. The unused code check leaves them alone, since shadcn copies in more parts than a page uses. A few lint rules that shadcn's own code breaks are off there too, listed at the end of `checks/oxlintrc.json`.
 - `defect new --preset CODE` gives it another look from [shadcn/create](https://ui.shadcn.com/create): style, colours, fonts, icons and corners. `CODE` is a preset code from that page, or the name of a style, such as `nova`. It installs the app's packages, because shadcn needs them, and `defect.json` records the code.
+- An app can have a style pack instead: a theme and its own versions of some files in `components/ui`. `defect.json` records it as `style`, so features added later come in the same style. Everything in it is yours to change, and `shadcn add` still works: what it brings takes the pack's colours, corners and font. Packs are offered only when Defect runs from a copy of its repository.
 - `@ui-sdk/react` registers WebMCP tools in the browser.
 - TanStack Query calls the generated typed client through `api` in `lib/api.ts`. The unused code check leaves that file alone, so a web app whose pages call no action yet still passes.
+- Anything done in steps, such as signing in, onboarding or a long form, is a `Flow`. See below.
+- `/sign-in` signs people in and up, in `components/sign-in.tsx`. `/sign-in?next=/invoices` goes on to that page afterwards, and never to another site. Put what is in `next` through `encodeURIComponent`.
+- `authClient` in `lib/auth.ts` is better-auth's client: signing out, and who is signed in.
 - `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started. `dev:web` alone starts only the web app, without Docker, for pages that need no data.
 - The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. Route them the same way in production, and set `BETTER_AUTH_URL` to the address people open, or signing in is refused.
 
+### The app shell
+
+With the `shell` feature (`defect new --web tanstack --with shell`), the web app starts with a frame and its first pages in place of one empty page. It works with TanStack Start only.
+
+- **Navigation** comes from one list, `src/shell/app.ts`: a sidebar that can be resized and folded, tabs at the bottom of a phone, search with Ctrl or ⌘ K, and breadcrumbs from the routes. Page titles, a page's buttons, dialogs and details panels have one component each, which suits itself to the screen.
+- **Pages** in `src/routes/_app/` are for people who are signed in. It comes with home, settings, account and commands. `/sign-in` is outside the frame.
+
+<!-- defect:multi-tenant -->
+
+- **People** are on the members page, which invites them, changes their role and removes them. `/accept-invitation` is the page that an invitation's link opens.
+
+<!-- defect:end multi-tenant -->
+
+- **The look** is the theme in `src/styles.css`, as everywhere in the web app, and `--preset` changes it. The person chooses light, dark or their device's.
+- **Commands** (`src/shell/commands.ts`) are what the app can be told to do, by name: open a page, change the theme, open a form filled in. Clicks, search and agents run the same ones, and Settings, Commands lists each run. An agent in the browser gets them as the WebMCP tools `list_commands` and `run_command`, beside the tools of `@ui-sdk/react`. A command with `confirm` waits for the person when an agent runs it. Commands grant nothing: the API's access rules hold as before.
+- **The gallery** at `/dev/gallery` is for judging and tuning the look: a wall of cards, forms and pages, and every component in `components/ui` with its states and their code. With the assistant, a third tab has the parts of the chat, and how it points at the page. "Phone" puts the same page beside it at a phone's width. Its Tune panel changes the theme's colours, corners and spacing on those pages, and copies the finished `styles.css`. It is there in development only, and a build leaves out its code.
+- The `app-shell` skill says how to add pages, places and commands. Adding the feature to an app that has changed its home page moves that page into the frame.
+
+### The assistant
+
+With the `assistant` feature (`--with assistant`, which brings the shell), a chat stands beside every page. Ctrl or ⌘ J opens it. It answers from the page and the app's data, and does what the person asks: opens pages, fills in forms, runs commands and actions.
+
+- **It acts as the person**, so it can do nothing they cannot. The actions that are tools (§3) run on the server, as if the person had called them. The page tools of `@ui-sdk/react` and the shell's commands run in the person's browser.
+- **It goes on without the browser.** The server does the work and keeps the conversation, one for each person, so it goes on when the tab is closed and is the same on every device. Two things wait for the person: a yes or no, which any device can give, and a step on the page. Those are done by the tab that asked. When it is gone, another tab offers to continue there.
+- **It does not survive its server.** A deploy or a crash cuts off what it was doing, and the conversation says so. Nothing is done again by itself.
+- **It asks first** before it runs an action that writes, runs a command with `confirm`, submits a form, or presses a button marked `data-agent-confirm`. Mark each button outside a form that saves, sends or removes: any other is pressed without asking. Values it filled in can be undone together.
+- **It is built on [TanStack AI](https://tanstack.com/ai)** with its Effect package: `chat` runs the loop on the server and `ChatClient` follows it in the browser. `core/assistant-chats.ts` is where TanStack AI keeps its chats in Postgres, checked by TanStack AI's own tests. `core/assistant-runs.ts` keeps an answer going and logs it, so that any browser can follow it from any server.
+- **The model** is behind one file, `src/integrations/assistant-model.ts`, and is Claude to start with. With `AI_GATEWAY_API_KEY`, requests go through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), and `ASSISTANT_MODEL` picks any of its models that can use tools. With `ANTHROPIC_API_KEY` they go to Anthropic. If both are set, the gateway is used. To use another provider directly, give `AssistantModel` a layer with another of TanStack AI's adapters. The keys stay on the server. Without one the assistant says so, and the rest of the app works. The model gets what the person writes, the text of the pages it reads and the results of actions. All of that stays in the app's database too, until the person starts a new conversation.
+- **`POST /api/assistant`** takes a message or an answer and streams what the assistant says, as TanStack AI's events. `GET` gives the conversation. Both need a session. Each person has 300 steps of the model an hour, and an answer has at most 40.
+- **It can point.** Asked where something is or how a page works, it puts a ring and a note on that part of the page. Several in a row are a tour, which the person steps through.
+- **It shows its work in words**, on one line that opens to a timeline. An action's step opens to what it was asked and what came back, as names and values, and so does the question before a write. Nobody sees JSON or the names of tools. The look is in `steps.tsx`, `step-icon.tsx` and `avatar.tsx`, which a style pack can bring its own of.
+- **It points at the page**: at any ui-sdk part, link, card, table or heading. Name a part with `data-spot="invite"` to use it in a tour of your own, with `startTour` from `point.tsx`.
+- `src/assistant/cards.tsx` has cards for what your actions have to show: a question with answers, a plan, records, a receipt, a file and a service to connect. The assistant answers in text until you use them.
+- `data-agent-hidden` keeps part of a page from it. The `assistant` skill has the rest.
+
 The web package does not import backend internals.
+
+### Stepped flows
+
+`components/flow` asks questions one at a time. It is adapted from [onboarding-kit](https://github.com/addisonk/onboarding-kit), so questions are written the way they are there:
+
+```tsx
+const questions: QuestionConfig<Answers>[] = [
+  { id: "role", type: "radio", title: "What is your role?", options: [{ value: "engineer", label: "Engineer" }] },
+  { id: "team", type: "text", title: "Which team?", condition: (answers) => answers.role === "engineer" },
+];
+
+<Flow
+  label="Onboarding"
+  questions={questions}
+  attributes={answers}
+  onAttributeChange={setAnswers}
+  onComplete={(answers) => save(answers)}
+/>;
+```
+
+- **Types of question:** `text`, `email`, `password`, `otp` (a code that was sent), `number`, `textarea`, `radio`, `boolean`, `card-checkbox`, `slider`, `rating`, and `info`, which only shows its text. `types.ts` describes every setting. For a new type, add a control to `question.tsx`, and what code may answer to `readAnswer` in `steps.ts`.
+- **Work between steps** goes in a question's `onContinue`, such as sending a code or checking one. It returns a message to stay there and show it, or answers to add, which later questions can use in `condition`.
+- **`oneWay`** is for a question whose answer is used up, as a code is. Back does not return to it.
+- **In a dialog or on part of a page**, use `layout="inline"`.
+- **Code can drive it.** `ref` gives a `FlowHandle`, with `read`, `answer`, `next`, `skip` and `back`. Agents see the same steps through WebMCP. A password or a code reads `[redacted]`. To leave the whole flow to the person, put `data-agent-confirm` on an element around it.
 
 ## 10. Quality pipeline
 

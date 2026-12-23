@@ -1,5 +1,8 @@
 import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
+// defect:feature assistant
+import { AssistantModelLive } from "./assistant-model.js";
+// defect:end assistant
 // defect:feature email
 import { Email } from "./email.js";
 // defect:end email
@@ -13,6 +16,9 @@ import { Storage } from "./storage.js";
  * one has a missing or wrong setting.
  */
 export const IntegrationsLive = Layer.mergeAll(
+  // defect:feature assistant
+  AssistantModelLive,
+  // defect:end assistant
   // defect:feature email
   Email.layer,
   // defect:end email

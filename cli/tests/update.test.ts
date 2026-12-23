@@ -10,7 +10,7 @@ import { writeLock } from "../src/checks-lock.js";
 import type { NewOptions } from "../src/index.js";
 import { rebasePackage } from "../src/merge-package.js";
 import { scaffold } from "../src/scaffold.js";
-import { applyStyle, styleProblem } from "../src/style.js";
+import { applyStyle, presetProblem } from "../src/style.js";
 import { mergeUpdate, report, requireCurrent, type Updated } from "../src/update.js";
 
 const folder = mkdtempSync(join(tmpdir(), "defect-update-test-"));
@@ -49,6 +49,8 @@ function makeOld(options: NewOptions): void {
   edit(app, "apps/server/package.json", '"effect": "', '"effect": "0.0.1-');
   edit(app, ".env.example", "BETTER_AUTH_SECRET=\n", "");
   writeFileSync(join(app, "docs/OLD.md"), "Gone since.\n");
+  // It had no sign-in page.
+  rmSync(join(app, "apps/web/src/routes/sign-in.tsx"), { force: true });
   // Its first migration was among the app's.
   const migrations = join(app, SERVER, "db/migrations");
   writeFileSync(join(migrations, "0001_init.sql"), read(app, `${SERVER}/db/migrations/defect/0001_init.sql`));
@@ -74,6 +76,7 @@ const KINDS: Record<string, Partial<NewOptions>> = {
   "single-tenant": { web: "tanstack", runtime: "bun" },
   "multi-tenant": { multiTenant: true, features: ["workflows", "docs"] },
   next: { web: "next" },
+  styled: { web: "tanstack", features: ["docs", "shell"], style: "factory" },
 };
 
 for (const [name, more] of Object.entries(KINDS)) {
@@ -100,6 +103,11 @@ for (const [name, more] of Object.entries(KINDS)) {
         { conflicts, merged, settings, migrations },
         { conflicts: [], merged: [], settings: ["BETTER_AUTH_SECRET"], migrations: false },
       );
+    });
+
+    void it("says to build a TanStack app that got a page, because its route tree lists none of it", () => {
+      const text = report(app, "a".repeat(40), NEW, result);
+      assert.equal(text.includes("then bun run --cwd apps/web build"), name === "single-tenant");
     });
   });
 }
@@ -177,8 +185,8 @@ void describe("updating an app with a style", () => {
   let result: Updated;
   beforeAll(() => {
     const options: NewOptions = {
-      name: "styled",
-      dir: join(folder, "styled"),
+      name: "preset",
+      dir: join(folder, "preset"),
       web: "tanstack",
       runtime: "node",
       features: [],
@@ -209,9 +217,9 @@ void describe("updating an app with a style", () => {
   });
 
   void it("takes only a code or a name, and only for a web app", () => {
-    assert.equal(styleProblem("b4rK7dhwMC", "next"), undefined);
-    assert.match(styleProblem("nova", "none") ?? "", /--web none/);
-    assert.match(styleProblem("--yes") ?? "", /takes a code/);
+    assert.equal(presetProblem("b4rK7dhwMC", "next"), undefined);
+    assert.match(presetProblem("nova", "none") ?? "", /--web none/);
+    assert.match(presetProblem("--yes") ?? "", /takes a code/);
   });
 });
 

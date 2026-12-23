@@ -9,6 +9,9 @@ import { createAuth } from "./auth.js";
 // defect:feature email
 import { authEmails } from "./auth-email.js";
 // defect:end email
+// defect:feature assistant
+import { AssistantRuns } from "./core/assistant-runs.js";
+// defect:end assistant
 import { declaredPermissions, syncAccess } from "./core/access.js";
 import { installErrorLog } from "./core/errors.js";
 import { log } from "./core/log.js";
@@ -33,6 +36,9 @@ import { IntegrationsLive } from "./integrations/index.js";
 import { retention } from "./retention.js";
 import { roles } from "./roles.js";
 import { ServicesLive } from "./services/index.js";
+// defect:feature assistant
+import { assistantRoutes } from "./surfaces/assistant.js";
+// defect:end assistant
 import { bodyLimit } from "./surfaces/body-limit.js";
 import { clientAddress } from "./surfaces/client-address.js";
 import { chatRoutes } from "./surfaces/chat.js";
@@ -103,6 +109,9 @@ export const AppLive = Layer.unwrap(
       mcpRoutes(actor),
       // defect:end mcp
       chatRoutes(actor),
+      // defect:feature assistant
+      assistantRoutes({ ...actor, actions }),
+      // defect:end assistant
       webhookRoutes({ sources: webhookSources, actions }),
       bodyLimit,
       clientAddress(env.trustedProxies),
@@ -121,6 +130,9 @@ export const AppLive = Layer.unwrap(
 
     return Layer.effectDiscard(Effect.sync(() => log("info", `listening on ${env.port}`, { port: env.port }))).pipe(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
+      // defect:feature assistant
+      Layer.provide(AssistantRuns.layer),
+      // defect:end assistant
       // defect:feature workflows
       Layer.provideMerge(Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(appActions(actions)))),
       // defect:end workflows

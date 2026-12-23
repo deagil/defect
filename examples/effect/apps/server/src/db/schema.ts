@@ -2,6 +2,7 @@ import { index, integer, pgTable, text } from "drizzle-orm/pg-core";
 import { user } from "./platform-schema.js";
 
 export * from "./platform-schema.js";
+// defect:feature assistant (off)
 // defect:feature storage
 export * from "./storage-schema.js";
 // defect:end storage

@@ -1,16 +1,29 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { editPackage, sorted } from "../package-json.js";
+import { addPack } from "../packs.js";
 import { type Feature, inPackage } from "./feature.js";
 
 const TEMPLATE_NAME = "defect-app";
+
+/** Puts the app's name in files that came from a template. */
+export function nameAfterApp(folder: string, files: string[], name: string): void {
+  for (const file of files) {
+    const path = join(folder, file);
+    writeFileSync(path, readFileSync(path, "utf8").replaceAll(TEMPLATE_NAME, name));
+  }
+}
 
 export const web: Feature = {
   name: "web",
   title: "Web app",
   summary: "A web app in apps/web that calls the actions through the generated client (--web tanstack|next)",
   onByDefault: false,
-  files: ({ options }) => [{ from: `cli/templates/web-${options.template ?? "tanstack"}`, to: "apps/web" }],
+  files: ({ options: { template = "tanstack" } }) => [
+    { from: `cli/templates/web-${template}`, to: "apps/web" },
+    // The same in every web app: stepped flows, and signing in.
+    { from: "cli/templates/web-shared", to: template === "next" ? "apps/web" : "apps/web/src" },
+  ],
   env: () => `# The web app is on port 3000 and passes requests on to the server here. Without a web app, the
 # server has port 3000 itself.
 PORT=3001
@@ -19,8 +32,9 @@ PORT=3001
     "dev:web": inPackage(runtime, "web", "dev"),
   }),
   skills: ["frontend-web"],
-  afterAdd: ({ app, manifest }) => {
+  afterAdd: ({ app, manifest, options }) => {
     const folder = join(app, "apps/web");
+    addPack(folder, options.style);
     editPackage(join(folder, "package.json"), (pkg) => {
       pkg.name = `@${manifest.name}/web`;
       pkg.dependencies = sorted({ [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies });
@@ -32,9 +46,6 @@ PORT=3001
     const sources = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) =>
       /\.(ts|tsx|css|json)$/.test(file),
     );
-    for (const file of sources) {
-      const path = join(folder, file);
-      writeFileSync(path, readFileSync(path, "utf8").replaceAll(TEMPLATE_NAME, manifest.name));
-    }
+    nameAfterApp(folder, sources, manifest.name);
   },
 };

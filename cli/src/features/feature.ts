@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
 import type { Runtime } from "../index.js";
+import type { Style } from "../packs.js";
 
 export type WebTemplate = "tanstack" | "next";
 export type FeatureOptions = {
   template?: WebTemplate;
   /** The shadcn preset that the web app was styled with, if any. */
   preset?: string;
+  /** The style pack the web app has, if not shadcn. What is added later gets it too. */
+  style?: Style;
 };
 
 export type AppManifest = {
@@ -48,6 +51,8 @@ export type Feature = {
   onByDefault: boolean;
   /** Features it does not work without. Adding it adds them, and they cannot be removed before it. */
   requires?: string[];
+  /** The only web app it works in. Such a feature lives in apps/web, and needs `requires: ["web"]`. */
+  template?: WebTemplate;
   /** Files and folders the feature owns outright: repository path, app path. */
   files: (context: Context) => Copy[];
   /** App files holding `// defect:feature <name>` (or `#`) regions, and where the regions come from. */
@@ -61,11 +66,15 @@ export type Feature = {
   service?: (context: Context) => string;
   /** Packages of apps/server, by section. Versions come from the backend's own package.json. */
   serverPackages?: (context: Context) => { dependencies?: string[]; devDependencies?: string[] };
+  /** Packages of apps/web, with their versions, because the web app does without them otherwise. */
+  webPackages?: (context: Context) => Record<string, string>;
   /** Scripts in the root package.json. `dev` runs every one whose name starts with `dev:`. */
   scripts?: (context: Context) => Record<string, string>;
   skills?: string[];
   /** Work after the files are copied, such as naming a template's package after the app. */
   afterAdd?: (context: Context) => void;
+  /** Work after the files are gone, such as putting back a page that the feature took the place of. */
+  afterRemove?: (context: Context) => void;
 };
 
 /** A file that has the same path in the backend and in an app's server. */

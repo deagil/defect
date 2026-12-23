@@ -7,9 +7,10 @@ pre-commit:
       stage_fixed: true
     lint:
       glob: "*.{ts,tsx}"
-      # Templates have no dependencies installed here; they are checked in generated apps.
+      # Templates have no dependencies installed here; they are checked in generated apps. So is the preview's app.
       exclude:
         - "cli/templates/**"
+        - "site/preview/app/**"
       run: pnpm exec oxlint --type-aware -c checks/oxlintrc.json {staged_files}
 
 pre-push:

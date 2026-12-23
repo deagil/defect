@@ -56,6 +56,8 @@ void describe("the arguments of defect", () => {
     const expected = ["new", "--name", "shop", "--web", "next", "--multi-tenant"];
     assert.deepEqual(checkArgs(expected), expected);
     assert.deepEqual(checkArgs(["new", "--name=shop", "--web=next", "--multi-tenant"]), expected);
+    const look = ["new", "--style", "shadcn", "--preset", "nova"];
+    assert.deepEqual(checkArgs(look), look);
     assert.deepEqual(checkArgs(["add", "--web", "next", "web"]), ["add", "web", "--web", "next"]);
   });
 });

@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readManifest, writeManifest } from "./change-feature.js";
 import type { NewOptions } from "./index.js";
 import { editPackage, type PackageJson } from "./package-json.js";
+import type { Style } from "./packs.js";
 
 /**
  * `defect new --preset` gives the web app a look from shadcn/create. shadcn does the work, in the app
@@ -36,6 +37,14 @@ function removePackages(app: string, names: string[]): void {
   });
 }
 
+/** Whether the app's own pages use the package. The parts in components/ui are shadcn's, and have the new icons. */
+function usesInPages(web: string, name: string): boolean {
+  const files = readdirSync(web, { recursive: true, encoding: "utf8" }).filter(
+    (file) => /\.tsx?$/.test(file) && !/node_modules|components[\\/]ui[\\/]/.test(file),
+  );
+  return files.some((file) => readFileSync(join(web, file), "utf8").includes(`"${name}"`));
+}
+
 /** Takes out the font and icons that the app started with, if its new look has others. */
 function removeUnused(app: string): void {
   const web = join(app, "apps/web");
@@ -46,7 +55,7 @@ function removeUnused(app: string): void {
     removePackages(app, [FONT]);
   }
   const { iconLibrary }: { iconLibrary?: string } = JSON.parse(readFileSync(join(web, "components.json"), "utf8"));
-  if (iconLibrary !== "lucide") removePackages(app, [ICONS]);
+  if (iconLibrary !== "lucide" && !usesInPages(web, ICONS)) removePackages(app, [ICONS]);
 }
 
 /** Leaves out of a remade app what the look of the real one took out, so that an update does not miss it. */
@@ -58,9 +67,11 @@ export function likeStyled(app: string, remade: string): void {
   );
 }
 
-/** What is wrong with the style asked for, if anything. Whether shadcn knows the code, only shadcn can say. */
-export function styleProblem(preset: string, web?: string): string | undefined {
+/** What is wrong with the preset asked for, if anything. Whether shadcn knows the code, only shadcn can say. */
+export function presetProblem(preset: string, web?: string, style?: Style): string | undefined {
   if (web === "none") return "--preset styles the web app, and --web none leaves it out";
+  if (style !== undefined && style !== "shadcn")
+    return `--preset changes shadcn's look, and --style ${style} has its own`;
   if (!/^[a-zA-Z0-9]+$/.test(preset)) {
     return "--preset takes a code from https://ui.shadcn.com/create, or the name of a style, such as nova";
   }

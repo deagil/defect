@@ -1,0 +1,11 @@
+/* Added after the app's styles.css by ../build.ts. */
+@source "..";
+
+/* What the menu settings of shadcn's create page do to a menu. shadcn writes these into the files of an app. */
+@custom-variant menu-glass (&:is([data-menu~="translucent"] *));
+
+@layer base {
+  [data-pointer="false"] :is(button, [role="button"]):not(:disabled) {
+    cursor: default;
+  }
+}

@@ -2,10 +2,10 @@ import { existsSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 import { cancel, confirm, group, intro, isCancel, multiselect, note, outro, select, text } from "@clack/prompts";
 import { needsGenerate } from "./change-feature.js";
-import type { Feature } from "./features/feature.js";
-import { features, withRequired } from "./features/index.js";
+import { findFeature, optionalFeatures, withRequired, worksWith } from "./features/index.js";
 import { COMMAND, INSIDE_DEFECT, isInDefect, usualPlace } from "./place.js";
 import type { NewOptions, Runtime, Web } from "./index.js";
+import { offeredPacks, type Style } from "./packs.js";
 
 /** What the flags already said. The rest is asked. */
 export type Given = {
@@ -16,13 +16,18 @@ export type Given = {
   features?: string[] | undefined;
   multiTenant?: boolean | undefined;
   preset?: string;
+  style?: Style | undefined;
 };
 /** Where to ask. The terminal, except in tests. */
 export type Terminal = { input?: Readable; output?: Writable };
 
-/** Every feature but the web app, which has a question of its own. */
-export const serverFeatures: Feature[] = features.filter((feature) => feature.name !== "web");
-export const usualFeatures: string[] = serverFeatures.filter((each) => each.onByDefault).map((each) => each.name);
+export const usualFeatures: string[] = optionalFeatures()
+  .filter((each) => each.onByDefault)
+  .map((each) => each.name);
+
+/** The style pack as an option of a new app. shadcn's look is what the template has, so it is left out. */
+export const styleOption = (style: Style | undefined): { style?: Style } =>
+  style === undefined || style === "shadcn" ? {} : { style };
 
 /** What is wrong with a name, if anything. It becomes a package name and usually a folder. */
 export function nameProblem(name: string): string | undefined {
@@ -41,10 +46,33 @@ export function asCommand(options: NewOptions): string {
     added.length > 0 ? `--with ${added.join(",")}` : "",
     left.length > 0 ? `--without ${left.join(",")}` : "",
     options.multiTenant ? "--multi-tenant" : "",
+    options.style === undefined ? "" : `--style ${options.style}`,
     options.preset === undefined ? "" : `--preset ${options.preset}`,
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** The web apps that go with what the flags already said. */
+function webChoices(given: Given): { value: Web; label: string; hint?: string }[] {
+  const chosen = (given.features ?? []).map(findFeature);
+  const all: { value: Web; label: string; hint?: string }[] = [
+    { value: "tanstack", label: "TanStack Start" },
+    { value: "next", label: "Next.js" },
+    { value: "none", label: "None", hint: "only the server, for an API or MCP" },
+  ];
+  return (
+    all
+      // A style is for a web app.
+      .filter(({ value }) => value !== "none" || (given.preset === undefined && given.style === undefined))
+      .filter(({ value }) => chosen.every((feature) => worksWith(feature, value)))
+  );
+}
+
+/** What a feature is, and what comes with it. */
+function hintFor(summary: string, requires: string[]): string {
+  const others = requires.filter((name) => name !== "web");
+  return others.length > 0 ? `${summary}. Also adds ${others.join(" and ")}` : summary;
 }
 
 /** An answer a flag already gave, in the place of the question. */
@@ -88,16 +116,18 @@ export async function ask(
             ? select<Web>({
                 ...terminal,
                 message: "Which web app?",
-                options: [
-                  { value: "tanstack", label: "TanStack Start" },
-                  { value: "next", label: "Next.js" },
-                  // A style is for a web app.
-                  ...(given.preset === undefined
-                    ? [{ value: "none" as const, label: "None", hint: "only the server, for an API or MCP" }]
-                    : []),
-                ],
+                options: webChoices(given),
               })
             : known(given.web),
+        // A preset is a look of shadcn's, and without a web app there is nothing to style.
+        style: ({ results: { web } }: { results: { web?: Web } }) =>
+          given.style === undefined && given.preset === undefined && web !== "none" && offeredPacks.length > 1
+            ? select<Style>({
+                ...terminal,
+                message: "Which look?",
+                options: offeredPacks.map(({ name, title, summary }) => ({ value: name, label: title, hint: summary })),
+              })
+            : known(given.style ?? "shadcn"),
         runtime: () =>
           given.runtime === undefined
             ? select<Runtime>({
@@ -120,16 +150,18 @@ export async function ask(
                 ],
               })
             : known(given.multiTenant),
-        features: () =>
+        features: ({ results: { web = "none" } }: { results: { web?: Web } }) =>
           given.features === undefined
             ? multiselect<string>({
                 ...terminal,
                 message: "What should it have? Space to switch, enter to go on. You can add or remove these later.",
-                options: serverFeatures.map(({ name, title, summary, requires = [] }) => ({
-                  value: name,
-                  label: title,
-                  hint: requires.length > 0 ? `${summary}. Also adds ${requires.join(" and ")}` : summary,
-                })),
+                options: optionalFeatures()
+                  .filter((feature) => worksWith(feature, web))
+                  .map(({ name, title, summary, requires = [] }) => ({
+                    value: name,
+                    label: title,
+                    hint: hintFor(summary, requires),
+                  })),
                 initialValues: usualFeatures,
                 required: false,
               })
@@ -143,10 +175,17 @@ export async function ask(
       given.preset !== undefined ||
       (await confirm({ ...terminal, message: `Install its packages now, with ${tool}?` }));
     if (isCancel(install)) stop();
-    const chosen = withRequired(answers.features);
+    const chosen = withRequired(answers.features).filter((name) => name !== "web");
     const dir = given.dir ?? usualPlace(answers.name);
+    const { style, ...others } = answers;
     return {
-      options: { ...answers, features: chosen, dir, ...(given.preset === undefined ? {} : { preset: given.preset }) },
+      options: {
+        ...others,
+        features: chosen,
+        dir,
+        ...(given.preset === undefined ? {} : { preset: given.preset }),
+        ...styleOption(style),
+      },
       install,
     };
   } catch (error) {

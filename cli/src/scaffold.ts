@@ -5,9 +5,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import { appFiles } from "./app-files.js";
 import { writeLock } from "./checks-lock.js";
 import { addFeature, removeFeature, writeManifest } from "./change-feature.js";
-import { features, withRequired } from "./features/index.js";
+import { findFeature, serverFeatures, sharedFeatures, withRequired } from "./features/index.js";
 import { editPackage } from "./package-json.js";
 import { INSIDE_DEFECT, isInDefect, repoRoot } from "./place.js";
+import type { AppManifest } from "./features/feature.js";
 import type { NewOptions } from "./index.js";
 import { applyTenancy } from "./tenancy.js";
 import { currentVersion } from "./versions.js";
@@ -86,19 +87,31 @@ export function scaffold(options: NewOptions): void {
 
   // The backend was copied whole, so the app starts with every server feature. Features are then
   // removed and added the way `defect remove` and `defect add` do it, so there is one mechanism.
-  const serverFeatures = features.filter((feature) => feature.name !== "web").map((feature) => feature.name);
+  const everyServerFeature = serverFeatures().map((feature) => feature.name);
   const version = currentVersion();
-  writeManifest(target, {
+  const manifest: AppManifest = {
     name: options.name,
     ...(version ? { version } : {}),
     runtime: options.runtime,
-    features: Object.fromEntries(serverFeatures.map((name) => [name, {}])),
+    features: Object.fromEntries(everyServerFeature.map((name) => [name, {}])),
     ...(options.multiTenant ? { multiTenant: true } : {}),
+  };
+  // Their part in the web app has no place to go yet, so they are added again once it is there.
+  const shared = sharedFeatures({ app: target, manifest, options: {} }).map((feature) => feature.name);
+  writeManifest(target, {
+    ...manifest,
+    features: { ...manifest.features, ...Object.fromEntries(shared.map((name) => [name, {}])) },
   });
+  for (const name of shared) removeFeature(target, name);
   // What requires a feature goes before it.
   const wanted = withRequired(options.features);
-  for (const name of withRequired(serverFeatures).toReversed()) if (!wanted.includes(name)) removeFeature(target, name);
-  if (options.web !== "none") addFeature(target, "web", { template: options.web });
+  for (const name of withRequired(everyServerFeature).toReversed()) {
+    if (!wanted.includes(name)) removeFeature(target, name);
+  }
+  if (options.web !== "none") {
+    addFeature(target, "web", { template: options.web, ...(options.style ? { style: options.style } : {}) });
+  }
+  for (const name of wanted) if (findFeature(name).template) addFeature(target, name);
   writeLock(target);
 
   const env = readFileSync(join(target, ".env.example"), "utf8");

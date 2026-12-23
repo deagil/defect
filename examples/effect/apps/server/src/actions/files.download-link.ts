@@ -9,6 +9,7 @@ export const filesDownloadLink = defineAction({
   kind: "read",
   http: "GET /files/:fileId/download-link",
   access: permission("files.read"),
+  label: { running: "Making a download link", done: "Made a download link" },
   description:
     "A link to fetch a file with. It works for 15 minutes, for anyone who has it, and a browser saves the file " +
     "under its own name.",

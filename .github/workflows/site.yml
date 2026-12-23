@@ -5,7 +5,7 @@ name: site
 on:
   push:
     branches: [main]
-    paths: [site/**, cli/src/**, pnpm-lock.yaml, .github/workflows/site.yml]
+    paths: [site/**, cli/src/**, cli/templates/**, pnpm-lock.yaml, .github/workflows/site.yml]
   workflow_dispatch:
 
 concurrency:
@@ -14,16 +14,14 @@ concurrency:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -37,5 +35,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist
+
+  # A job of its own, because GitHub may not list the upload in the first second after it, and then the deploy
+  # fails. Also, it can be run again without building again.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5

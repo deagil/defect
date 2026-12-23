@@ -18,6 +18,7 @@ export const rolesList = defineAction({
   kind: "read",
   http: "GET /roles",
   access: holding("roles.read"),
+  label: { running: "Listing roles", done: "Listed roles" },
   description:
     "Every role with its permissions and the ids of the people who hold it, and every permission the actions " +
     "declare. A managed role follows the code and holds every permission.",

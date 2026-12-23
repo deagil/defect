@@ -10,6 +10,7 @@ export const invoicesMarkPaid = defineAction({
   kind: "write",
   http: "POST /invoices/:invoiceId/payment",
   access: invoiceAccess.can("mark as paid", "invoiceId"),
+  label: { running: "Marking an invoice as paid", done: "Marked an invoice as paid" },
   description: "Record that an approved invoice was paid.",
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString, chargeId: Schema.NonEmptyString }),
   output: Schema.Struct({ invoiceId: Schema.String, status: Schema.Literal("paid") }),

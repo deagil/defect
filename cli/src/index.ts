@@ -6,15 +6,16 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "@clack/prompts";
 import { asksForHelp, checkArgs } from "./args.js";
-import { ask, asCommand, finish, type Given, nameProblem, specIsStale, usualFeatures } from "./ask.js";
+import { ask, asCommand, finish, type Given, nameProblem, specIsStale, styleOption, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
 import { bunProblem } from "./bun-version.js";
 import { addFeature, MANIFEST, readManifest, refuseOldApp, removeFeature } from "./change-feature.js";
 import type { WebTemplate } from "./features/feature.js";
-import { choose, features, findFeature } from "./features/index.js";
+import { choose, features, findFeature, worksWith } from "./features/index.js";
+import { offeredPacks, packs, type Style } from "./packs.js";
 import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
-import { applyStyle, styleProblem } from "./style.js";
+import { applyStyle, presetProblem } from "./style.js";
 import { requireCurrent, update } from "./update.js";
 
 export type Web = "tanstack" | "next" | "none";
@@ -31,6 +32,8 @@ export type NewOptions = {
   multiTenant?: boolean;
   /** A code from shadcn/create, or the name of one of its styles, for the web app. */
   preset?: string;
+  /** The style pack of the web app. Left out for shadcn's own look. */
+  style?: Style;
 };
 
 const webs: Web[] = ["tanstack", "next", "none"];
@@ -70,15 +73,26 @@ function readGiven(args: string[]): Given {
   if (problem) throw new Error(`--name: ${problem}`);
   const web = readChoice(args, "--web", webs);
   const preset = args.includes("--preset") ? (readFlag(args, "--preset") ?? "") : undefined;
-  const wrong = preset === undefined ? undefined : styleProblem(preset, web);
+  const chosen = readFeatures(args);
+  const unfit = (chosen ?? []).map(findFeature).find((feature) => web !== undefined && !worksWith(feature, web));
+  if (unfit) throw new Error(`--with ${unfit.name} needs --web ${unfit.template}`);
+  const named = readFlag(args, "--style");
+  const style = packs.find((pack) => pack.name === named)?.name;
+  if (args.includes("--style") && style === undefined) {
+    throw new Error(`--style must be one of ${offeredPacks.map((pack) => pack.name).join(", ")}`);
+  }
+  const wrong = preset === undefined ? undefined : presetProblem(preset, web, style);
   if (wrong) throw new Error(wrong);
+  if (style !== undefined && web === "none")
+    throw new Error("--style is for the web app, and --web none leaves it out");
   return {
     ...(preset === undefined ? {} : { preset }),
+    style,
     name,
     dir: readFlag(args, "--dir"),
     web,
     runtime: readChoice(args, "--runtime", runtimes),
-    features: readFeatures(args),
+    features: chosen,
     multiTenant: args.includes("--multi-tenant") ? true : undefined,
   };
 }
@@ -101,6 +115,7 @@ async function newApp(args: string[]): Promise<void> {
       multiTenant,
       features: chosen,
       ...(given.preset === undefined ? {} : { preset: given.preset }),
+      ...styleOption(given.style),
     };
     make(options);
     const tool = runtime === "bun" ? "bun" : "pnpm";
@@ -158,6 +173,9 @@ const USAGE = [
   "  defect new                                            asks what you want, step by step",
   "  defect new [--name NAME] [--dir DIR] [--web tanstack|next|none] [--runtime bun|node]",
   "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant] [--yes]",
+  ...(offeredPacks.length > 1
+    ? [`             [--style ${offeredPacks.map((pack) => pack.name).join("|")}]            a look for the web app`]
+    : []),
   "             [--preset CODE]                           a look from https://ui.shadcn.com/create",
   "  defect add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
   "  defect remove FEATURE [--dir DIR]                     remove a feature and its code",

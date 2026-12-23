@@ -45,6 +45,7 @@
       }
       body {
         margin: 0;
+        height: 100dvh;
         background: var(--bg);
         color: var(--ink);
         font:
@@ -52,11 +53,8 @@
           system-ui,
           sans-serif;
         overflow: hidden;
-        display: grid;
-        grid-template-rows: minmax(0, 1fr) auto;
       }
-      main,
-      .bar > div {
+      main {
         width: 100%;
         max-width: 1120px;
         margin: auto;
@@ -81,10 +79,15 @@
         grid-template-rows: auto minmax(0, 1fr);
         gap: 16px;
         min-height: 0;
+        position: relative;
+      }
+      #where {
+        display: none;
       }
       .steps {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
         position: relative;
       }
       .steps button {
@@ -133,7 +136,8 @@
       }
       .page {
         overflow-y: auto;
-        padding: 4px 4px 20px;
+        /* The buttons float over the end of it. */
+        padding: 4px 4px calc(76px + env(safe-area-inset-bottom, 0px));
         margin-inline: -4px;
         display: grid;
         gap: 20px;
@@ -143,21 +147,39 @@
         display: none;
       }
       .nav {
+        position: absolute;
+        inset: auto 0 max(14px, env(safe-area-inset-bottom, 0px));
         display: flex;
         justify-content: space-between;
+        pointer-events: none;
       }
       .nav button {
-        background: none;
+        pointer-events: auto;
+        min-height: 48px;
+        padding: 0 22px;
+        border-radius: 24px;
         border: 2px solid var(--ink);
-        color: inherit;
-        padding: 0 18px;
+        background: var(--bg);
+        color: var(--ink);
+        box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
       }
-      .nav .next {
+      .nav .main {
         margin-left: auto;
+        background: var(--ink);
+        color: var(--bg);
       }
-      .steps button:disabled {
-        opacity: 0.45;
+      .nav button:disabled {
+        border-color: var(--off);
+        background: var(--off);
+        color: var(--soft);
         cursor: not-allowed;
+      }
+      .steps [hidden],
+      .seg [hidden],
+      .nav [hidden],
+      fieldset[hidden],
+      small[hidden] {
+        display: none;
       }
       .chips {
         display: grid;
@@ -190,7 +212,7 @@
         background: var(--ink);
         color: var(--bg);
       }
-      :is(.chips, .sw) input:focus-visible + span {
+      :is(.chips, .sw, .f) input:focus-visible + span {
         outline: 3px solid var(--blue);
         outline-offset: 2px;
       }
@@ -215,6 +237,37 @@
       .sw input:checked + span {
         box-shadow: 0 0 0 3px var(--ink);
       }
+      .feel span {
+        padding: 6px 8px;
+        text-align: center;
+        align-content: center;
+        line-height: 1.25;
+      }
+      .feel small {
+        color: inherit;
+        opacity: 0.75;
+        font-size: 13px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .row[hidden] {
+        display: none;
+      }
+      .row .lab {
+        margin: 0;
+      }
+      .row .seg {
+        flex: 1;
+      }
+      .chips.wide {
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      }
+      .chips.feel {
+        grid-template-columns: repeat(2, 1fr);
+      }
       .two {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
@@ -230,58 +283,113 @@
         border-radius: 8px;
         padding: 0 10px;
       }
-      #sample {
+      #look {
         display: grid;
-        gap: 6px;
-      }
-      #sample[hidden],
-      #colour[hidden] {
-        display: none;
-      }
-      .demo {
-        border: 1px solid var(--rule);
-        border-radius: var(--r2);
-        padding: var(--p);
-        display: grid;
-        gap: var(--g);
-        font-family: var(--font);
-        background: light-dark(#fff, #17191e);
-      }
-      .demo h2 {
-        font: 600 19px/1.2 var(--head);
-        margin: 0;
-      }
-      .demo p {
-        margin: 0;
-        font-size: 14px;
-        color: var(--soft);
-      }
-      .demo div {
-        display: flex;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        justify-items: start;
         gap: 8px;
-        flex-wrap: wrap;
       }
-      .demo i {
-        font: 500 14px/1 var(--font);
+      #stage {
+        grid-row: 2;
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        border: 1px solid var(--rule);
+        border-radius: 12px;
+      }
+      #stage iframe {
+        position: absolute;
+        inset: 0 auto auto 0;
+        border: 0;
+        width: var(--w);
         height: var(--h);
-        padding: 0 14px;
+        transform: scale(var(--k));
+        transform-origin: 0 0;
+        color-scheme: normal;
+      }
+      /* Not display: none, because a page that is not laid out cannot be scrolled to the same place. */
+      #stage iframe.coming {
+        visibility: hidden;
+      }
+      #wait {
+        margin: 0;
+        height: 100%;
         display: grid;
         place-items: center;
-        border-radius: var(--r);
-        border: 1px solid var(--rule);
+        text-align: center;
+        padding: 16px;
+        color: var(--soft);
       }
-      .demo i:first-child {
-        background: var(--pc);
-        color: #fff;
-        border-color: transparent;
+      #enlarge {
+        grid-row: 3;
+        border: 2px solid var(--ink);
+        background: var(--bg);
+        color: inherit;
+        padding: 0 14px;
+      }
+      #strip {
+        display: none;
+      }
+      #look.big {
+        position: fixed;
+        inset: 0;
+        z-index: 2;
+        gap: 0;
+        background: var(--bg);
+      }
+      .big #strip {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--rule);
+      }
+      #strip button {
+        background: none;
+        border: 0;
+        color: inherit;
+        padding: 0 12px;
+      }
+      #strip svg {
+        width: 20px;
+        height: 20px;
+      }
+      #strip path {
+        stroke: currentColor;
+        stroke-width: 2;
+      }
+      #strip b {
+        min-width: 5em;
+        text-align: center;
+      }
+      #strip #close {
+        margin-left: auto;
+      }
+      .big #stage {
+        border: 0;
+        border-radius: 0;
+      }
+      .big #enlarge {
+        display: none;
+      }
+      svg[hidden],
+      #look[hidden],
+      #colour[hidden] {
+        display: none;
       }
       a {
         color: inherit;
         text-underline-offset: 3px;
       }
-      .map {
+      .view {
         min-height: 0;
-        display: grid;
+        position: relative;
+      }
+      .view > :not([hidden]) {
+        position: absolute;
+        inset: 0;
       }
       fieldset {
         border: 0;
@@ -360,45 +468,58 @@
         outline: 3px solid var(--blue);
         outline-offset: -5px;
       }
-      .f {
+      #features {
         display: grid;
-        grid-template-columns: 46px 1fr;
-        gap: 14px;
-        padding: 10px 0;
-        cursor: pointer;
-        border-top: 1px solid var(--rule);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
       }
-      .f b {
-        font-weight: 600;
-        display: block;
+      .f {
+        position: relative;
+        display: flex;
+      }
+      .f[hidden] {
+        display: none;
       }
       .f input {
-        appearance: none;
-        margin: 2px 0 0;
-        width: 46px;
-        height: 26px;
-        border-radius: 13px;
-        background: var(--off);
-        cursor: pointer;
-        position: relative;
-        transition: background 0.15s;
-      }
-      .f input::after {
-        content: "";
         position: absolute;
-        inset: 4px auto 4px 4px;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .f span {
+        flex: 1;
+        min-height: 46px;
+        padding: 4px 10px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--rule);
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.2;
+      }
+      /* A station: open when it is off, on its line when it is on. */
+      .f span::before {
+        content: "";
+        flex: none;
         width: 18px;
+        height: 18px;
         border-radius: 50%;
-        background: var(--bg);
-        transition: translate 0.15s;
+        border: 4px solid var(--off);
       }
-      .f input:checked {
+      .f input:checked + span {
+        border-color: var(--c);
+      }
+      .f input:checked + span::before {
+        border-color: var(--c);
         background: var(--c);
+        box-shadow: inset 0 0 0 2px var(--bg);
       }
-      .f input:checked::after {
-        translate: 20px;
-      }
-      :is(button, .f input, #name):focus-visible {
+      :is(button, #name):focus-visible {
         outline: 3px solid var(--blue);
         outline-offset: 3px;
       }
@@ -406,7 +527,6 @@
         display: block;
         width: 100%;
         height: 100%;
-        max-height: 560px;
         overflow: visible;
         font-family: inherit;
       }
@@ -444,44 +564,52 @@
         fill: var(--soft);
         font-weight: 400;
       }
-      .bar {
-        background: #111;
-        color: #fff;
-        border-top: 1px solid #333a45;
-      }
-      .bar > div {
-        padding-block: 14px max(14px, env(safe-area-inset-bottom, 0px));
-        display: grid;
-        gap: 6px 24px;
-        grid-template-columns: 1fr auto;
-        align-items: center;
-      }
       code {
+        display: block;
         font:
-          15px/1.5 ui-monospace,
+          14px/1.5 ui-monospace,
           SFMono-Regular,
           Menlo,
           Consolas,
           monospace;
-        overflow-wrap: break-word;
+        background: #111;
+        color: #fff;
+        border: 1px solid #333a45;
+        border-radius: 8px;
+        padding: 10px 14px;
         user-select: all;
       }
-      code {
-        max-height: 6em;
-        overflow-y: auto;
+      /* Under the right end of a command. */
+      .copy {
+        display: flex;
+        align-items: start;
+        justify-content: end;
+        gap: 14px;
+        margin-top: 8px;
       }
+      .copy small {
+        flex: 1;
+      }
+      .copy button {
+        min-width: 84px;
+        border: 0;
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .copy button:disabled {
+        background: var(--off);
+        color: var(--soft);
+        cursor: not-allowed;
+      }
+      /* Broken between the parts of the command, and within one only when it is too long. */
       code i {
         font-style: normal;
-        white-space: nowrap;
+        display: inline-block;
+        max-width: 100%;
+        overflow-wrap: anywhere;
       }
       code .d {
         color: #a5abb6;
-      }
-      #then {
-        margin: 0;
-        font-size: 14px;
-        color: #a5abb6;
-        grid-column: 1/-1;
       }
       button {
         font: inherit;
@@ -490,38 +618,12 @@
         min-height: 44px;
         border-radius: 8px;
       }
-      #copy {
-        background: #fff;
-        color: #111;
-        border: 0;
-        min-width: 128px;
-        padding: 0 18px;
-      }
-      #copy:disabled {
-        background: #444b57;
-        color: #b9bec8;
-        cursor: not-allowed;
-      }
       .top {
         display: flex;
         flex-wrap: wrap;
         gap: 8px 20px;
         align-items: center;
         justify-content: space-between;
-      }
-      .pre {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0 18px;
-      }
-      .pre button {
-        background: none;
-        border: 0;
-        padding: 0;
-        color: inherit;
-        text-decoration: underline;
-        text-underline-offset: 4px;
-        text-decoration-thickness: 1px;
       }
       .top {
         grid-column: 1/-1;
@@ -530,49 +632,134 @@
         main {
           grid-template: auto minmax(0, 1fr)/minmax(0, 1fr) minmax(0, 1.1fr);
         }
-        .map {
-          order: 3;
+        #look {
+          padding-bottom: 16px;
         }
-        form {
-          order: 2;
+        #look.big {
+          padding: 0;
         }
         svg {
           margin-block: 0 16px;
         }
       }
       @media (max-width: 679px) {
-        .map {
-          height: clamp(180px, 31vh, 250px);
-        }
-        form {
-          gap: 8px;
-        }
-        .steps button {
-          min-height: 40px;
-          font-size: 15px;
-        }
-        .bar > div {
-          padding-block: 10px;
-        }
-        code {
-          font-size: 13px;
-          white-space: nowrap;
-          overflow-x: auto;
-        }
-        #copy {
-          min-width: 0;
-        }
-        #then {
-          font-size: 13px;
-        }
-        .pre {
-          font-size: 15px;
-        }
-        .pre button {
-          min-height: 32px;
-        }
         main {
           gap: 8px;
+          padding-top: 12px;
+          grid-template-rows: auto clamp(150px, 31vh, 270px) minmax(0, 1fr);
+        }
+        h1 {
+          font-size: 22px;
+        }
+        form {
+          gap: 6px;
+        }
+        /* One line: the name of the step, and the stations. */
+        .rail {
+          display: flex;
+          align-items: center;
+          gap: 16px;
+        }
+        #where {
+          display: block;
+          min-width: 72px;
+          font-weight: 700;
+        }
+        .steps {
+          flex: 1;
+        }
+        .steps button {
+          min-height: 32px;
+          padding: 0;
+          align-content: center;
+        }
+        .steps button::before {
+          width: 16px;
+          height: 16px;
+          border-width: 3px;
+        }
+        .steps button + button::after {
+          top: calc(50% - 2px);
+          height: 4px;
+        }
+        .steps button span {
+          position: absolute;
+          clip-path: inset(50%);
+        }
+        .page {
+          gap: 14px;
+        }
+        legend,
+        .lab {
+          margin-bottom: 4px;
+        }
+        #page-app > div:has(#name) {
+          display: grid;
+          grid-template-columns: auto 1fr;
+          gap: 0 14px;
+          align-items: center;
+        }
+        #problem {
+          grid-column: 1/-1;
+        }
+        #name {
+          height: 44px;
+        }
+        .copy {
+          margin-top: 6px;
+        }
+        .copy button {
+          min-height: 40px;
+        }
+        .sw {
+          display: grid;
+          grid-template-columns: repeat(9, 1fr);
+        }
+        .sw label {
+          width: auto;
+          aspect-ratio: 1;
+          max-height: 40px;
+          justify-self: center;
+        }
+        .two {
+          grid-template-columns: 1fr 1fr;
+        }
+        #look {
+          gap: 0;
+        }
+        #look:not(.big) #enlarge {
+          /* On the heading's line, where it covers nothing. */
+          position: absolute;
+          grid-row: auto;
+          right: 0;
+          bottom: calc(100% + 4px);
+          min-height: 32px;
+          padding: 0 12px;
+          font-size: 14px;
+        }
+      }
+      /* An app needs more width than the map. */
+      @media (min-width: 1000px) {
+        main:has(#look:not([hidden])) {
+          max-width: 1500px;
+          grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+          column-gap: 40px;
+        }
+      }
+      /* A phone on its side. */
+      @media (min-width: 680px) and (max-height: 480px) {
+        main {
+          padding-top: 8px;
+          gap: 6px 32px;
+        }
+        h1 {
+          font-size: 22px;
+        }
+        form {
+          gap: 6px;
+        }
+        svg#map {
+          margin: 0;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -586,24 +773,28 @@
     <main>
       <div class="top">
         <h1 id="title">Create an app</h1>
-        <div class="pre">
-          <button type="button" data-p="usual">Usual setup</button
-          ><button type="button" data-p="api">Server only</button><button type="button" data-p="all">Everything</button>
+      </div>
+      <div class="view">
+        <svg id="map" role="img" aria-label="Map of the app these choices make"></svg>
+        <div id="look" hidden>
+          <div id="strip">
+            <button type="button" data-by="-1" aria-label="Previous style">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6" /></svg></button
+            ><b id="shown" role="status"></b
+            ><button type="button" data-by="1" aria-label="Next style">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4l6 6-6 6" /></svg></button
+            ><button type="button" id="close">Close</button>
+          </div>
+          <div id="stage"><p id="wait">Loading the preview…</p></div>
+          <button type="button" id="enlarge">Enlarge</button>
         </div>
       </div>
-      <div class="map"><svg id="map" role="img" aria-label="Map of the app these choices make"></svg></div>
       <form id="form" autocomplete="off">
-        <div class="steps" role="tablist" aria-label="Settings">
-          <button type="button" role="tab" id="tab-stack" data-step="stack" aria-controls="page-stack">Stack</button>
-          <button type="button" role="tab" id="tab-features" data-step="features" aria-controls="page-features">
-            Features
-          </button>
-          <button type="button" role="tab" id="tab-style" data-step="style" aria-controls="page-style">Style</button>
-          <button type="button" role="tab" id="tab-details" data-step="details" aria-controls="page-details">
-            Details
-          </button>
+        <div class="rail">
+          <b id="where" aria-hidden="true"></b>
+          <div class="steps" id="steps" role="tablist" aria-label="Steps"></div>
         </div>
-        <div class="page" id="page-stack" role="tabpanel" aria-labelledby="tab-stack">
+        <div class="page" id="page-app" role="tabpanel" aria-labelledby="tab-app">
           <div>
             <label class="lab" for="name">Name</label
             ><input
@@ -616,94 +807,82 @@
             />
             <p id="problem" role="status"></p>
           </div>
-          <div id="choices" style="display: grid; gap: 20px"></div>
-          <div class="nav"><button type="button" class="next" data-step="features">Next: features</button></div>
         </div>
+        <div class="page" id="page-stack" role="tabpanel" aria-labelledby="tab-stack"></div>
         <div class="page" id="page-features" role="tabpanel" aria-labelledby="tab-features">
-          <div>
-            <small>All of these can be added or removed later.</small>
-            <div id="features" style="margin-top: 8px"></div>
-          </div>
-          <div class="nav">
-            <button type="button" data-step="stack">Back</button
-            ><button type="button" class="next" data-step="style">Next: style</button>
-          </div>
+          <div id="features"></div>
+          <small
+            >You can add or remove any of these later.
+            <span id="tanstack">Next.js apps have fewer to choose from.</span></small
+          >
         </div>
-        <div class="page" id="page-style" role="tabpanel" aria-labelledby="tab-style">
-          <p id="noweb" style="margin: 0">
-            This app has no web app, so there is nothing to style.
-            <button
-              type="button"
-              id="addweb"
-              style="background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; min-height: 0"
-            >
-              Add one
-            </button>
-          </p>
+        <div class="page" id="page-look" role="tabpanel" aria-labelledby="tab-look">
+          <div class="chips wide" id="pack"></div>
+          <small id="about"></small>
           <fieldset id="styles">
-            <legend>shadcn style</legend>
-            <div class="chips" id="style"></div>
+            <legend>Feel</legend>
+            <div class="chips wide feel" id="feel"></div>
           </fieldset>
-          <div id="sample">
-            <div class="demo" id="demo" aria-hidden="true">
-              <h2>Invite your team</h2>
-              <p>They can sign in as soon as you add them.</p>
-              <div><i>Send invites</i><i>Not now</i></div>
-            </div>
-            <small
-              >A rough idea only.
-              <a id="real" target="_blank" rel="noopener">See it on real components at shadcn</a></small
-            >
+          <div class="row" id="ask-room" role="group" aria-labelledby="room">
+            <span class="lab" id="room">Spacing</span>
+            <div class="seg" id="rooms"></div>
           </div>
-          <fieldset id="colour">
-            <legend>Colour</legend>
+          <small id="extra"></small>
+        </div>
+        <div class="page" id="page-colour" role="tabpanel" aria-labelledby="tab-colour">
+          <fieldset>
+            <legend>Main colour</legend>
             <div class="sw" id="theme"></div>
           </fieldset>
-          <div class="nav">
-            <button type="button" data-step="features">Back</button
-            ><button type="button" class="next" id="more" data-step="details">Next: details</button>
+          <div class="two" id="selects-colour"></div>
+        </div>
+        <div class="page" id="page-type" role="tabpanel" aria-labelledby="tab-type">
+          <div class="two" id="selects-type"></div>
+          <small id="lucide">The preview always shows Lucide's icons. Your app gets the ones you choose.</small>
+        </div>
+        <div class="page" id="page-finish" role="tabpanel" aria-labelledby="tab-finish">
+          <div>
+            <span class="lab">Run this in a terminal</span>
+            <code id="cmd"></code>
+            <div class="copy">
+              <small id="needs"></small>
+              <button type="button" data-copy="cmd" aria-label="Copy the command">Copy</button>
+            </div>
+          </div>
+          <div>
+            <span class="lab">Then start it</span>
+            <code id="then"></code>
+            <div class="copy">
+              <button type="button" data-copy="then" aria-label="Copy what starts it">Copy</button>
+            </div>
           </div>
         </div>
-        <div class="page" id="page-details" role="tabpanel" aria-labelledby="tab-details">
-          <div class="two" id="selects"></div>
-          <div class="nav"><button type="button" data-step="style">Back</button></div>
+        <div class="nav">
+          <button type="button" id="back">Back</button>
+          <button type="button" id="next" class="main">Next</button>
         </div>
       </form>
     </main>
-    <div class="bar">
-      <div>
-        <code id="cmd"></code><button id="copy" type="button">Copy command</button>
-        <p id="then"></p>
-      </div>
-    </div>
     <script>
       {
         /* command.ts */
-        const { commandFor, hasLook, needsGenerate, presetOf } = defect;
+        const { commandFor, hasLook, hasPack, needsGenerate, presetOf } = defect;
         const data = /* data.ts */ null;
 
         // Copied from the questions in cli/src/ask.ts, which does not export them. The first of each is the usual answer.
+        // Each is asked on the page named first.
         const choices = [
           {
-            key: "web",
-            title: "Web app",
-            note: "",
+            page: "app",
+            key: "kind",
+            title: "What are you making?",
             options: [
-              ["tanstack", "TanStack Start"],
-              ["next", "Next.js"],
-              ["none", "None"],
+              ["web", "A web app"],
+              ["server", "Just a server"],
             ],
           },
           {
-            key: "runtime",
-            title: "Runtime",
-            note: "fixed once made",
-            options: [
-              ["bun", "Bun"],
-              ["node", "Node"],
-            ],
-          },
-          {
+            page: "app",
             key: "tenants",
             title: "Who is it for?",
             note: "fixed once made",
@@ -712,7 +891,38 @@
               ["many", "Many organisations"],
             ],
           },
+          {
+            page: "stack",
+            key: "framework",
+            title: "Web framework",
+            options: [
+              ["tanstack", "TanStack Start"],
+              ["next", "Next.js"],
+            ],
+          },
+          {
+            page: "stack",
+            key: "runtime",
+            title: "Server runtime",
+            note: "fixed once made",
+            options: [
+              ["bun", "Bun"],
+              ["node", "Node"],
+            ],
+          },
         ];
+        /** The features in plain words, in the order to show them. One that is not here has its own title, at the end. */
+        const plain = {
+          shell: "Menus and page layout",
+          assistant: "Built-in AI assistant",
+          passkeys: "Sign in with a passkey",
+          email: "Password reset and invite emails",
+          storage: "Upload files",
+          workflows: "Run jobs in the background",
+          docs: "Generate an API docs page",
+          mcp: "Let AI agents use the app",
+          otel: "Trace slow requests",
+        };
         const colours = {
           passkeys: "red",
           mcp: "blue",
@@ -721,9 +931,12 @@
           otel: "violet",
           storage: "teal",
           email: "pink",
+          shell: "red",
+          assistant: "green",
         };
 
         const $ = (id) => document.getElementById(id);
+        const narrow = matchMedia("(max-width: 679px)");
         /** What shadcn gives each style to start from: icons, font, headings. Copied from its CLI's named presets. */
         const styleStart = {
           nova: ["lucide", "geist"],
@@ -735,29 +948,25 @@
           sera: ["lucide", "noto-sans", "playfair-display"],
           rhea: ["lucide", "inter"],
         };
-        /** For the rough preview only: corner, control height, padding, gap. */
-        const feel = {
-          nova: [8, 32, 16, 12],
-          vega: [8, 36, 22, 16],
-          maia: [18, 36, 24, 18],
-          lyra: [0, 32, 16, 12],
-          mira: [6, 28, 14, 10],
-          luma: [18, 36, 24, 18],
-          sera: [0, 40, 26, 18],
-          rhea: [14, 32, 16, 12],
-        };
         const words = (v) =>
           v
             .split("-")
             .map((w) => ({ ibm: "IBM", dm: "DM", eb: "EB" })[w] || w[0].toUpperCase() + w.slice(1))
             .join(" ");
         const selects = [
-          ["font", "Font", data.fonts, words],
-          ["fontHeading", "Headings", ["inherit", ...data.fonts], (v) => (v === "inherit" ? "Same as text" : words(v))],
-          ["radius", "Corners", data.radii, (v) => (v === "default" ? "Style default" : words(v))],
-          ["baseColor", "Greys", data.greys, words],
-          ["iconLibrary", "Icons", data.icons, words],
+          ["type", "font", "Font", data.fonts, words],
           [
+            "type",
+            "fontHeading",
+            "Headings",
+            ["inherit", ...data.fonts],
+            (v) => (v === "inherit" ? "Same as text" : words(v)),
+          ],
+          ["type", "radius", "Corners", data.radii, (v) => (v === "default" ? "Style default" : words(v))],
+          ["type", "iconLibrary", "Icons", data.icons, words],
+          ["colour", "baseColor", "Greys", data.greys, words],
+          [
+            "colour",
             "menuColor",
             "Menus",
             data.menus,
@@ -770,20 +979,52 @@
               })[v] || words(v),
           ],
         ];
+        const feelOf = (style) =>
+          data.feels.find(({ styles }) => Object.values(styles).includes(style)) || data.feels[0];
+        const roomOf = (style) => Object.entries(feelOf(style).styles).find(([, name]) => name === style)?.[0];
+        const rooms = { roomy: "Roomy", dense: "Dense", tiny: "Very dense" };
+        /** A style of shadcn in plain words, such as "Rounded, dense". */
+        const feelWords = (style) => {
+          const { title, styles } = feelOf(style);
+          return Object.keys(styles).length > 1 ? `${title}, ${rooms[roomOf(style)].toLowerCase()}` : title;
+        };
         const usual = data.features.filter((f) => f.onByDefault).map((f) => f.name);
         const every = data.features.map((f) => f.name);
+        const order = (name) => Object.keys(plain).indexOf(name);
         const requires = (name) => data.features.find((f) => f.name === name).requires;
-        const steps = ["stack", "features", "style", "details"];
-        const start = () => ({
+        /** Whether an app with this web app, or none, can have the feature. */
+        const fits = (name, web) => [null, web].includes(data.features.find((f) => f.name === name).template);
+        const titles = {
+          app: "App",
+          stack: "Stack",
+          features: "Features",
+          look: "Look",
+          colour: "Colour",
+          type: "Details",
+          finish: "Finish",
+        };
+        /** Only the steps that the choices so far leave something to choose in. */
+        const steps = () =>
+          Object.keys(titles).filter(
+            (name) => (name !== "look" || state.web !== "none") && (!["colour", "type"].includes(name) || customised()),
+          );
+        const state = {
           name: "my-app",
-          web: "tanstack",
+          kind: "web",
+          framework: "tanstack",
           runtime: "bun",
           tenants: "one",
           features: [...usual],
+          style: data.packs[0].name,
+          // Whether shadcn's look is the person's own, and what they made of it. It is kept while another is chosen.
+          own: false,
           look: { ...data.starting },
-          step: "stack",
-        });
-        let state = start();
+          step: "app",
+          /** What the command says, from the two questions about it. */
+          get web() {
+            return this.kind === "web" ? this.framework : "none";
+          },
+        };
 
         /** Turning one on brings what it requires. Turning one off takes what requires it. */
         function toggle(name, on) {
@@ -803,15 +1044,21 @@
         const appName = () => state.name || "my-app";
         const valid = () => /^[a-z0-9][a-z0-9-]*$/.test(appName());
 
-        const choicesNow = () => ({ ...state, name: appName() });
+        const lookNow = () => (state.own ? state.look : data.starting);
+        const choicesNow = () => ({ ...state, name: appName(), look: lookNow() });
         const styled = () => hasLook(choicesNow(), data);
+        const packed = () => hasPack(choicesNow(), data);
+        const customised = () => state.web !== "none" && !packed() && state.own;
+        const pack = () => data.packs.find((p) => p.name === state.style);
+        /** The colour of the main button. The packs have the starting one. */
+        const mainColour = () => colourOf(packed() ? data.starting : lookNow());
         const command = () => commandFor(choicesNow(), data);
 
         function map() {
-          const small = matchMedia("(max-width:679px)").matches;
+          const small = narrow.matches;
           // Heights: start of the lines, web app, sign-in, server, its height, the ends, their labels, and the nearer ends.
           const [T, W, S, V, H, E, L, N] = small
-            ? [34, 66, 98, 124, 36, 228, 256, 182]
+            ? [30, 58, 86, 107, 32, 202, 226, 162]
             : [60, 122, 188, 240, 50, 402, 440, 334];
           const mid = V + H / 2,
             low = V + H - 8,
@@ -828,21 +1075,22 @@
           const beside = (y, title, sub) => at(54, small ? y + 5 : y - 3, title, sub);
           const stop = (x, y, extra = "") => `<circle cx="${x}" cy="${y}" r="8" style="${extra}"/>`;
           const red = (d) => `<path d="${d}" style="stroke:var(--red)"/>`;
-          const top = small ? 16 : 22,
+          const top = small ? 13 : 22,
             many = state.tenants === "many";
-          $("map").setAttribute("viewBox", small ? "0 0 372 264" : "0 0 372 464");
+          $("map").setAttribute("viewBox", small ? "0 0 372 232" : "0 0 372 464");
           return (
             red(`M36 ${T}V${up}`) +
             stop(36, T) +
             at(22, top, web ? "People" : "Your client", web ? "in a browser" : "calls the API") +
             (web
-              ? stop(36, W, `fill:${colourOf(state.look)}`) + beside(W, "Web app", `${web}, ${words(state.look.style)}`)
+              ? stop(36, W, `fill:${mainColour()}`) +
+                beside(W, has("assistant") ? "Web app + AI" : has("shell") ? "Web app + menus" : "Web app", web)
               : "") +
             stop(36, S) +
             beside(S, "Sign-in", has("passkeys") ? "Password or passkey" : "Password") +
             line(
               "mcp",
-              small ? `M190 ${T}V72L220 102V${up}` : `M190 ${T}V80L220 110V${up}`,
+              small ? `M190 ${T}V60L220 90V${up}` : `M190 ${T}V80L220 110V${up}`,
               stop(190, T) + at(190, top, "AI agents", has("mcp") ? "tools at /mcp" : "off", "middle"),
             ) +
             line(
@@ -887,97 +1135,214 @@
         const colourOf = ({ theme, baseColor }) => (theme === "grey" ? data.dark[baseColor] : data.colours[theme]);
 
         function drawLook() {
-          const { look } = state,
-            none = state.web === "none",
-            corner = { none: 0, small: 6, medium: 8, large: 12 };
-          $("noweb").hidden = !none;
-          $("styles").hidden = none;
-          $("sample").hidden = $("colour").hidden = $("more").hidden = $("tab-details").disabled = none;
-          // The sample stays above whichever controls change it.
-          if (state.step === "details") $("page-details").prepend($("sample"));
-          else $("colour").before($("sample"));
-          $(`style-${look.style}`).checked = true;
-          $(`theme-${look.theme}`).checked = true;
-          for (const [key] of selects) $(key).value = look[key];
-          if (none) return;
-          const [r, h, p, g] = feel[look.style] || [8, 34, 18, 14],
-            round = corner[look.radius] ?? r;
-          const family = (v) => `"${words(v)}", system-ui, sans-serif`;
-          const vars = {
-            "--r": `${round}px`,
-            "--r2": `${round && round + 4}px`,
-            "--h": `${h}px`,
-            "--p": `${p}px`,
-            "--g": `${g}px`,
-            "--pc": colourOf(look),
-            "--font": family(look.font),
-            "--head": family(look.fontHeading === "inherit" ? look.font : look.fontHeading),
-          };
-          for (const [k, v] of Object.entries(vars)) $("demo").style.setProperty(k, v);
-          for (const v of [look.font, look.fontHeading]) {
-            if (v === "inherit" || $(`gf-${v}`)) continue;
-            const link = Object.assign(document.createElement("link"), {
-              id: `gf-${v}`,
-              rel: "stylesheet",
-              href: `https://fonts.googleapis.com/css2?family=${words(v).replaceAll(" ", "+")}&display=swap`,
-            });
-            document.head.append(link);
+          const { look } = state;
+          // The preview takes the map's place while the look is being chosen.
+          const looking = ["look", "colour", "type"].includes(state.step);
+          $("look").hidden = !looking;
+          $("map").toggleAttribute("hidden", looking);
+          $(packed() ? `pack-${state.style}` : state.own ? "pack-own" : "pack-usual").checked = true;
+          $("styles").hidden = !customised();
+          const { name: feel, styles } = feelOf(look.style);
+          $("ask-room").hidden = !customised() || Object.keys(styles).length === 1;
+          $(`feel-${feel}`).checked = true;
+          for (const room of Object.keys(rooms)) {
+            $(`room-${room}`).checked = styles[room] === look.style;
+            $(`room-${room}`).parentElement.hidden = !styles[room];
           }
-          $("real").href = `https://ui.shadcn.com/create?preset=${presetOf(look)}&base=ui-sdk`;
+          $("about").hidden = customised();
+          $("about").textContent = packed()
+            ? `${pack().summary}.`
+            : `${feelWords(data.starting.style).replace(", ", " and ")}, in neutral greys, with the ${words(data.starting.font)} font.`;
+          $(`theme-${look.theme}`).checked = true;
+          for (const [, key] of selects) $(key).value = look[key];
+          $("lucide").hidden = look.iconLibrary === "lucide";
+          const missing = [
+            ["shell", "menus"],
+            ["assistant", "assistant"],
+          ].filter(([name]) => every.includes(name) && !state.features.includes(name));
+          $("extra").hidden = missing.length === 0;
+          $("extra").textContent =
+            `The preview also has the ${missing.map(([, title]) => title).join(" and the ")}, from Features.`;
+          $("shown").textContent = packed() ? pack().title : feelWords(lookNow().style);
+          if (looking) preview();
+        }
+
+        // The preview: a made-up app in the chosen look, from site/preview. Its README has the messages.
+        let shown = null, // The frame on screen, and the one that takes its place once it is ready.
+          coming = null,
+          view = null; // Where the person is in it, which the next frame opens at.
+        const dark = matchMedia("(prefers-color-scheme: dark)");
+
+        /** Each style is an app of its own, so it gets a frame of its own. The rest of the look changes in place. */
+        function preview() {
+          const name = packed() ? state.style : lookNow().style;
+          const look = { preset: presetOf(lookNow()), pack: packed() ? state.style : "" };
+          const tell = (frame) => frame.contentWindow.postMessage({ type: "look", ...look }, "*");
+          if (coming && coming.dataset.name !== name) {
+            coming.remove();
+            coming = null;
+          }
+          if (coming) return; // It is told when it is ready.
+          if (shown?.dataset.name === name) return tell(shown);
+          coming = document.createElement("iframe");
+          coming.dataset.name = name;
+          coming.className = "coming";
+          coming.title = "Preview of the app";
+          const isDark = view?.dark ?? dark.matches;
+          coming.src = `preview/index.html#${new URLSearchParams({ ...look, pointer: 1, dark: isDark ? 1 : 0 })}`;
+          $("stage").append(coming);
+          const mine = coming;
+          setTimeout(() => {
+            if (coming === mine && !shown) $("wait").textContent = "The preview did not load. The command still works.";
+          }, 15000);
+        }
+
+        addEventListener("message", ({ source, data: said }) => {
+          if (shown && source === shown.contentWindow && said?.type === "view") view = said.view;
+          if (!coming || source !== coming.contentWindow || said?.type !== "ready") return;
+          const next = coming;
+          if (view) next.contentWindow.postMessage({ type: "view", view }, "*");
+          // It needs a moment to get to the same place.
+          setTimeout(
+            () => {
+              if (coming !== next) return;
+              shown?.remove();
+              shown = next;
+              coming = null;
+              next.className = "";
+              preview(); // For what changed while it loaded.
+            },
+            view ? 120 : 0,
+          );
+        });
+        dark.addEventListener("change", () => {
+          view = view && { ...view, dark: dark.matches };
+          shown?.contentWindow.postMessage({ type: "look", dark: dark.matches }, "*");
+        });
+
+        /** The app is laid out at a real width, and scaled to fit. Enlarged, it has its real size. */
+        function fit() {
+          const { clientWidth, clientHeight } = $("stage");
+          if (!clientWidth) return;
+          const width = $("look").classList.contains("big") ? clientWidth : clientWidth < 500 ? 600 : 1280;
+          const scale = clientWidth / width;
+          $("stage").style.setProperty("--w", `${width}px`);
+          $("stage").style.setProperty("--h", `${clientHeight / scale}px`);
+          $("stage").style.setProperty("--k", scale);
+        }
+        new ResizeObserver(fit).observe($("stage"));
+
+        function enlarge(on) {
+          $("look").classList.toggle("big", on);
+          for (const behind of [document.querySelector(".top"), $("form")]) behind.inert = on;
+          fit();
+          $(on ? "close" : "enlarge").focus();
         }
 
         function draw() {
-          if (state.step === "details" && state.web === "none") state.step = "style";
+          state.features = state.features.filter((name) => fits(name, state.web));
+          const open = steps();
+          if (!open.includes(state.step)) state.step = "look";
+          const at = open.indexOf(state.step);
           $("problem").textContent = valid()
             ? ""
             : "Use only lowercase letters, digits and hyphens, and start with a letter or a digit";
           $("name").setAttribute("aria-invalid", !valid());
           if ($("name").value !== state.name) $("name").value = state.name;
           for (const c of choices) $(`${c.key}-${state[c.key]}`).checked = true;
-          for (const n of every) $(`f-${n}`).checked = state.features.includes(n);
-          for (const tab of document.querySelectorAll("[role=tab]")) {
-            const on = tab.dataset.step === state.step;
-            tab.setAttribute("aria-selected", on);
-            tab.classList.toggle("done", steps.indexOf(tab.dataset.step) < steps.indexOf(state.step));
-            $(`page-${tab.dataset.step}`).hidden = !on;
+          $("ask-framework").hidden = state.web === "none";
+          for (const n of every) {
+            $(`f-${n}`).checked = state.features.includes(n);
+            $(`f-${n}`).parentElement.hidden = !fits(n, state.web);
           }
+          $("tanstack").hidden = state.web !== "next";
+          for (const name of Object.keys(titles)) {
+            const tab = $(`tab-${name}`),
+              on = name === state.step;
+            tab.hidden = !open.includes(name);
+            tab.setAttribute("aria-selected", on);
+            tab.tabIndex = on ? 0 : -1;
+            tab.classList.toggle("done", open.indexOf(name) < at);
+            $(`page-${name}`).hidden = !on;
+          }
+          $("where").textContent = titles[state.step];
+          $("back").hidden = at === 0;
+          $("next").hidden = state.step === "finish";
+          $("next").disabled = !valid();
+          for (const button of document.querySelectorAll("[data-copy]")) button.disabled = !valid();
           drawLook();
           $("map").innerHTML = map();
           $("cmd").replaceChildren(
             ...command().flatMap((part, i) => {
               const el = document.createElement("i");
-              el.textContent = part;
+              // A long list may be broken after its commas.
+              el.append(
+                ...part.split(/(?<=,)/).flatMap((text, at) => (at ? [document.createElement("wbr"), text] : text)),
+              );
               if (i < 2) el.className = "d";
-              if (i === 0) el.style.whiteSpace = "normal";
               return i ? [" ", el] : [el];
             }),
           );
           const tool = state.runtime === "bun" ? "bun" : "pnpm";
-          const needs = `Needs Node, Docker and ${tool === "bun" ? "Bun 1.5 or newer" : "pnpm"}.`;
-          $("then").textContent =
-            `${needs} Then: cd ${valid() ? appName() : "my-app"}, ${styled() ? "" : `${tool} install, `}${!styled() && needsGenerate(choicesNow(), data) ? `${tool} spec:generate, ` : ""}${tool} dev.`;
-          $("copy").disabled = !valid();
-          $("copy").textContent = "Copy command";
+          $("then").textContent = [
+            `cd ${valid() ? appName() : "my-app"}`,
+            styled() ? "" : `${tool} install`,
+            !styled() && needsGenerate(choicesNow(), data) ? `${tool} spec:generate` : "",
+            `${tool} dev`,
+          ]
+            .filter(Boolean)
+            .join(" && ");
+          $("needs").textContent = `Needs Node, Docker and ${tool === "bun" ? "Bun 1.5 or newer" : "pnpm"}.`;
+        }
+
+        function go(name) {
+          state.step = name;
+          draw();
+          $(`page-${name}`).scrollTop = 0;
         }
 
         $("title").textContent = `Create a ${data.product} app`;
-        $("choices").innerHTML = choices
+        $("steps").innerHTML = Object.entries(titles)
           .map(
-            (c) =>
-              `<fieldset><legend>${c.title} <small>${c.note}</small></legend><div class="seg">${c.options.map(([v, l]) => `<label><input type="radio" name="${c.key}" id="${c.key}-${v}" value="${v}"><span>${l}</span></label>`).join("")}</div></fieldset>`,
+            ([name, title]) =>
+              `<button type="button" role="tab" id="tab-${name}" data-step="${name}" aria-controls="page-${name}"><span>${title}</span></button>`,
           )
           .join("");
-        $("features").innerHTML = data.features
+        for (const c of choices) {
+          $(`page-${c.page}`).insertAdjacentHTML(
+            "beforeend",
+            `<fieldset id="ask-${c.key}"><legend>${c.title} <small>${c.note || ""}</small></legend><div class="seg">${c.options.map(([v, l]) => `<label><input type="radio" name="${c.key}" id="${c.key}-${v}" value="${v}"><span>${l}</span></label>`).join("")}</div></fieldset>`,
+          );
+        }
+        $("features").innerHTML = [...every]
+          .sort((a, b) => (plain[a] ? 0 : 1) - (plain[b] ? 0 : 1) || order(a) - order(b))
           .map(
-            (f) =>
-              `<label class="f"><input type="checkbox" role="switch" id="f-${f.name}" style="--c:var(--${colours[f.name] || "ink"})"><span><b>${f.title}</b><small>${f.summary}${f.requires.length ? `. Also adds ${f.requires.join(" and ")}` : ""}</small></span></label>`,
+            (n) =>
+              `<label class="f"><input type="checkbox" role="switch" id="f-${n}"><span style="--c:var(--${colours[n] || "ink"})">${plain[n] || data.features.find((f) => f.name === n).title}</span></label>`,
           )
           .join("");
 
-        $("style").innerHTML = data.styles
+        // The ready-made looks come first. "Your own" opens shadcn's settings.
+        $("pack").innerHTML = [
+          ["usual", "Neutral"],
+          ...data.packs.slice(1).map(({ name, title }) => [name, title]),
+          ["own", "Your own"],
+        ]
           .map(
-            (v) =>
-              `<label><input type="radio" name="style" id="style-${v}" value="${v}"><span>${words(v)}</span></label>`,
+            ([name, title]) =>
+              `<label><input type="radio" name="pack" id="pack-${name}" value="${name}"><span>${title}</span></label>`,
+          )
+          .join("");
+        $("feel").innerHTML = data.feels
+          .map(
+            ({ name, title, note }) =>
+              `<label><input type="radio" name="feel" id="feel-${name}" value="${name}"><span>${title}<small>${note}</small></span></label>`,
+          )
+          .join("");
+        $("rooms").innerHTML = Object.entries(rooms)
+          .map(
+            ([name, title]) =>
+              `<label><input type="radio" name="room" id="room-${name}" value="${name}"><span>${title}</span></label>`,
           )
           .join("");
         $("theme").innerHTML = ["grey", ...Object.keys(data.colours)]
@@ -986,69 +1351,92 @@
               `<label title="${words(v)}"><input type="radio" name="theme" id="theme-${v}" value="${v}" aria-label="${words(v)}"><span style="--c:${data.colours[v] || "#444"}"></span></label>`,
           )
           .join("");
-        $("selects").innerHTML = selects
-          .map(
-            ([k, l, o, name]) =>
-              `<div><label class="lab" for="${k}">${l}</label><select id="${k}">${o.map((v) => `<option value="${v}">${name(v)}</option>`).join("")}</select></div>`,
-          )
-          .join("");
+        for (const [page, k, l, o, name] of selects) {
+          $(`selects-${page}`).insertAdjacentHTML(
+            "beforeend",
+            `<div><label class="lab" for="${k}">${l}</label><select id="${k}">${o.map((v) => `<option value="${v}">${name(v)}</option>`).join("")}</select></div>`,
+          );
+        }
+
+        /** Chooses a ready-made look, or the person's own. */
+        function setPack(name) {
+          const isPack = !["usual", "own"].includes(name);
+          state.style = isPack ? name : data.packs[0].name;
+          state.own = name === "own";
+        }
+
+        function setStyle(style) {
+          const [iconLibrary, font, fontHeading = "inherit"] = styleStart[style] || ["lucide", "inter"];
+          const { theme, baseColor, radius } = state.look;
+          // Defect's own version of its starting style, and shadcn's of the others.
+          const own =
+            style === data.starting.style ? data.starting : { iconLibrary, font, fontHeading, menuColor: "default" };
+          state.look = { ...state.look, ...own, style, theme, baseColor, radius };
+        }
+
+        /** From the enlarged preview: the next of shadcn's styles, and then the packs. */
+        function step(by) {
+          const styles = data.feels.flatMap((f) => Object.values(f.styles));
+          const all = [...styles, ...data.packs.slice(1).map((p) => p.name)];
+          const next = all[(all.indexOf(packed() ? state.style : lookNow().style) + by + all.length) % all.length];
+          if (styles.includes(next)) {
+            setPack("own");
+            setStyle(next);
+            if (presetOf(state.look) === data.startingPreset) setPack("usual");
+          } else setPack(next);
+          draw();
+        }
 
         $("form").addEventListener("submit", (e) => e.preventDefault());
         $("form").addEventListener("input", ({ target: t }) => {
           if (t.id === "name") state.name = t.value.trim();
-          else if (t.name === "style") {
-            const [iconLibrary, font, fontHeading = "inherit"] = styleStart[t.value] || ["lucide", "inter"];
-            const { theme, baseColor, radius } = state.look;
-            // Defect's own version of its starting style, and shadcn's of the others.
-            const own =
-              t.value === data.starting.style
-                ? data.starting
-                : { iconLibrary, font, fontHeading, menuColor: "default" };
-            state.look = { ...state.look, ...own, style: t.value, theme, baseColor, radius };
-          } else if (t.name === "theme") state.look.theme = t.value;
+          else if (t.name === "pack") setPack(t.value);
+          else if (t.name === "feel") {
+            // As dense as before, if this one can be.
+            const { styles } = data.feels.find((f) => f.name === t.value);
+            setStyle(styles[roomOf(state.look.style)] || Object.values(styles)[0]);
+          } else if (t.name === "room") setStyle(feelOf(state.look.style).styles[t.value]);
+          else if (t.name === "theme") state.look.theme = t.value;
           else if (t.tagName === "SELECT") state.look[t.id] = t.value;
           else if (t.type === "radio") state[t.name] = t.value;
           else toggle(t.id.slice(2), t.checked);
           draw();
         });
-        $("form").addEventListener("click", ({ target: t }) => {
-          if (t.id === "addweb") state.web = "tanstack";
-          else if (t.dataset.step) state.step = t.dataset.step;
-          else return;
-          draw();
+        $("steps").addEventListener("click", (e) => {
+          const tab = e.target.closest("[data-step]");
+          if (tab) go(tab.dataset.step);
         });
-        document.querySelector(".steps").addEventListener("keydown", (e) => {
+        $("steps").addEventListener("keydown", (e) => {
           const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
           if (!by) return;
-          const open = state.web !== "none" ? steps : steps.slice(0, 3);
-          state.step = open[(open.indexOf(state.step) + by + open.length) % open.length];
-          draw();
+          const open = steps();
+          go(open[(open.indexOf(state.step) + by + open.length) % open.length]);
           $(`tab-${state.step}`).focus();
         });
-        matchMedia("(max-width:679px)").addEventListener("change", () => draw());
-        document.querySelector(".pre").addEventListener(
-          "click",
-          ({
-            target: {
-              dataset: { p },
-            },
-          }) => {
-            if (!p) return;
-            state = { ...start(), name: state.name, look: state.look, step: state.step };
-            if (p === "api") state.web = "none";
-            if (p === "all") state.features = [...every];
-            draw();
-          },
-        );
-        $("copy").addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(command().join(" "));
-            $("copy").textContent = "Copied";
-          } catch {
-            getSelection().selectAllChildren($("cmd"));
-            $("copy").textContent = "Press Ctrl or ⌘ C";
-          }
+        $("back").addEventListener("click", () => go(steps()[steps().indexOf(state.step) - 1]));
+        $("next").addEventListener("click", () => go(steps()[steps().indexOf(state.step) + 1]));
+        narrow.addEventListener("change", draw);
+        $("enlarge").addEventListener("click", () => enlarge(true));
+        $("close").addEventListener("click", () => enlarge(false));
+        for (const button of document.querySelectorAll("[data-by]")) {
+          button.addEventListener("click", () => step(Number(button.dataset.by)));
+        }
+        addEventListener("keydown", ({ key }) => {
+          if (key === "Escape" && $("look").classList.contains("big")) enlarge(false);
         });
+        for (const button of document.querySelectorAll("[data-copy]")) {
+          const code = $(button.dataset.copy);
+          button.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(code.textContent);
+              button.textContent = "Copied";
+            } catch {
+              getSelection().selectAllChildren(code);
+              button.textContent = "Ctrl/⌘ C";
+            }
+            setTimeout(() => (button.textContent = "Copy"), 2000);
+          });
+        }
         draw();
       }
     </script>

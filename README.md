@@ -60,7 +60,7 @@ npx --allow-git=root github:deagil/defect new --name my-app --web tanstack --run
 | `--web`          | `tanstack`, `next` or `none`                                                                                                               | `tanstack` |
 | `--runtime`      | `bun` or `node`. Fixed once the app exists                                                                                                 | `bun`      |
 | `--multi-tenant` | One database for many organisations. Fixed once the app exists                                                                             | off        |
-| `--with`         | Features to add: `email`, `workflows`, `passkeys`, `otel`, `storage`                                                                       |            |
+| `--with`         | Features to add: `email`, `workflows`, `passkeys`, `otel`, `storage`, and `shell` and `assistant` with `--web tanstack`                    |            |
 | `--without`      | Features to leave out: `mcp`, `docs`                                                                                                       |            |
 | `--preset`       | A look for the web app, from [shadcn/create](https://ui.shadcn.com/create): its code, or a style such as `nova`. Installs the packages too |            |
 | `--dir`          | Where to put it                                                                                                                            | the name   |
@@ -104,6 +104,7 @@ export const invoicesApprove = defineAction({
   kind: "write",
   http: "POST /invoices/:invoiceId/approve",
   access: invoiceAccess.can("approve", "invoiceId"),
+  label: { running: "Approving an invoice", done: "Approved an invoice" },
   description: "Approve an open invoice and start its payout.",
   input: Schema.Struct({ invoiceId: Schema.String }),
   output: Schema.Struct({ invoiceId: Schema.String, approvedBy: Schema.String }),
@@ -233,15 +234,15 @@ Underneath: Effect 4.2 for HTTP, schemas and workflows, Drizzle on Postgres, and
 
 ## Working on Defect
 
-| Path               | What it is                                                                                          |
-| ------------------ | --------------------------------------------------------------------------------------------------- |
-| `backends/effect/` | The server every app starts from                                                                    |
-| `examples/effect/` | The invoice app, mostly copied from the backend                                                     |
-| `checks/`          | The checks copied into every app                                                                    |
-| `cli/`             | `defect new`, `add`, `remove`, `features` and `update`, and the web templates                       |
-| `site/`            | The page that builds a `defect new` command. `pnpm site` makes it, and main puts it on GitHub Pages |
-| `.agents/skills/`  | Instructions for agents: `defect-core`, `backend-effect`, and others                                |
-| `plugins/`         | Written recipes for billing, AI chat and docs. Not installable yet                                  |
+| Path               | What it is                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `backends/effect/` | The server every app starts from                                                                                                         |
+| `examples/effect/` | The invoice app, mostly copied from the backend                                                                                          |
+| `checks/`          | The checks copied into every app                                                                                                         |
+| `cli/`             | `defect new`, `add`, `remove`, `features` and `update`, and the web templates                                                            |
+| `site/`            | The page that builds a `defect new` command. `pnpm site` makes it, with the preview in `site/preview/`, and main puts it on GitHub Pages |
+| `.agents/skills/`  | Instructions for agents: `defect-core`, `backend-effect`, and others                                                                     |
+| `plugins/`         | Written recipes for billing, AI chat and docs. Not installable yet                                                                       |
 
 Many files are copies. Change the source, never the copy:
 

@@ -18,6 +18,15 @@ export const resetPassword = (link: { site: string; token: string }) =>
     note: "The link works once, for an hour. If you did not ask for this, ignore this email and your password stays the same.",
   });
 
+/** The code is not in the subject, which a locked phone shows. */
+export const signInCode = (code: string) =>
+  render({
+    subject: `Your ${APP_NAME} sign-in code`,
+    paragraphs: [`Enter this code to sign in to ${APP_NAME}.`],
+    code,
+    note: "The code works once, for five minutes. Give it to nobody. If you did not ask for it, ignore this email.",
+  });
+
 /** The link goes to better-auth, which verifies the address and sends the person on to the app. */
 export const verifyAddress = (url: string) =>
   render({

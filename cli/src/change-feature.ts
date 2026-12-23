@@ -2,8 +2,9 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { addService, ENV_FILE, envRegion, SERVICES_FILE, serviceRegion } from "./app-files.js";
 import type { AppManifest, Context, Feature, FeatureOptions, RegionSource } from "./features/feature.js";
-import { features, findFeature, withRequired } from "./features/index.js";
+import { features, findFeature, withRequired, worksWith } from "./features/index.js";
 import { editPackage, type PackageJson, writeJson, sorted } from "./package-json.js";
+import { packFile } from "./packs.js";
 import { COMMAND, repoRoot } from "./place.js";
 import { hasPlace, switchOff, switchOn } from "./regions.js";
 import { applyTenancy, resolveTenancy } from "./tenancy.js";
@@ -21,10 +22,17 @@ function listFiles(path: string): string[] {
   return readdirSync(path).flatMap((entry) => (SKIP.has(entry) ? [] : listFiles(join(path, entry))));
 }
 
-const IMPORT = /(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g;
+const IMPORT = /(?:from|import)\s*\(?\s*"((?:\.{1,2}|@)\/[^"]+)"/g;
+
+/** What "@/" stands for in the web app. */
+function sourceFolder(file: string): string {
+  const [web = ""] = /^.*\/apps\/web\//.exec(file.replaceAll("\\", "/")) ?? [];
+  return existsSync(join(web, "src")) ? join(web, "src") : web;
+}
 
 function resolveImport(file: string, specifier: string): string[] {
-  const target = resolve(dirname(file), specifier);
+  const inWeb = specifier.startsWith("@/");
+  const target = inWeb ? join(sourceFolder(file), specifier.slice(2)) : resolve(dirname(file), specifier);
   const bare = target.replace(/\.js$/, "");
   return [target, `${bare}.ts`, `${bare}.tsx`, join(target, "index.ts")];
 }
@@ -91,6 +99,17 @@ function editServerPackages(app: string, context: Context, feature: Feature, add
   });
 }
 
+function editWebPackages(app: string, context: Context, feature: Feature, add: boolean): void {
+  const packages = feature.webPackages?.(context);
+  const path = join(app, "apps/web/package.json");
+  // A new app has the server's part of every feature before it has a web app.
+  if (!packages || !existsSync(path)) return;
+  editPackage(path, (pkg) => {
+    const others = Object.entries(pkg.dependencies ?? {}).filter(([name]) => !(name in packages));
+    pkg.dependencies = sorted({ ...Object.fromEntries(others), ...(add ? packages : {}) });
+  });
+}
+
 function editScripts(app: string, context: Context, feature: Feature, add: boolean): void {
   const scripts = feature.scripts?.(context);
   if (!scripts) return;
@@ -150,6 +169,11 @@ function copyFiles(feature: Feature, context: Context, missing: Feature[]): void
       filter: (path, copy) => !SKIP.has(basename(path)) && !foreign.has(copy),
     });
   }
+  const style = (feature.name === "web" ? context.options : manifest.features.web)?.style;
+  for (const path of files.flatMap(({ to }) => listFiles(join(app, to)))) {
+    const styled = packFile(style, relative(app, path));
+    if (styled !== undefined) cpSync(styled, path);
+  }
   applyTenancy(
     app,
     manifest.multiTenant ?? false,
@@ -192,6 +216,7 @@ function addOne(app: string, manifest: AppManifest, feature: Feature, options: F
   copyFiles(feature, context, missing);
   fillRegions(feature, context, missing);
   editServerPackages(app, context, feature, true);
+  editWebPackages(app, context, feature, true);
   editScripts(app, context, feature, true);
   for (const skill of feature.skills ?? []) {
     cpSync(join(repoRoot, ".agents/skills", skill), join(app, ".agents/skills", skill), { recursive: true });
@@ -211,6 +236,9 @@ export function addFeature(app: string, name: string, options: FeatureOptions = 
   const added = withRequired([name])
     .filter((each) => !manifest.features[each])
     .map(findFeature);
+  const template = manifest.features.web ? (manifest.features.web.template ?? "tanstack") : options.template;
+  const unfit = added.find((feature) => !worksWith(feature, template ?? "tanstack"));
+  if (unfit) throw new Error(`${unfit.name} works only in a web app made with --web ${unfit.template}`);
   for (const feature of added) addOne(app, manifest, feature, feature.name === name ? options : {});
 
   const required = added.map((feature) => feature.name).filter((each) => each !== name);
@@ -245,9 +273,11 @@ export function removeFeature(app: string, name: string): Change {
 
   takeOut(feature, context);
   editServerPackages(app, context, feature, false);
+  editWebPackages(app, context, feature, false);
   editScripts(app, context, feature, false);
   for (const skill of feature.skills ?? [])
     rmSync(join(app, ".agents/skills", skill), { recursive: true, force: true });
+  feature.afterRemove?.(context);
 
   delete manifest.features[name];
   writeManifest(app, manifest);

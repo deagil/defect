@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Context, type Feature, inPackage } from "./features/feature.js";
-import { features } from "./features/index.js";
+import { features, serverFeatures } from "./features/index.js";
 import type { NewOptions } from "./index.js";
 import { COMMAND, repoRoot } from "./place.js";
 import { marker, region } from "./regions.js";
@@ -213,7 +213,7 @@ function rootPackage(options: NewOptions): string {
   const { name, runtime, multiTenant = false } = options;
   const context = { app: options.dir, manifest: { name, runtime, multiTenant, features: {} }, options: {} };
   // Those of every server feature, as with their files. Making the app then removes the ones it leaves out.
-  const featureScripts = features.filter((feature) => feature.name !== "web").map((each) => each.scripts?.(context));
+  const featureScripts = serverFeatures().map((each) => each.scripts?.(context));
   const manifest = {
     name: options.name,
     private: true,

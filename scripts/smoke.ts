@@ -92,6 +92,9 @@ async function signInThroughTheWebApp(): Promise<void> {
     }
     const page = await send("/");
     if (!page.ok || !(await page.text()).includes("<html")) throw new Error("the web app does not answer on port 3000");
+    // It draws its steps on the server too, so the first is there before any script runs.
+    const signInPage = await send("/sign-in");
+    if (!(await signInPage.text()).includes('type="email"')) throw new Error("/sign-in does not ask for an email");
     const person = JSON.stringify({ email: "a@example.com", password: "a-long-password", name: "A" });
     for (const path of ["/api/auth/sign-up/email", "/api/auth/sign-in/email"]) {
       const answer = await send(path, { body: person });
@@ -169,9 +172,17 @@ function makeAndUpdate(version: string): void {
   writeFileSync(migration, "COMMENT ON SCHEMA public IS 'The app''s own';\n");
   install();
   commit();
-  run("node", [here, "update", "--from", version], app);
+  const updated = spawnSync("node", [here, "update", "--from", version], {
+    cwd: app,
+    encoding: "utf8",
+    stdio: ["inherit", "pipe", "inherit"],
+  });
+  console.log(updated.stdout);
+  if (updated.status !== 0) process.exit(1);
   install();
   run(tool, ["run", "spec:generate"], app);
+  // It names this if pages came or went.
+  if (updated.stdout.includes("apps/web build")) run(tool, ["run", "build"], join(app, "apps/web"));
   commit();
   const again = spawnSync("node", [here, "update"], { cwd: app, encoding: "utf8" });
   if (!again.stdout.includes("Already up to date")) {
