@@ -29,6 +29,8 @@ export type NewOptions = {
   features: string[];
   /** Fixed when the app is made: every table has an org_id, and organisations never see each other's rows. */
   multiTenant?: boolean;
+  /** Fixed when the app is made: no server, and so no database, sign-in or features. See web-only.ts. */
+  webOnly?: boolean;
   /** A code from shadcn/create, or the name of one of its styles, for the web app. */
   preset?: string;
   /** The style pack of the web app. Left out for shadcn's own look. */
@@ -71,6 +73,10 @@ function readGiven(args: string[]): Given {
   const problem = name === undefined ? undefined : nameProblem(name);
   if (problem) throw new Error(`--name: ${problem}`);
   const web = readChoice(args, "--web", webs);
+  const webOnly = args.includes("--web-only");
+  if (webOnly && web === "none") throw new Error("--web-only makes only a web app, and --web none leaves it out");
+  const forServer = ["--with", "--without", "--multi-tenant"].find((flag) => args.includes(flag));
+  if (webOnly && forServer) throw new Error(`${forServer} is about the server, and --web-only leaves it out`);
   const preset = args.includes("--preset") ? (readFlag(args, "--preset") ?? "") : undefined;
   const chosen = readFeatures(args);
   const unfit = (chosen ?? []).map(findFeature).find((feature) => web !== undefined && !worksWith(feature, web));
@@ -92,6 +98,7 @@ function readGiven(args: string[]): Given {
     web,
     runtime: readChoice(args, "--runtime", runtimes),
     features: chosen,
+    webOnly: webOnly ? true : undefined,
     multiTenant: args.includes("--multi-tenant") ? true : undefined,
   };
 }
@@ -104,8 +111,8 @@ async function newApp(args: string[]): Promise<void> {
   const asking = !complete && !args.includes("--yes") && stdin.isTTY && stdout.isTTY;
   if (!asking) {
     const name = given.name ?? "app";
-    const { dir = usualPlace(name), web = "tanstack", runtime = "bun", multiTenant = false } = given;
-    const chosen = given.features ?? usualFeatures;
+    const { dir = usualPlace(name), web = "tanstack", runtime = "bun", multiTenant = false, webOnly } = given;
+    const chosen = webOnly ? [] : (given.features ?? usualFeatures);
     const options = {
       name,
       dir,
@@ -113,22 +120,22 @@ async function newApp(args: string[]): Promise<void> {
       runtime,
       multiTenant,
       features: chosen,
+      ...(webOnly ? { webOnly } : {}),
       ...(given.preset === undefined ? {} : { preset: given.preset }),
       ...styleOption(given.style),
     };
     make(options);
     const tool = runtime === "bun" ? "bun" : "pnpm";
+    const dev = webOnly ? `${tool} dev` : `${tool} dev   # needs Docker, for the database`;
     if (options.preset !== undefined) {
       if (!installPackages(options)) process.exitCode = 1;
-      else console.log(`created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} dev   # needs Docker, for the database`);
+      else console.log(`created ${dir}\n\nNext:\n  cd ${dir}\n  ${dev}`);
       return;
     }
     const problem = runtime === "bun" ? bunProblem() : undefined;
     if (problem) console.warn(problem);
     const generate = specIsStale(options) ? `  ${tool} spec:generate\n` : "";
-    console.log(
-      `created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} install\n${generate}  ${tool} dev   # needs Docker, for the database`,
-    );
+    console.log(`created ${dir}\n\nNext:\n  cd ${dir}\n  ${tool} install\n${generate}  ${dev}`);
     return;
   }
   const answers = await ask(given);
@@ -172,6 +179,7 @@ const USAGE = [
   "  defect new                                            asks what you want, step by step",
   "  defect new [--name NAME] [--dir DIR] [--web tanstack|next|none] [--runtime bun|node]",
   "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant] [--yes]",
+  "             [--web-only]                              a web app with no server, database or sign-in",
   ...(offeredPacks.length > 1
     ? [`             [--style ${offeredPacks.map((pack) => pack.name).join("|")}]            a look for the web app`]
     : []),
@@ -186,7 +194,7 @@ const USAGE = [
   "To run it from any folder, without a copy of its repository:",
   `  ${COMMAND} new`,
   "",
-  "The runtime and --multi-tenant are fixed when the app is made. Features can be added or removed later.",
+  "The runtime, --multi-tenant and --web-only are fixed when the app is made. Features can be added or removed later.",
   "With --multi-tenant, the app serves many organisations from one database and keeps their rows apart.",
 ].join("\n");
 
@@ -221,13 +229,16 @@ function changeFeature(args: string[], add: boolean): void {
 function listFeatures(args: string[]): void {
   const app = resolve(readFlag(args, "--dir") ?? ".");
   refuseOldApp(app);
-  const installed = existsSync(join(app, MANIFEST)) ? readManifest(app).features : {};
+  const manifest = existsSync(join(app, MANIFEST)) ? readManifest(app) : undefined;
+  const installed = manifest?.features ?? {};
   const width = Math.max(...features.map((feature) => feature.name.length));
   for (const feature of features) {
     const mark = feature.name in installed ? "*" : " ";
     const needs = feature.requires ? ` (requires ${feature.requires.join(" and ")})` : "";
     console.log(`${mark} ${feature.name.padEnd(width)} ${feature.summary}${needs}`);
   }
+  if (manifest?.webOnly)
+    console.log("\nThis app was made with --web-only. The others need a server, so it cannot have them.");
 }
 
 async function main(): Promise<void> {

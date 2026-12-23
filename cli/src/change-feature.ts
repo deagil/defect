@@ -8,6 +8,7 @@ import { packFile } from "./packs.js";
 import { COMMAND, repoRoot } from "./place.js";
 import { hasPlace, switchOff, switchOn } from "./regions.js";
 import { applyTenancy, resolveTenancy } from "./tenancy.js";
+import { fitsApp } from "./web-only.js";
 
 /** The app's record of how it was made and which features it has. */
 export const MANIFEST = "defect.json";
@@ -125,6 +126,8 @@ function editScripts(app: string, context: Context, feature: Feature, add: boole
 
 /** Every part the feature has of files it shares. */
 function regionsOf(feature: Feature, context: Context): RegionSource[] {
+  // Both files are for the server.
+  if (context.manifest.webOnly) return feature.regions?.(context) ?? [];
   const env = envRegion(feature, context);
   const service = serviceRegion(feature, context);
   return [
@@ -236,6 +239,11 @@ export function addFeature(app: string, name: string, options: FeatureOptions = 
   const added = withRequired([name])
     .filter((each) => !manifest.features[each])
     .map(findFeature);
+  if (!added.every((feature) => fitsApp(feature, manifest))) {
+    throw new Error(
+      `${name} needs a server, and this app was made with --web-only. Make a new app without it, and move your pages over`,
+    );
+  }
   const template = manifest.features.web ? (manifest.features.web.template ?? "tanstack") : options.template;
   const unfit = added.find((feature) => !worksWith(feature, template ?? "tanstack"));
   if (unfit) throw new Error(`${unfit.name} works only in a web app made with --web ${unfit.template}`);
@@ -258,6 +266,7 @@ export function removeFeature(app: string, name: string): Change {
   const manifest = readManifest(app);
   const options = manifest.features[name];
   if (!options) return { changed: false, message: `${name} is not installed` };
+  if (manifest.webOnly) throw new Error("This app was made with --web-only, so without its web app nothing is left");
   const dependents = Object.keys(manifest.features).filter((each) => findFeature(each).requires?.includes(name));
   if (dependents.length > 0) {
     throw new Error(`${name} is required by ${dependents.join(" and ")}. Remove ${dependents.join(" and ")} first.`);

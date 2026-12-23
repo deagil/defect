@@ -63,7 +63,8 @@ void describe("defect new, step by step", () => {
   void it("gives the usual app to someone who only presses enter", async () => {
     const { result } = await answer({}, [
       [/called/, ENTER],
-      [/web app/, ENTER],
+      [/making/, ENTER],
+      [/framework/, ENTER],
       [/look\?/, ENTER],
       [/runs it/, ENTER],
       [/for\?/, ENTER],
@@ -86,7 +87,8 @@ void describe("defect new, step by step", () => {
   void it("moves with the arrows and switches features with space", async () => {
     const { result } = await answer({}, [
       [/called/, "shop", ENTER],
-      [/web app/, DOWN, ENTER],
+      [/making/, ENTER],
+      [/framework/, DOWN, ENTER],
       [/look\?/, DOWN, ENTER],
       [/runs it/, DOWN, ENTER],
       [/for\?/, DOWN, ENTER],
@@ -114,11 +116,47 @@ void describe("defect new, step by step", () => {
     assert.deepEqual(result?.options.features.toSorted(), ["docs", "mcp", "shell"]);
     assert.match(asCommand(result.options), /--web tanstack --runtime bun --with shell$/);
     const { result: only } = await answer({ ...given, features: ["shell"] }, [
-      [/web app/, DOWN, ENTER],
+      [/framework/, ENTER],
       [/look\?/, ENTER],
       [/Install/, ENTER],
     ]);
     assert.equal(only?.options.web, "tanstack");
+  });
+
+  void it("asks nothing about the server for an app that is only a web app", async () => {
+    const { result } = await answer({}, [
+      [/called/, "site", ENTER],
+      [/making/, DOWN, ENTER],
+      [/framework/, DOWN, ENTER],
+      [/look\?/, ENTER],
+      [/runs it/, ENTER],
+      [/Install/, ENTER],
+    ]);
+    assert.ok(result);
+    assert.deepEqual([result.options.webOnly, result.options.features], [true, []]);
+    assert.equal(asCommand(result.options), `${COMMAND} new --name site --web next --runtime bun --web-only`);
+    const screen = openScreen();
+    finish(result.options, true, screen);
+    await setImmediate();
+    assert.doesNotMatch(screen.text, /Docker/);
+    // The flag answers the first question, and no other.
+    const flagged = await answer({ name: "site", webOnly: true, runtime: "bun" }, [
+      [/framework/, ENTER],
+      [/look\?/, ENTER],
+      [/Install/, ENTER],
+    ]);
+    assert.equal(flagged.result?.options.webOnly, true);
+  });
+
+  void it("offers a server alone, which has no framework or look", async () => {
+    const { result } = await answer({ name: "api", runtime: "bun" }, [
+      [/making/, DOWN, DOWN, ENTER],
+      [/for\?/, ENTER],
+      [/should it have/, ENTER],
+      [/Install/, ENTER],
+    ]);
+    assert.equal(result?.options.web, "none");
+    assert.equal(result.options.webOnly, undefined);
   });
 
   void it("asks only for what the flags left out", async () => {
@@ -150,7 +188,7 @@ void describe("defect new, step by step", () => {
     assert.match(first.text, /Nothing was made/);
     const later = await answer({}, [
       [/called/, ENTER],
-      [/web app/, STOP],
+      [/making/, STOP],
     ]);
     assert.equal(later.result, null);
   });
@@ -191,8 +229,8 @@ void describe("defect new, step by step", () => {
 
   void it("installs without asking for an app with a style, which needs a web app", async () => {
     const given = { name: "shop", runtime: "bun", multiTenant: false, features: [], preset: "nova" } as const;
-    const { result, text } = await answer({ ...given, features: [] }, [[/web app/, DOWN, ENTER]]);
-    assert.doesNotMatch(text, /None/);
+    const { result, text } = await answer({ ...given, features: [] }, [[/framework/, DOWN, ENTER]]);
+    assert.doesNotMatch(text, /Just a server/);
     assert.equal(result?.install, true);
     assert.equal(
       asCommand(result.options),

@@ -5,10 +5,11 @@
 // With a web app, it then starts the app and signs in through it, so ports 3000 and 3001 must be free.
 // With --update-from COMMIT, that past version of Defect makes the app, and defect update brings it up to date.
 // It uses Defect as npx gets it from GitHub: packed, with only what `files` names, and installed elsewhere.
+// With --web-only, there is no server to sign in to, so it only opens the page. That needs no database.
 // With --docker, the app starts its own database, as on a computer. Without, it gets one at DATABASE_URL.
 // With --shadcn, it first adds every shadcn component, so the gate runs on them too. That needs
 // the internet.
-// Needs DATABASE_URL.
+// Needs DATABASE_URL, except with --web-only.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -26,6 +27,7 @@ const tool = flag("--runtime") === "bun" ? "bun" : "pnpm";
 const roundTrip = (flag("--round-trip") ?? "").split(",").filter(Boolean);
 const updateFrom = flag("--update-from");
 const docker = args.includes("--docker");
+const webOnly = args.includes("--web-only");
 const newArgs = args.filter(
   (arg, index) =>
     !["--docker", "--shadcn", "--round-trip", "--update-from"].includes(arg) &&
@@ -130,6 +132,37 @@ async function signInThroughTheWebApp(): Promise<void> {
   }
 }
 
+// As the browser would ask, from outside the app.
+// oxlint-disable-next-line no-restricted-globals
+const openPage = () => fetch("http://localhost:3000/").catch(() => undefined);
+
+/** Starts an app that is only a web app with `dev`, and asks for its page. It has to need nothing else. */
+async function openTheWebApp(): Promise<void> {
+  const { DATABASE_URL: _unused, ...env } = process.env;
+  console.log(`> ${tool} dev`);
+  const dev = spawn(tool, ["dev"], { cwd: app, env, stdio: "inherit", detached: true });
+  try {
+    const deadline = Date.now() + 120_000;
+    let page = await openPage();
+    while (!page) {
+      if (dev.exitCode !== null) throw new Error("`dev` stopped by itself");
+      if (Date.now() > deadline) throw new Error("the app did not start within two minutes");
+      await delay(500);
+      page = await openPage();
+    }
+    if (!page.ok || !(await page.text()).includes("smoke-app")) throw new Error(`its page answered ${page.status}`);
+    console.log("pass  opening the web app");
+  } catch (error) {
+    console.error(`FAIL  opening the web app: ${String(error)}\nThe app is in ${app}`);
+    process.exitCode = 1;
+  } finally {
+    if (dev.pid && dev.exitCode === null) {
+      process.kill(-dev.pid, "SIGTERM");
+      await once(dev, "exit");
+    }
+  }
+}
+
 const install = () => run(tool, tool === "bun" ? ["install"] : ["install", "--no-frozen-lockfile"], app);
 const commit = () => {
   run("git", ["add", "--all"], app);
@@ -166,6 +199,7 @@ function makeAndUpdate(version: string): void {
     runtime: tool === "bun" ? "bun" : "node",
     features: [...usualFeatures, ...listed("--with")].filter((name) => !listed("--without").includes(name)),
     multiTenant: args.includes("--multi-tenant"),
+    ...(webOnly ? { webOnly } : {}),
   };
   makeWith(gitDir, findVersion(gitDir, version), options, folder);
   const migration = join(app, "apps/server/src/db/migrations/0002_comment.sql");
@@ -234,5 +268,6 @@ if (roundTrip.length > 0) {
   }
   gate();
 }
-if (flag("--web") !== "none") await signInThroughTheWebApp();
+if (webOnly) await openTheWebApp();
+else if (flag("--web") !== "none") await signInThroughTheWebApp();
 if (process.exitCode !== 1) rmSync(folder, { recursive: true, force: true });

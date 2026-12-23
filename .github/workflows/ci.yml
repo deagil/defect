@@ -92,6 +92,8 @@ jobs:
               tenancy: ", multi-tenant",
               extra: "--multi-tenant --with storage,assistant --round-trip assistant,shell",
             }
+          - { web: tanstack, runtime: node, tenancy: ", web only", extra: "--web-only --shadcn" }
+          - { web: next, runtime: bun, tenancy: ", web only", extra: "--web-only --shadcn" }
           # The first version called Defect. Older ones cannot be updated from.
           - { web: tanstack, runtime: bun, tenancy: ", updated", extra: "--with workflows --update-from 7e587c0" }
     services:

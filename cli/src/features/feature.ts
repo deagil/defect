@@ -18,6 +18,8 @@ export type AppManifest = {
   features: Record<string, FeatureOptions>;
   /** Fixed when the app was made. Left out of single-tenant apps. */
   multiTenant?: boolean;
+  /** Fixed when the app was made. It has no server, and so no feature but `web`. Left out of other apps. */
+  webOnly?: boolean;
   /** The commit of Defect that the app is up to date with. `defect update` starts from it. */
   version?: string;
 };

@@ -67,6 +67,7 @@ function optionsFor(manifest: AppManifest, dir: string): NewOptions {
     web: manifest.features.web ? (manifest.features.web.template ?? "tanstack") : "none",
     features: Object.keys(manifest.features).filter((name) => name !== "web"),
     multiTenant: manifest.multiTenant ?? false,
+    ...(manifest.webOnly ? { webOnly: true } : {}),
     ...(manifest.features.web?.style ? { style: manifest.features.web.style } : {}),
   };
 }
@@ -219,7 +220,7 @@ const list = (files: string[]): string[] => files.map((file) => `      ${file}`)
 
 /** What to tell the owner, once the update is merged. */
 export function report(app: string, from: string, to: string, result: Updated): string {
-  const { runtime, name } = readManifest(app);
+  const { runtime, name, webOnly } = readManifest(app);
   const run = runtime === "bun" ? "bun" : "pnpm";
   const checks = result.conflicts.some((path) => path.startsWith("checks/"));
   const steps = [
@@ -228,7 +229,7 @@ export function report(app: string, from: string, to: string, result: Updated): 
       : []),
     ...(checks ? ["defect lock"] : []),
     `${run} install`,
-    `${run} spec:generate`,
+    ...(webOnly ? [] : [`${run} spec:generate`]),
     // Building writes the route tree again. The type check fails on a page it does not list.
     ...(result.routes ? [`${run} run ${run === "bun" ? "--cwd" : "--dir"} apps/web build`] : []),
     `${run} quality:full`,

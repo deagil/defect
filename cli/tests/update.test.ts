@@ -112,6 +112,47 @@ for (const [name, more] of Object.entries(KINDS)) {
   });
 }
 
+/** The same, for an app without a server. */
+function makeOldSite(options: NewOptions): void {
+  scaffold(options);
+  edit(options.dir, "AGENTS.md", "\n", "\nAn older line.\n");
+  edit(options.dir, "apps/web/package.json", '"react": "', '"react": "0.0.1-');
+  appendFileSync(join(options.dir, "checks/scripts/quality.ts"), "// An older last line.\n");
+  writeLock(options.dir);
+}
+
+void describe("updating an app that is only a web app", () => {
+  const app = join(folder, "site");
+  let result: Updated;
+  let files: { updated: string; fresh: string };
+  beforeAll(() => {
+    const options: NewOptions = {
+      name: "site",
+      dir: app,
+      web: "tanstack",
+      runtime: "bun",
+      webOnly: true,
+      features: [],
+    };
+    makeOldSite(options);
+    commit(app);
+    result = mergeUpdate(app, NEW, makeOldSite);
+    const fresh = join(folder, "site-fresh");
+    scaffold({ ...options, dir: fresh });
+    files = { updated: listed(app), fresh: listed(fresh) };
+  });
+
+  void it("makes it the same as a new one", () => {
+    assert.equal(files.updated, files.fresh);
+    assert.equal(readManifest(app).webOnly, true);
+    assert.deepEqual(result.conflicts, []);
+  });
+
+  void it("leaves the server out of what to do next", () => {
+    assert.doesNotMatch(report(app, "a".repeat(40), NEW, result), /spec:generate/);
+  });
+});
+
 void describe("updating an app its owner edited", () => {
   let app = "";
   let result: Updated;

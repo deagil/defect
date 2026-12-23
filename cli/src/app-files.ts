@@ -29,7 +29,7 @@ const POSTGRES = `    services:
       DATABASE_URL: postgres://defect:defect@127.0.0.1:5432/defect
 `;
 
-function ciWorkflow(isBun: boolean): string {
+function ciWorkflow(isBun: boolean, webOnly: boolean): string {
   const run = isBun ? "bun run" : "pnpm";
   const setup = isBun
     ? `      - uses: actions/checkout@v4
@@ -74,7 +74,7 @@ ${setup}
     name: quality:full
     runs-on: ubuntu-latest
     timeout-minutes: 10
-${POSTGRES}    steps:
+${webOnly ? "" : POSTGRES}    steps:
 ${setup}
       - run: ${run} quality:full
 
@@ -210,29 +210,34 @@ function rootPackage(options: NewOptions): string {
   const isBun = options.runtime === "bun";
   const runner = isBun ? "bun" : "tsx";
   const api = (script: string) => inPackage(options.runtime, "server", script);
-  const { name, runtime, multiTenant = false } = options;
+  const { name, runtime, multiTenant = false, webOnly = false } = options;
   const context = { app: options.dir, manifest: { name, runtime, multiTenant, features: {} }, options: {} };
   // Those of every server feature, as with their files. Making the app then removes the ones it leaves out.
   const featureScripts = serverFeatures().map((each) => each.scripts?.(context));
+  const programs = webOnly
+    ? { dev: inPackage(runtime, "web", "dev"), build: inPackage(runtime, "web", "build") }
+    : {
+        dev: `${runner} scripts/dev.ts`,
+        "dev:server": api("dev"),
+        "dev:studio": api("db:studio"),
+        services: `${runner} scripts/dev.ts --services`,
+        start: api("start"),
+        "db:migrate": api("db:migrate"),
+        grant: api("grant"),
+        "spec:generate": api("spec:generate"),
+      };
   const manifest = {
     name: options.name,
     private: true,
     ...(isBun ? { workspaces: ["apps/*"] } : {}),
     type: "module",
     scripts: {
-      dev: `${runner} scripts/dev.ts`,
-      "dev:server": api("dev"),
-      "dev:studio": api("db:studio"),
-      services: `${runner} scripts/dev.ts --services`,
-      start: api("start"),
-      "db:migrate": api("db:migrate"),
-      grant: api("grant"),
-      "spec:generate": api("spec:generate"),
+      ...programs,
       format: isBun ? "bun fmt ." : "oxfmt .",
       "quality:fast": `${runner} checks/scripts/quality.ts fast`,
       "quality:full": `${runner} checks/scripts/quality.ts full`,
       prepare: `${runner} checks/scripts/install-hooks.ts`,
-      ...Object.assign({}, ...featureScripts),
+      ...(webOnly ? {} : Object.assign({}, ...featureScripts)),
     },
     devDependencies: {
       "@interfere/landmines": "0.4.0",
@@ -307,6 +312,36 @@ Make the \`required\` CI job a required check on \`main\`.
 `;
 }
 
+/** The README of an app that is only a web app. */
+function webOnlyReadme(options: NewOptions): string {
+  const run = options.runtime === "bun" ? "bun" : "pnpm";
+  const page = options.web === "next" ? "apps/web/app/page.tsx" : "apps/web/src/routes/index.tsx";
+  return `# ${options.name}
+
+A web app made with \`defect new --web-only\` (${options.web === "next" ? "Next.js" : "TanStack Start"}, runtime: ${options.runtime}). It has no server, database or sign-in from Defect.
+
+## Start
+
+1. Run \`${run} install\`.
+2. Run \`${run} dev\`, and open http://localhost:3000. The page is \`${page}\`.
+
+Add components with shadcn, in \`apps/web\`:
+
+\`\`\`sh
+${options.runtime === "bun" ? "bunx --bun" : "pnpm exec"} shadcn add dialog
+\`\`\`
+
+\`components/flow\` has a component for anything done in steps, such as onboarding. \`docs/SPEC.md\` shows how to use it.
+
+## Check your work
+
+- \`${run} quality:fast\` runs before every push.
+- \`${run} quality:full\` adds a second type check and the build. CI runs both.
+
+Make the \`required\` CI job a required check on \`main\`.
+`;
+}
+
 /** Files every app has that depend on its options, by path from the app root. */
 // Read by oxfmt and by bun fmt, so both runtimes format the same way.
 const FORMAT_CONFIG = `{
@@ -323,15 +358,20 @@ bun.lock
 
 export function appFiles(options: NewOptions): Record<string, string> {
   const isBun = options.runtime === "bun";
+  const { webOnly = false } = options;
   return {
     ".oxfmtrc.json": FORMAT_CONFIG,
     ".prettierignore": FORMAT_IGNORE,
-    [ENV_FILE]: envExample(options),
-    ".github/workflows/ci.yml": ciWorkflow(isBun),
+    ".github/workflows/ci.yml": ciWorkflow(isBun, webOnly),
     ".gitignore": GITIGNORE,
-    "README.md": readme(options),
-    [SERVICES_FILE]: compose(options),
-    "scripts/dev.ts": readFileSync(join(repoRoot, "cli/templates/app/dev.ts"), "utf8"),
+    "README.md": webOnly ? webOnlyReadme(options) : readme(options),
+    ...(webOnly
+      ? {}
+      : {
+          [ENV_FILE]: envExample(options),
+          [SERVICES_FILE]: compose(options),
+          "scripts/dev.ts": readFileSync(join(repoRoot, "cli/templates/app/dev.ts"), "utf8"),
+        }),
     "lefthook.yml": lefthook(isBun),
     "package.json": rootPackage(options),
     ...(isBun ? {} : { "pnpm-workspace.yaml": "packages:\n  - apps/*\n" }),
