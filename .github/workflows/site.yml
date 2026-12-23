@@ -5,7 +5,8 @@ name: site
 on:
   push:
     branches: [main]
-    paths: [site/**, cli/src/**, cli/templates/**, pnpm-lock.yaml, .github/workflows/site.yml]
+    paths:
+      [site/**, backends/effect/src/core/**, cli/src/**, cli/templates/**, pnpm-lock.yaml, .github/workflows/site.yml]
   workflow_dispatch:
 
 concurrency:

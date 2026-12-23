@@ -27,7 +27,7 @@ It is not published to npm yet, and has not run a real product. There is no Dock
 
 ## Start an app
 
-To pick what you want on a page and copy the finished command, open [deagil.github.io/defect](https://deagil.github.io/defect/). Or start in the terminal, in the folder where you keep your projects:
+To pick what you want on a page and copy the finished command, open [deagil.github.io/defect/create](https://deagil.github.io/defect/create/). Or start in the terminal, in the folder where you keep your projects:
 
 ```sh
 npx --allow-git=root github:deagil/defect new
@@ -274,15 +274,15 @@ With TanStack Start, two features add more:
 
 ## Working on Defect
 
-| Path               | What it is                                                                                                                               |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `backends/effect/` | The server every app starts from                                                                                                         |
-| `examples/effect/` | The invoice app, mostly copied from the backend                                                                                          |
-| `checks/`          | The checks copied into every app                                                                                                         |
-| `cli/`             | `defect new`, `add`, `remove`, `features` and `update`, and the web templates                                                            |
-| `site/`            | The page that builds a `defect new` command. `pnpm site` makes it, with the preview in `site/preview/`, and main puts it on GitHub Pages |
-| `.agents/skills/`  | Instructions for agents: `defect-core`, `backend-effect`, and others                                                                     |
-| `plugins/`         | Written recipes for billing and docs, not installable yet. The one for AI chat is older than the `assistant` feature                     |
+| Path               | What it is                                                                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backends/effect/` | The server every app starts from                                                                                                                                |
+| `examples/effect/` | The invoice app, mostly copied from the backend                                                                                                                 |
+| `checks/`          | The checks copied into every app                                                                                                                                |
+| `cli/`             | `defect new`, `add`, `remove`, `features` and `update`, and the web templates                                                                                   |
+| `site/`            | The home page, and the page that builds a `defect new` command. `pnpm site` makes both, with the preview in `site/preview/`, and main puts them on GitHub Pages |
+| `.agents/skills/`  | Instructions for agents: `defect-core`, `backend-effect`, and others                                                                                            |
+| `plugins/`         | Written recipes for billing and docs, not installable yet. The one for AI chat is older than the `assistant` feature                                            |
 
 Many files are copies. Change the source, never the copy:
 
