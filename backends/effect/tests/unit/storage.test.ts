@@ -21,7 +21,7 @@ const bucket = {
 
 describe("the settings for storage", () => {
   it("have a default in development", async () => {
-    expect((await read({ DSTACK_ENV: "development" })).url.hostname).toBe("localhost");
+    expect((await read({ DEFECT_ENV: "development" })).url.hostname).toBe("localhost");
   });
 
   it.each(Object.keys(bucket))("have none for %s anywhere else", async (name) => {
@@ -86,7 +86,7 @@ describe("deleting a file from storage", () => {
 });
 
 describe("the folder that stands in for a bucket in development", () => {
-  const folder = mkdtempSync(join(tmpdir(), "dstack-storage-"));
+  const folder = mkdtempSync(join(tmpdir(), "defect-storage-"));
   let server: Server;
   let settings: StorageSettings;
   let file: URL;

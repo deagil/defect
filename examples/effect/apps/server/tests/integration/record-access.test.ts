@@ -181,10 +181,10 @@ describe("access rules", () => {
       INSERT INTO staff VALUES ('s1', 'admin', 'c1', 'admin'), ('s2', 'staff', 'c1', 'staff');
       INSERT INTO pairing VALUES ('p1', 'mentor', 'former', 'c2', NULL), ('p2', 'former', 'mentor', 'c3', now());
       INSERT INTO note VALUES ('n1', 'c2', 'admin'), ('n2', 'c1', 'admin');
-      INSERT INTO dstack.permission VALUES ('companies.manage'), ('companies.export');
+      INSERT INTO defect.permission VALUES ('companies.manage'), ('companies.export');
     `);
     await pool.query(
-      "INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('office', 'companies.manage'), ('outsider', 'companies.export')",
+      "INSERT INTO defect.permission_grants (actor_id, permission) VALUES ('office', 'companies.manage'), ('outsider', 'companies.export')",
     );
     runtime = start();
   });

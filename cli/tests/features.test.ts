@@ -1,7 +1,16 @@
 // Run with: pnpm test:repo
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, before as beforeAll, describe, it } from "node:test";
@@ -12,7 +21,7 @@ import { switchOff, switchOn } from "../src/regions.js";
 import { scaffold } from "../src/scaffold.js";
 import { markNotes, notesFeature } from "./notes-feature.js";
 
-const folder = mkdtempSync(join(tmpdir(), "dstack-cli-"));
+const folder = mkdtempSync(join(tmpdir(), "defect-cli-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 /** Every file in the app and a hash of its contents, so two states can be compared. */
@@ -39,27 +48,27 @@ const make = (name: string, more: Partial<Parameters<typeof scaffold>[0]> = {}) 
 void describe("regions", () => {
   const source = [
     "a",
-    "  // dstack:feature x",
+    "  // defect:feature x",
     "  b",
-    "  // dstack:end x",
+    "  // defect:end x",
     "c",
-    "// dstack:feature x",
+    "// defect:feature x",
     "d",
-    "// dstack:end x",
+    "// defect:end x",
   ].join("\n");
 
   void it("switches a feature off and back on", () => {
     const off = switchOff(source, "x", "f.ts");
-    assert.equal(off, ["a", "  // dstack:feature x (off)", "c", "// dstack:feature x (off)"].join("\n"));
+    assert.equal(off, ["a", "  // defect:feature x (off)", "c", "// defect:feature x (off)"].join("\n"));
     assert.equal(switchOn(off, source, "x", "f.ts"), source);
   });
 
   void it("refuses markers that do not match the regions", () => {
     assert.throws(
-      () => switchOn("a\n// dstack:feature x (off)", source, "x", "f.ts"),
-      /1 .* markers where dstack has 2/,
+      () => switchOn("a\n// defect:feature x (off)", source, "x", "f.ts"),
+      /1 .* markers where Defect has 2/,
     );
-    assert.throws(() => switchOff("// dstack:feature x\n", "x", "f.ts"), /never closed/);
+    assert.throws(() => switchOff("// defect:feature x\n", "x", "f.ts"), /never closed/);
   });
 });
 
@@ -118,17 +127,18 @@ void describe("features", () => {
     const app = make("without", { features: ["docs"] });
     assert.deepEqual(Object.keys(readManifest(app).features), ["docs"]);
     const server = readFileSync(join(app, "apps/server/src/server.ts"), "utf8");
-    assert.match(server, /\/\/ dstack:feature mcp \(off\)/);
+    assert.match(server, /\/\/ defect:feature mcp \(off\)/);
     assert.doesNotMatch(server, /mcp\.js/);
     const pkg = readFileSync(join(app, "apps/server/package.json"), "utf8");
     assert.doesNotMatch(pkg, /modelcontextprotocol/);
   });
 
-  void it("refuses an app on the classic backend, whose files are not here", () => {
-    const app = make("old-classic");
-    const path = join(app, "dstack.json");
-    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), backend: "classic" }));
-    assert.throws(() => addFeature(app, "workflows"), /classic branch/);
+  void it("refuses an app from when Defect was called dstack, and changes nothing", () => {
+    const app = make("old-name");
+    renameSync(join(app, "defect.json"), join(app, "dstack.json"));
+    assert.throws(() => addFeature(app, "workflows"), /was made with dstack.*\n.* new$/);
+    assert.throws(() => removeFeature(app, "docs"), /was made with dstack/);
+    assert.ok(existsSync(join(app, "apps/server/src/surfaces/docs-page.ts")));
   });
 
   void it("refuses to remove a feature that other code still imports", () => {
@@ -209,7 +219,7 @@ void describe("a feature that brings everything a feature can", () => {
     const app = make("older");
     markNotes(app);
     for (const file of [".env.example", "compose.yaml"]) {
-      const text = read(app, file).replaceAll(/^ *# dstack:feature (notes|reminders) \(off\)\n/gm, "");
+      const text = read(app, file).replaceAll(/^ *# defect:feature (notes|reminders) \(off\)\n/gm, "");
       assert.doesNotMatch(text, /notes/);
       writeFileSync(join(app, file), text);
     }

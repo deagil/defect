@@ -32,7 +32,7 @@ type Through =
 const wrong = (message: string) => Config.fail(new SourceError({ message }));
 
 const settings = Config.all({
-  environment: optional("DSTACK_ENV"),
+  environment: optional("DEFECT_ENV"),
   from: optional("EMAIL_FROM"),
   resendKey: optional("RESEND_API_KEY"),
   resendUrl: optional("RESEND_URL"),
@@ -49,7 +49,7 @@ const settings = Config.all({
       return Config.succeed({ through: "resend", url, key: found.resendKey.value, from });
     }
     // Anyone who can reach Mailpit or the log can read every email, so both are for development only.
-    if (!development) return wrong("RESEND_API_KEY is required, unless DSTACK_ENV is development");
+    if (!development) return wrong("RESEND_API_KEY is required, unless DEFECT_ENV is development");
     if (Option.isNone(found.mailpitUrl)) return Config.succeed({ through: "log" });
     const { name = "", named, bare = "" } = sender;
     const url = found.mailpitUrl.value.replace(/\/$/, "");
@@ -88,7 +88,7 @@ export const Email = defineIntegration("email", settings, {
       const response = yield* HttpClientRequest.post(`${through.url}/emails`).pipe(
         HttpClientRequest.bearerToken(through.key),
         // Resend remembers a key for a day, and answers a repeat without sending again.
-        HttpClientRequest.setHeaders({ "idempotency-key": idempotencyKey, "user-agent": "dstack" }),
+        HttpClientRequest.setHeaders({ "idempotency-key": idempotencyKey, "user-agent": "defect" }),
         HttpClientRequest.bodyJson({ from: through.from, to: [to], subject, html, text }),
         Effect.flatMap(client.execute),
       );

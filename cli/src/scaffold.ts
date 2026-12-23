@@ -7,13 +7,13 @@ import { writeLock } from "./checks-lock.js";
 import { addFeature, removeFeature, writeManifest } from "./change-feature.js";
 import { features, withRequired } from "./features/index.js";
 import { editPackage } from "./package-json.js";
-import { INSIDE_DSTACK, isInDstack, repoRoot } from "./place.js";
+import { INSIDE_DEFECT, isInDefect, repoRoot } from "./place.js";
 import type { NewOptions } from "./index.js";
 import { applyTenancy } from "./tenancy.js";
 import { currentVersion } from "./versions.js";
 
 const SKIP = new Set(["node_modules", "dist", ".next", ".output", ".tanstack"]);
-const TEMPLATE_NAME = "dstack-app";
+const TEMPLATE_NAME = "defect-app";
 
 function copy(from: string, to: string): void {
   cpSync(join(repoRoot, from), to, { recursive: true, filter: (source) => !SKIP.has(basename(source)) });
@@ -59,15 +59,15 @@ function writeServer(target: string, options: NewOptions): void {
 
 export function scaffold(options: NewOptions): void {
   const target = resolve(options.dir);
-  if (isInDstack(target)) throw new Error(INSIDE_DSTACK);
+  if (isInDefect(target)) throw new Error(INSIDE_DEFECT);
   if (existsSync(target)) throw new Error(`${target} already exists`);
 
   writeServer(target, options);
   copy("checks", join(target, "checks"));
-  // VISION.md explains why dstack exists, so it stays in the dstack repository.
+  // VISION.md explains why Defect exists, so it stays in the Defect repository.
   copy("AGENTS.md", join(target, "AGENTS.md"));
   copy("docs/SPEC.md", join(target, "docs/SPEC.md"));
-  for (const skill of ["dstack-core", "fast-ci-checks", "backend-effect"])
+  for (const skill of ["defect-core", "fast-ci-checks", "backend-effect"])
     copy(join(".agents/skills", skill), join(target, ".agents/skills", skill));
 
   for (const [path, contents] of Object.entries(appFiles(options))) {
@@ -85,7 +85,7 @@ export function scaffold(options: NewOptions): void {
   ]);
 
   // The backend was copied whole, so the app starts with every server feature. Features are then
-  // removed and added the way `dstack remove` and `dstack add` do it, so there is one mechanism.
+  // removed and added the way `defect remove` and `defect add` do it, so there is one mechanism.
   const serverFeatures = features.filter((feature) => feature.name !== "web").map((feature) => feature.name);
   const version = currentVersion();
   writeManifest(target, {

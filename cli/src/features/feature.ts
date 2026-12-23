@@ -15,13 +15,13 @@ export type AppManifest = {
   features: Record<string, FeatureOptions>;
   /** Fixed when the app was made. Left out of single-tenant apps. */
   multiTenant?: boolean;
-  /** The commit of dstack that the app is up to date with. `dstack update` starts from it. */
+  /** The commit of Defect that the app is up to date with. `defect update` starts from it. */
   version?: string;
 };
 
 export type Context = { app: string; manifest: AppManifest; options: FeatureOptions };
 export type Copy = { from: string; to: string };
-/** Where a region comes from: a file in this repository, or text dstack writes itself. */
+/** Where a region comes from: a file in this repository, or text Defect writes itself. */
 export type RegionSource = Copy | { to: string; text: string };
 
 /**
@@ -31,10 +31,10 @@ export type RegionSource = Copy | { to: string; text: string };
  *   `src/db/files-schema.ts`, and has a region in the list that names it, `src/actions/index.ts` or
  *   `src/db/schema.ts`.
  * - The migration for a table goes in a folder named after the feature, `src/db/migrations/<name>/`,
- *   numbered from 0001. It may refer to dstack's tables, but not to another feature's.
+ *   numbered from 0001. It may refer to Defect's tables, but not to another feature's.
  * - A setting is described in `env`. If it must be right for the server to start, read it in a region of
  *   `src/env.ts`. Someone who adds the feature has no value for it yet, so prefer a default that works
- *   while `DSTACK_ENV` is `development`. If there is none, give the servers that the tests start a value,
+ *   while `DEFECT_ENV` is `development`. If there is none, give the servers that the tests start a value,
  *   in a region of `tests/support/server.ts`.
  *
  * The example keeps every feature, so its own `actions/index.ts` and `db/schema.ts` need the regions too.
@@ -44,13 +44,13 @@ export type Feature = {
   /** What to call it when asking someone whether they want it. */
   title: string;
   summary: string;
-  /** Part of `dstack new` unless left out with `--without`. */
+  /** Part of `defect new` unless left out with `--without`. */
   onByDefault: boolean;
   /** Features it does not work without. Adding it adds them, and they cannot be removed before it. */
   requires?: string[];
   /** Files and folders the feature owns outright: repository path, app path. */
   files: (context: Context) => Copy[];
-  /** App files holding `// dstack:feature <name>` (or `#`) regions, and where the regions come from. */
+  /** App files holding `// defect:feature <name>` (or `#`) regions, and where the regions come from. */
   regions?: (context: Context) => RegionSource[];
   /** Its settings, as lines of .env.example. */
   env?: (context: Context) => string;

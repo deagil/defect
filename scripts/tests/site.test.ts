@@ -17,7 +17,7 @@ const sets = Array.from({ length: 2 ** names.length }, (_, bits) =>
 ).filter((set) => withRequired(set).length === set.length);
 
 void describe("the page that builds a command", () => {
-  void it("writes the command that dstack itself would, for every choice", () => {
+  void it("writes the command that Defect itself would, for every choice", () => {
     for (const web of webs) {
       for (const runtime of runtimes) {
         for (const multiTenant of [false, true]) {

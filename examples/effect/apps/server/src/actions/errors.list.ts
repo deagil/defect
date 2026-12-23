@@ -42,7 +42,7 @@ export const errorsList = defineAction({
   description:
     "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. " +
     "Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each " +
-    "occurrence's requestId matches dstack.action_log.request_id, and traceId the trace. A group whose error " +
+    "occurrence's requestId matches defect.action_log.request_id, and traceId the trace. A group whose error " +
     "happens again moves to the first page.",
   input: Schema.Struct({
     fingerprint: Schema.optionalKey(Schema.String),

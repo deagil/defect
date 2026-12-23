@@ -22,7 +22,7 @@ export type ErrorReport = {
 let target: pg.Pool | undefined;
 
 /**
- * Sends error reports to `dstack.error_log` through this pool, outside any transaction, so a
+ * Sends error reports to `defect.error_log` through this pool, outside any transaction, so a
  * rollback keeps them. Without it, and whenever the insert fails, they are only logged.
  * @public The server calls this at boot, and tests that read the error log call it too.
  */
@@ -57,7 +57,7 @@ function scrub(text: string, secrets: readonly string[]): string {
   return clean;
 }
 
-/** Records an error in `dstack.error_log` and the JSON log. Never throws. */
+/** Records an error in `defect.error_log` and the JSON log. Never throws. */
 export async function reportError(report: ErrorReport): Promise<void> {
   // Short values would match too much unrelated text, and cannot be told apart from it anyway.
   // Longest first, so a value that contains another is replaced whole.
@@ -100,7 +100,7 @@ export async function reportError(report: ErrorReport): Promise<void> {
     };
     const slots = Object.keys(row).map((_, index) => `$${index + 1}`);
     await target.query(
-      `INSERT INTO dstack.error_log (${Object.keys(row).join(", ")}) VALUES (${slots.join(", ")})`,
+      `INSERT INTO defect.error_log (${Object.keys(row).join(", ")}) VALUES (${slots.join(", ")})`,
       Object.values(row),
     );
   } catch (cause) {

@@ -1,6 +1,6 @@
 # Agent operating manual
 
-This file is the operating manual for coding agents in a dstack repository or a generated dstack app. Read `docs/SPEC.md` for laws. When this file and a check disagree, the check wins.
+This file is the operating manual for coding agents in a Defect repository or a generated Defect app. Read `docs/SPEC.md` for laws. When this file and a check disagree, the check wins.
 
 ## Before you edit
 
@@ -14,17 +14,17 @@ This file is the operating manual for coding agents in a dstack repository or a 
 - Who can see or change a table's records and fields: `defineAccess` in `apps/server/src/access/`, added to `access/index.ts`. See SPEC section 2.
 - Logic that several actions share: a service in `apps/server/src/services/`, merged into `ServicesLive` in `services/index.ts`.
 - New outbound vendor: `apps/server/src/integrations/<vendor>.ts`, with `defineIntegration`, then add its layer to `IntegrationsLive` in `integrations/index.ts`. Each method has a deadline and a key built from its input. Call it from a workflow step, never from an action.
-- Durable or multi-step work: `apps/server/src/workflows/`, then add it to `workflows/index.ts` and save a history. Run `npx --allow-git=root github:deagil/stack add workflows` first if the app has no `workflows/` folder.
+- Durable or multi-step work: `apps/server/src/workflows/`, then add it to `workflows/index.ts` and save a history. Run `npx --allow-git=root github:deagil/defect add workflows` first if the app has no `workflows/` folder.
 - New webhook: an entry in `apps/server/src/surfaces/webhook-sources.ts`.
 - New protocol: `apps/server/src/surfaces/`. Call the action runner. Put no business rule there.
-- New table: `apps/server/src/db/schema.ts` and the next numbered file in `db/migrations/`. A test compares the two. The folders in there belong to dstack and its features.
+- New table: `apps/server/src/db/schema.ts` and the next numbered file in `db/migrations/`. A test compares the two. The folders in there belong to Defect and its features.
 - UI: `apps/web/`. Use the generated client and TanStack Query.
 
 Do not hand-edit `apps/server/src/generated/`. Do not edit a migration that has been applied.
 
-Code between `// dstack:feature NAME` and `// dstack:end NAME` belongs to a feature, and `dstack add` or `dstack remove` replaces it whole. Put your own code outside these regions, and keep the `// dstack:feature NAME (off)` markers. `dstack.json` lists the app's features.
+Code between `// defect:feature NAME` and `// defect:end NAME` belongs to a feature, and `defect add` or `defect remove` replaces it whole. Put your own code outside these regions, and keep the `// defect:feature NAME (off)` markers. `defect.json` lists the app's features.
 
-To bring in dstack's own fixes, commit everything and run `npx --allow-git=root github:deagil/stack update`. Settle the conflicts it names, keeping both sides where they do not contradict each other. SPEC section 7 has the rules.
+To bring in Defect's own fixes, commit everything and run `npx --allow-git=root github:deagil/defect update`. Settle the conflicts it names, keeping both sides where they do not contradict each other. SPEC section 7 has the rules.
 
 ## Commands
 
@@ -51,9 +51,10 @@ pnpm format         # oxfmt, or bun fmt on bun; the pre-commit hook runs it on s
 - Give every action an `access`. Use a rule of the record it is about if the table has rules, and otherwise a permission of its own.
 - Never rename, remove or reorder the steps of a deployed workflow. Give the new version a new name, and keep every saved history passing.
 - Do not add `oxlint-disable` without a reason on the line above.
+- Write "unexpected error" for a crash, not "defect". Defect is the name of the framework, and Effect's word for a crash.
 - Do not skip hooks with `--no-verify`.
 - Do not weaken a check to make a change pass. Fix the change.
-- In an app, do not edit `checks/`. Its files are locked by `checks/lock.json`, and `quality:fast` fails if one changes. A change to a check belongs in dstack, or goes through `dstack lock` with the reason in the pull request.
+- In an app, do not edit `checks/`. Its files are locked by `checks/lock.json`, and `quality:fast` fails if one changes. A change to a check belongs in Defect, or goes through `defect lock` with the reason in the pull request.
 
 ## Done
 

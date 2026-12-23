@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { editPackage, sorted } from "../package-json.js";
 import { type Feature, inPackage } from "./feature.js";
 
-const TEMPLATE_NAME = "dstack-app";
+const TEMPLATE_NAME = "defect-app";
 
 export const web: Feature = {
   name: "web",

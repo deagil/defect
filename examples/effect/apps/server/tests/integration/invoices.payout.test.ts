@@ -6,18 +6,18 @@ import { accessRules } from "../../src/access/index.js";
 import { actions } from "../../src/actions/index.js";
 import { declaredPermissions, syncAccess } from "../../src/core/access.js";
 import { installErrorLog } from "../../src/core/errors.js";
-// dstack:feature email
+// defect:feature email
 import { Outbox } from "../../src/core/outbox.js";
-// dstack:end email
+// defect:end email
 import { attempt } from "../../src/core/ports.js";
 import { runAction } from "../../src/core/runner.js";
 import { appActions } from "../../src/core/workflow.js";
 import { workflowEngineLayer } from "../../src/core/workflow-engine.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
-// dstack:feature email
+// defect:feature email
 import { Email } from "../../src/integrations/email.js";
-// dstack:end email
+// defect:end email
 import { CardDeclined, Payments } from "../../src/integrations/payments.js";
 import { Storage } from "../../src/integrations/storage.js";
 import { ServicesLive } from "../../src/services/index.js";
@@ -84,10 +84,10 @@ const start = (url: string) =>
       Layer.provide(appActions(actions)),
       Layer.provideMerge(workflowEngineLayer({ secret: "payout-test-secret-that-is-long-enough" })),
       Layer.provide(Layer.merge(provider.layer, Storage.fake({}))),
-      // dstack:feature email
+      // defect:feature email
       Layer.provide(Email.fake({})),
       Layer.provide(Outbox.layer("payout-test-secret", "http://localhost")),
-      // dstack:end email
+      // defect:end email
       Layer.provideMerge(ServicesLive),
       Layer.provideMerge(databaseLayer(url)),
     ),
@@ -113,7 +113,7 @@ describe("paying an approved invoice", () => {
   }, 60_000);
   beforeEach(async () => {
     provider.reset();
-    await pool.query("TRUNCATE dstack.error_log");
+    await pool.query("TRUNCATE defect.error_log");
   });
   afterAll(async () => {
     await runtime.dispose();
@@ -146,7 +146,7 @@ describe("paying an approved invoice", () => {
     });
   const errors = async () => {
     const { rows } = await pool.query<{ source: string; message: string }>(
-      "SELECT source, message FROM dstack.error_log WHERE source = 'integration'",
+      "SELECT source, message FROM defect.error_log WHERE source = 'integration'",
     );
     return rows;
   };
@@ -167,7 +167,7 @@ describe("paying an approved invoice", () => {
     expect([provider.keys.length, provider.charges.size]).toEqual([1, 0]);
     expect(await stepsOf(pool, id)).toEqual(["charge", "action:invoices.recordProblem"]);
     // A decline is the provider's answer, not an error of the app.
-    expect((await pool.query("SELECT 1 FROM dstack.error_log")).rowCount).toBe(0);
+    expect((await pool.query("SELECT 1 FROM defect.error_log")).rowCount).toBe(0);
   });
 
   it("refunds the charge if the invoice is cancelled while it is being taken", async () => {

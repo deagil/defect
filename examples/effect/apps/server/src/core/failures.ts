@@ -52,7 +52,7 @@ const standard: readonly { type: ErrorClass; code: ErrorCode }[] = [
   { type: InvalidInput, code: "invalid_input" },
 ];
 
-/** The name callers see: `not_found` and the like for dstack's own errors, and the class's tag for an app's. */
+/** The name callers see: `not_found` and the like for Defect's own errors, and the class's tag for an app's. */
 function errorCode(type: ErrorClass): string {
   return standard.find((each) => each.type === type)?.code ?? errorTag(type);
 }

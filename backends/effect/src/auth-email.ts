@@ -46,12 +46,12 @@ export function authEmails(): { emails: AuthEmails; layer: Layer.Layer<never, ne
       }
       const outbox = yield* Outbox;
       const input = { id, sealed: outbox.seal(id, { to, ...compose(outbox.site) }) };
-      // dstack:multi-tenant
+      // defect:multi-tenant
       return yield* sendEmail.start(input, null);
-      // dstack:end multi-tenant
-      // dstack:single-tenant
+      // defect:end multi-tenant
+      // defect:single-tenant
       // return yield* sendEmail.start(input);
-      // dstack:end single-tenant
+      // defect:end single-tenant
     });
     try {
       await Effect.runPromiseWith(await running.promise)(start);

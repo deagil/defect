@@ -102,7 +102,7 @@ const byHand = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(HttpServer.layerServices),
 );
 
-const payer = () => ({ "x-dstack-actor": "payer", "idempotency-key": crypto.randomUUID() });
+const payer = () => ({ "x-defect-actor": "payer", "idempotency-key": crypto.randomUUID() });
 
 describe("routes made from actions", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
@@ -142,8 +142,8 @@ describe("routes made from actions", () => {
       `INSERT INTO auth."user" (id, name, email, email_verified, created_at, updated_at)
        VALUES ('payer', 'payer', 'payer@example.com', true, now(), now())`,
     );
-    await pool.query("INSERT INTO dstack.permission VALUES ('bills.pay')");
-    await pool.query("INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('payer', 'bills.pay')");
+    await pool.query("INSERT INTO defect.permission VALUES ('bills.pay')");
+    await pool.query("INSERT INTO defect.permission_grants (actor_id, permission) VALUES ('payer', 'bills.pay')");
     made = serve();
   });
   afterAll(async () => {
@@ -206,11 +206,11 @@ describe("routes made from actions", () => {
 
   it("asks for a sign-in, a permission and an idempotency key", async () => {
     expect(await send("POST", "/bills/b1/pay", { "idempotency-key": "k" }, "{broken")).toMatchObject({ status: 401 });
-    expect(await send("POST", "/bills/b1/pay", { "x-dstack-actor": "payer" })).toMatchObject({
+    expect(await send("POST", "/bills/b1/pay", { "x-defect-actor": "payer" })).toMatchObject({
       status: 400,
       body: { error: { code: "idempotency_required" } },
     });
-    await pool.query("DELETE FROM dstack.permission_grants");
+    await pool.query("DELETE FROM defect.permission_grants");
     expect(await send("POST", "/bills/b1/pay", payer())).toMatchObject({ status: 403 });
   });
 

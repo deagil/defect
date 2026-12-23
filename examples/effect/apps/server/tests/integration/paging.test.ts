@@ -1,8 +1,8 @@
 import { integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { Effect, Layer, ManagedRuntime, Schema } from "effect";
-// dstack:feature workflows
+// defect:feature workflows
 import { WorkflowEngine } from "effect/workflow";
-// dstack:end workflows
+// defect:end workflows
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
 import { ReadDb } from "../../src/core/context.js";
@@ -118,9 +118,9 @@ describe("lists in pages", () => {
     ManagedRuntime.make(
       Layer.mergeAll(
         databaseLayer(database.url),
-        // dstack:feature workflows
+        // defect:feature workflows
         WorkflowEngine.layerMemory,
-        // dstack:end workflows
+        // defect:end workflows
       ),
     );
   let runtime: ReturnType<typeof start>;

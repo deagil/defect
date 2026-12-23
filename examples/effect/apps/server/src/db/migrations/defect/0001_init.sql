@@ -1,8 +1,8 @@
 CREATE SCHEMA IF NOT EXISTS auth;
-CREATE SCHEMA IF NOT EXISTS dstack;
+CREATE SCHEMA IF NOT EXISTS defect;
 
 -- App tables live in public. The default search path starts with "$user", so a role named
--- dstack would otherwise create and read them in the dstack schema.
+-- defect would otherwise create and read them in the defect schema.
 DO $$ BEGIN
   EXECUTE format('ALTER DATABASE %I SET search_path = public', current_database());
 END $$;
@@ -207,7 +207,7 @@ CREATE TABLE auth.oauth_client_assertion (
   expires_at timestamptz NOT NULL
 );
 
-CREATE TABLE dstack.action_log (
+CREATE TABLE defect.action_log (
   id uuid PRIMARY KEY,
   created_at timestamptz NOT NULL,
   action text NOT NULL,
@@ -226,36 +226,36 @@ CREATE TABLE dstack.action_log (
   idempotency_key text,
   request_id text NOT NULL
 );
-CREATE INDEX action_log_created_at_idx ON dstack.action_log (created_at);
-CREATE INDEX action_log_actor_idx ON dstack.action_log (actor_id, created_at);
-CREATE INDEX action_log_request_idx ON dstack.action_log (request_id);
-CREATE INDEX action_log_via_ref_idx ON dstack.action_log (via_ref);
+CREATE INDEX action_log_created_at_idx ON defect.action_log (created_at);
+CREATE INDEX action_log_actor_idx ON defect.action_log (actor_id, created_at);
+CREATE INDEX action_log_request_idx ON defect.action_log (request_id);
+CREATE INDEX action_log_via_ref_idx ON defect.action_log (via_ref);
 
-CREATE TABLE dstack.change_log (
+CREATE TABLE defect.change_log (
   id uuid PRIMARY KEY,
   created_at timestamptz NOT NULL,
-  action_log_id uuid REFERENCES dstack.action_log(id) ON DELETE SET NULL,
+  action_log_id uuid REFERENCES defect.action_log(id) ON DELETE SET NULL,
   record_table text NOT NULL,
   record_id text NOT NULL,
   op text NOT NULL CONSTRAINT change_log_op_check CHECK (op IN ('insert', 'update', 'delete')),
   before jsonb,
   after jsonb
 );
-CREATE INDEX change_log_record_idx ON dstack.change_log (record_table, record_id);
-CREATE INDEX change_log_action_log_idx ON dstack.change_log (action_log_id);
+CREATE INDEX change_log_record_idx ON defect.change_log (record_table, record_id);
+CREATE INDEX change_log_action_log_idx ON defect.change_log (action_log_id);
 
-CREATE TABLE dstack.event_log (
+CREATE TABLE defect.event_log (
   id uuid PRIMARY KEY,
   seq bigint GENERATED ALWAYS AS IDENTITY NOT NULL UNIQUE,
   created_at timestamptz NOT NULL,
-  action_log_id uuid REFERENCES dstack.action_log(id) ON DELETE SET NULL,
+  action_log_id uuid REFERENCES defect.action_log(id) ON DELETE SET NULL,
   name text NOT NULL,
   payload jsonb
 );
-CREATE INDEX event_log_action_log_idx ON dstack.event_log (action_log_id);
-CREATE INDEX event_log_name_idx ON dstack.event_log (name);
+CREATE INDEX event_log_action_log_idx ON defect.event_log (action_log_id);
+CREATE INDEX event_log_name_idx ON defect.event_log (name);
 
-CREATE TABLE dstack.error_log (
+CREATE TABLE defect.error_log (
   id uuid PRIMARY KEY,
   created_at timestamptz NOT NULL,
   source text NOT NULL CONSTRAINT error_log_source_check
@@ -269,12 +269,12 @@ CREATE TABLE dstack.error_log (
   stack text,
   context jsonb
 );
-CREATE INDEX error_log_created_at_idx ON dstack.error_log (created_at);
-CREATE INDEX error_log_fingerprint_idx ON dstack.error_log (fingerprint, created_at);
-CREATE INDEX error_log_request_idx ON dstack.error_log (request_id);
+CREATE INDEX error_log_created_at_idx ON defect.error_log (created_at);
+CREATE INDEX error_log_fingerprint_idx ON defect.error_log (fingerprint, created_at);
+CREATE INDEX error_log_request_idx ON defect.error_log (request_id);
 
 -- Each kind of error once: the same type thrown from the same place.
-CREATE VIEW dstack.error_groups AS
+CREATE VIEW defect.error_groups AS
 SELECT fingerprint,
        (array_agg(error_type ORDER BY created_at DESC))[1] AS error_type,
        (array_agg(source ORDER BY created_at DESC))[1] AS source,
@@ -282,19 +282,19 @@ SELECT fingerprint,
        count(*)::integer AS count,
        min(created_at) AS first_seen,
        max(created_at) AS last_seen
-  FROM dstack.error_log
+  FROM defect.error_log
  GROUP BY fingerprint;
 
-CREATE TABLE dstack.workflow_runs (
+CREATE TABLE defect.workflow_runs (
   run_id text PRIMARY KEY,
   workflow text NOT NULL,
   actor_id text REFERENCES auth."user"(id) ON DELETE SET NULL,
-  action_log_id uuid REFERENCES dstack.action_log(id) ON DELETE SET NULL,
+  action_log_id uuid REFERENCES defect.action_log(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL
 );
-CREATE INDEX workflow_runs_created_at_idx ON dstack.workflow_runs (created_at);
+CREATE INDEX workflow_runs_created_at_idx ON defect.workflow_runs (created_at);
 
-CREATE TABLE dstack.idempotency_keys (
+CREATE TABLE defect.idempotency_keys (
   actor_id text NOT NULL,
   action text NOT NULL,
   key text NOT NULL,
@@ -303,15 +303,15 @@ CREATE TABLE dstack.idempotency_keys (
   created_at timestamptz NOT NULL,
   PRIMARY KEY (actor_id, action, key)
 );
-CREATE INDEX idempotency_keys_created_at_idx ON dstack.idempotency_keys (created_at);
+CREATE INDEX idempotency_keys_created_at_idx ON defect.idempotency_keys (created_at);
 
 -- Every permission the actions declare. The server refreshes this list when it starts.
-CREATE TABLE dstack.permission (
+CREATE TABLE defect.permission (
   name text PRIMARY KEY
 );
 
 -- Roles hold permissions, and people hold roles. A managed role's permissions follow the code.
-CREATE TABLE dstack.role (
+CREATE TABLE defect.role (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL,
   description text NOT NULL DEFAULT '',
@@ -320,26 +320,26 @@ CREATE TABLE dstack.role (
   CONSTRAINT role_name_key UNIQUE (name)
 );
 
-CREATE TABLE dstack.role_permission (
-  role_id uuid NOT NULL REFERENCES dstack.role(id) ON DELETE CASCADE,
+CREATE TABLE defect.role_permission (
+  role_id uuid NOT NULL REFERENCES defect.role(id) ON DELETE CASCADE,
   -- A permission still held by a role cannot be dropped from the list.
-  permission text NOT NULL REFERENCES dstack.permission(name),
+  permission text NOT NULL REFERENCES defect.permission(name),
   PRIMARY KEY (role_id, permission)
 );
-CREATE INDEX role_permission_permission_idx ON dstack.role_permission (permission);
+CREATE INDEX role_permission_permission_idx ON defect.role_permission (permission);
 
-CREATE TABLE dstack.user_role (
+CREATE TABLE defect.user_role (
   user_id text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE,
-  role_id uuid NOT NULL REFERENCES dstack.role(id) ON DELETE CASCADE,
+  role_id uuid NOT NULL REFERENCES defect.role(id) ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, role_id)
 );
-CREATE INDEX user_role_role_id_idx ON dstack.user_role (role_id);
+CREATE INDEX user_role_role_id_idx ON defect.user_role (role_id);
 
 -- A permission given to one person directly, for exceptions. Roles are the usual way.
-CREATE TABLE dstack.permission_grants (
+CREATE TABLE defect.permission_grants (
   actor_id text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE,
-  permission text NOT NULL REFERENCES dstack.permission(name),
+  permission text NOT NULL REFERENCES defect.permission(name),
   PRIMARY KEY (actor_id, permission)
 );
-CREATE INDEX permission_grants_permission_idx ON dstack.permission_grants (permission);
+CREATE INDEX permission_grants_permission_idx ON defect.permission_grants (permission);

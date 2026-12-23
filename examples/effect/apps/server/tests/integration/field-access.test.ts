@@ -263,16 +263,16 @@ describe("rules for fields", () => {
         mrr integer NOT NULL, bank_details text NOT NULL, created_by text);
       CREATE TABLE firm_staff (id text PRIMARY KEY, person_id text, firm_id text, role text NOT NULL);
       CREATE TABLE visit (id text PRIMARY KEY, firm_id text);
-      INSERT INTO dstack.permission VALUES ('firms.manage'), ('firms.export');
+      INSERT INTO defect.permission VALUES ('firms.manage'), ('firms.export');
     `);
     await pool.query(
-      "INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('office', 'firms.manage'), ('exporter', 'firms.export')",
+      "INSERT INTO defect.permission_grants (actor_id, permission) VALUES ('office', 'firms.manage'), ('exporter', 'firms.export')",
     );
     installErrorLog(pool);
     runtime = start();
   });
   beforeEach(async () => {
-    await pool.query("TRUNCATE firm, firm_staff, visit, dstack.change_log, dstack.error_log");
+    await pool.query("TRUNCATE firm, firm_staff, visit, defect.change_log, defect.error_log");
     await pool.query(`
       INSERT INTO firm VALUES ('f1', 'One', NULL, 'live', 10, 'bank-f1', 'x'), ('f2', 'Two', 'two.com', 'live', 30, 'bank-f2', 'x'),
         ('f3', 'Three', NULL, 'public', 20, 'bank-f3', 'x');
@@ -352,7 +352,7 @@ describe("rules for fields", () => {
     "refuses to leak through a %s",
     async (name) => {
       expect(await call(`leak.${name}`, "admin")).toMatchObject({ ok: false, error: { code: "internal" } });
-      const { rows } = await pool.query<{ message: string }>("SELECT message FROM dstack.error_log");
+      const { rows } = await pool.query<{ message: string }>("SELECT message FROM defect.error_log");
       expect(rows).toHaveLength(1);
       expect(rows[0]?.message).toMatch(/hidden from some people|has access rules/);
     },

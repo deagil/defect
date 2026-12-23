@@ -10,7 +10,7 @@ import { repoRoot } from "../src/place.js";
 import { scaffold } from "../src/scaffold.js";
 import { MULTI_TENANT_FILES, resolveTenancy } from "../src/tenancy.js";
 
-const folder = mkdtempSync(join(tmpdir(), "dstack-tenancy-"));
+const folder = mkdtempSync(join(tmpdir(), "defect-tenancy-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const make = (name: string, multiTenant: boolean) => {
@@ -34,14 +34,14 @@ void describe("resolveTenancy", () => {
   const source = [
     "a",
     "",
-    "  // dstack:multi-tenant",
+    "  // defect:multi-tenant",
     "  const x = byOrg();",
-    "  // dstack:end multi-tenant",
+    "  // defect:end multi-tenant",
     "",
-    "  // dstack:single-tenant",
+    "  // defect:single-tenant",
     "  // const x = all();",
     "  //   .more();",
-    "  // dstack:end single-tenant",
+    "  // defect:end single-tenant",
     "}",
   ].join("\n");
 
@@ -54,24 +54,24 @@ void describe("resolveTenancy", () => {
   });
 
   void it("reads SQL and Markdown markers", () => {
-    const sql = "-- dstack:single-tenant\n-- PRIMARY KEY (id)\n-- dstack:end single-tenant";
+    const sql = "-- defect:single-tenant\n-- PRIMARY KEY (id)\n-- defect:end single-tenant";
     assert.equal(resolveTenancy(sql, false, "f.sql"), "PRIMARY KEY (id)");
-    const md = "<!-- dstack:single-tenant -->\n- one\n<!-- dstack:end single-tenant -->";
+    const md = "<!-- defect:single-tenant -->\n- one\n<!-- defect:end single-tenant -->";
     assert.equal(resolveTenancy(md, false, "f.md"), "- one");
   });
 
   void it("refuses markers that do not match, and single-tenant code that is not a comment", () => {
-    assert.throws(() => resolveTenancy("// dstack:multi-tenant\nx", true, "f.ts"), /never closed/);
+    assert.throws(() => resolveTenancy("// defect:multi-tenant\nx", true, "f.ts"), /never closed/);
     assert.throws(
-      () => resolveTenancy("x // dstack:multi-tenant\n// dstack:end multi-tenant", true, "f.ts"),
+      () => resolveTenancy("x // defect:multi-tenant\n// defect:end multi-tenant", true, "f.ts"),
       /without/,
     );
-    const bare = "// dstack:single-tenant\nconst x = 1;\n// dstack:end single-tenant";
+    const bare = "// defect:single-tenant\nconst x = 1;\n// defect:end single-tenant";
     assert.throws(() => resolveTenancy(bare, false, "f.ts"), /f\.ts:2: .* written as comments/);
   });
 });
 
-void describe("dstack new --multi-tenant", () => {
+void describe("defect new --multi-tenant", () => {
   void it("leaves nothing of it in a single-tenant app", () => {
     const app = make("single", false);
     assert.deepEqual(search(app, /org_?id|organi[sz]ation|tenan(t|cy)/i), []);
@@ -86,7 +86,7 @@ void describe("dstack new --multi-tenant", () => {
     for (const feature of ["mcp", "workflows"]) removeFeature(app, feature);
     for (const feature of ["mcp", "workflows"]) addFeature(app, feature);
     assert.deepEqual(search(app, /org_?id/i).toSorted(), made.toSorted());
-    assert.deepEqual(search(app, /dstack:(end )?(multi|single)-tenant/), []);
+    assert.deepEqual(search(app, /defect:(end )?(multi|single)-tenant/), []);
   });
 });
 

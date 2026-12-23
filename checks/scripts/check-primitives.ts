@@ -1,4 +1,4 @@
-// Keeps code on dstack's primitives where lint rules cannot see the difference:
+// Keeps code on Defect's primitives where lint rules cannot see the difference:
 // - in integrations/, fetch and vendor SDKs only inside the `run` of a defineIntegration method,
 //   which gives every call a deadline and an idempotency key;
 // - HTTP routes only in surfaces/, which call the action runner.

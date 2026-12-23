@@ -33,7 +33,7 @@ const Listed = z.object({
 type Person = Awaited<ReturnType<typeof signUp>>;
 
 describe("files", () => {
-  const folder = mkdtempSync(join(tmpdir(), "dstack-files-"));
+  const folder = mkdtempSync(join(tmpdir(), "defect-files-"));
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let pool: ReturnType<typeof createPool>;
   let storage: Server;
@@ -150,7 +150,7 @@ describe("files", () => {
     const fileId = await create(ada);
     await send(ada, fileId);
     const { rows } = await pool.query<{ log: string }>(
-      "SELECT string_agg(a::text, '') AS log FROM dstack.action_log a",
+      "SELECT string_agg(a::text, '') AS log FROM defect.action_log a",
     );
     expect(rows[0]?.log).toContain(fileId);
     expect(rows[0]?.log).not.toContain("X-Amz");

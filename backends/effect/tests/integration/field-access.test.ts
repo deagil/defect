@@ -14,18 +14,18 @@ import { runAction } from "../../src/core/runner.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import { user } from "../../src/db/platform-schema.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { addOrg } from "../support/access.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { compareAccess } from "../support/compare-access.js";
 import { temporaryDatabase } from "../support/database.js";
 
-// dstack:multi-tenant
+// defect:multi-tenant
 const org = { orgId: text("org_id").notNull().default("org") };
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // const org = {};
-// dstack:end single-tenant
+// defect:end single-tenant
 
 const firm = pgTable("firm", {
   id: text("id").primaryKey(),
@@ -245,9 +245,9 @@ describe("rules for fields", () => {
     runtime.runPromise(
       runAction(actions, name, input, {
         actorId,
-        // dstack:multi-tenant
+        // defect:multi-tenant
         orgId: "org",
-        // dstack:end multi-tenant
+        // defect:end multi-tenant
         requestId: "r",
         idempotencyKey: crypto.randomUUID(),
         via: "http",
@@ -274,27 +274,27 @@ describe("rules for fields", () => {
         mrr integer NOT NULL, bank_details text NOT NULL, created_by text);
       CREATE TABLE firm_staff (id text PRIMARY KEY, person_id text, firm_id text, role text NOT NULL);
       CREATE TABLE visit (id text PRIMARY KEY, firm_id text);
-      INSERT INTO dstack.permission VALUES ('firms.manage'), ('firms.export');
+      INSERT INTO defect.permission VALUES ('firms.manage'), ('firms.export');
     `);
-    // dstack:multi-tenant
+    // defect:multi-tenant
     await addOrg(pool, "org", people);
     for (const table of ["firm", "firm_staff", "visit"]) {
       await pool.query(`ALTER TABLE ${table} ADD COLUMN org_id text NOT NULL DEFAULT 'org'`);
     }
     await pool.query(
-      "INSERT INTO dstack.permission_grants (org_id, actor_id, permission) VALUES ('org', 'office', 'firms.manage'), ('org', 'exporter', 'firms.export')",
+      "INSERT INTO defect.permission_grants (org_id, actor_id, permission) VALUES ('org', 'office', 'firms.manage'), ('org', 'exporter', 'firms.export')",
     );
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // await pool.query(
-    //   "INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('office', 'firms.manage'), ('exporter', 'firms.export')",
+    //   "INSERT INTO defect.permission_grants (actor_id, permission) VALUES ('office', 'firms.manage'), ('exporter', 'firms.export')",
     // );
-    // dstack:end single-tenant
+    // defect:end single-tenant
     installErrorLog(pool);
     runtime = start();
   });
   beforeEach(async () => {
-    await pool.query("TRUNCATE firm, firm_staff, visit, dstack.change_log, dstack.error_log");
+    await pool.query("TRUNCATE firm, firm_staff, visit, defect.change_log, defect.error_log");
     await pool.query(`
       INSERT INTO firm VALUES ('f1', 'One', NULL, 'live', 10, 'bank-f1', 'x'), ('f2', 'Two', 'two.com', 'live', 30, 'bank-f2', 'x'),
         ('f3', 'Three', NULL, 'public', 20, 'bank-f3', 'x');
@@ -374,7 +374,7 @@ describe("rules for fields", () => {
     "refuses to leak through a %s",
     async (name) => {
       expect(await call(`leak.${name}`, "admin")).toMatchObject({ ok: false, error: { code: "internal" } });
-      const { rows } = await pool.query<{ message: string }>("SELECT message FROM dstack.error_log");
+      const { rows } = await pool.query<{ message: string }>("SELECT message FROM defect.error_log");
       expect(rows).toHaveLength(1);
       expect(rows[0]?.message).toMatch(/hidden from some people|has access rules/);
     },

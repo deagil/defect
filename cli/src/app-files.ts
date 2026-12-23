@@ -7,7 +7,7 @@ import type { NewOptions } from "./index.js";
 import { COMMAND, repoRoot } from "./place.js";
 import { marker, region } from "./regions.js";
 
-/** The two files that dstack writes and that features have a part of. */
+/** The two files that Defect writes and that features have a part of. */
 export const ENV_FILE = ".env.example";
 export const SERVICES_FILE = "compose.yaml";
 
@@ -15,18 +15,18 @@ const POSTGRES = `    services:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: dstack
-          POSTGRES_PASSWORD: dstack
-          POSTGRES_DB: dstack
+          POSTGRES_USER: defect
+          POSTGRES_PASSWORD: defect
+          POSTGRES_DB: defect
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U dstack"
+          --health-cmd "pg_isready -U defect"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgres://dstack:dstack@127.0.0.1:5432/dstack
+      DATABASE_URL: postgres://defect:defect@127.0.0.1:5432/defect
 `;
 
 function ciWorkflow(isBun: boolean): string {
@@ -117,7 +117,7 @@ pre-push:
 const postgresPort = (name: string): number =>
   15_432 + (createHash("sha256").update(name).digest().readUInt16BE() % 1000);
 
-const databaseUrl = (name: string): string => `postgres://dstack:dstack@127.0.0.1:${postgresPort(name)}/${name}`;
+const databaseUrl = (name: string): string => `postgres://defect:defect@127.0.0.1:${postgresPort(name)}/${name}`;
 
 /** Each feature's part of a file: its text if it is on, and a marker if not. A new app gets its web app last. */
 function featureParts(options: NewOptions, part: (feature: Feature, context: Context) => string | undefined): string {
@@ -158,8 +158,8 @@ services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_USER: dstack
-      POSTGRES_PASSWORD: dstack
+      POSTGRES_USER: defect
+      POSTGRES_PASSWORD: defect
       POSTGRES_DB: ${options.name}
     ports:
       - 127.0.0.1:${postgresPort(options.name)}:5432
@@ -167,7 +167,7 @@ services:
       - postgres:/var/lib/postgresql/data
     healthcheck:
       # Over the network, because the first start runs a temporary server that only answers inside.
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dstack", "-d", "${options.name}"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "defect", "-d", "${options.name}"]
       interval: 1s
       retries: 30
 ${featureParts(options, serviceRegion)}volumes:
@@ -197,10 +197,10 @@ const ADMIN_ENV = `# Gives the admin role to whoever signed up with this address
 const envExample = (options: NewOptions): string => `DATABASE_URL=${databaseUrl(options.name)}
 # The address people open in the browser. Signing in from any other is refused.
 BETTER_AUTH_URL=http://localhost:3000
-# At least 32 random characters. Required unless DSTACK_ENV=development.
+# At least 32 random characters. Required unless DEFECT_ENV=development.
 BETTER_AUTH_SECRET=
 # Never set this to development on a server other people can reach.
-DSTACK_ENV=development
+DEFECT_ENV=development
 # Proxies in front of the server, as addresses or networks, comma separated. Without this, everyone
 # behind a proxy counts as one address, and shares its rate limits.
 # TRUSTED_PROXIES=10.0.0.0/8
@@ -273,7 +273,7 @@ After that, manage roles with the \`roles.list\`, \`roles.save\`, \`roles.assign
 Nobody can give out a permission they do not hold.`;
   return `# ${options.name}
 
-Made with \`dstack new\` (runtime: ${options.runtime}).
+Made with \`defect new\` (runtime: ${options.runtime}).
 
 The server is written with [Effect](https://effect.website). Its versions are pinned, because the Effect modules used for
 HTTP, SQL and workflows are still marked unstable. Upgrade them deliberately.

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-/** Where an app keeps the fingerprints of the files dstack copied into checks/. */
+/** Where an app keeps the fingerprints of the files Defect copied into checks/. */
 export const LOCK_FILE = "checks/lock.json";
 
 /**
@@ -29,7 +29,7 @@ export function fingerprints(appDir: string): Record<string, string> {
 
 export function lockText(appDir: string): string {
   const lock = {
-    about: "Fingerprints of the files dstack copied into checks/. quality:fast fails if one changes. See AGENTS.md.",
+    about: "Fingerprints of the files Defect copied into checks/. quality:fast fails if one changes. See AGENTS.md.",
     files: fingerprints(appDir),
   };
   return `${JSON.stringify(lock, null, 2)}\n`;

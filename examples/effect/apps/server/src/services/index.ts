@@ -1,7 +1,7 @@
 import { Layer } from "effect";
-// dstack:feature storage
+// defect:feature storage
 import { Files } from "./files.js";
-// dstack:end storage
+// defect:end storage
 import { Invoices } from "./invoices.js";
 
 /**
@@ -10,8 +10,8 @@ import { Invoices } from "./invoices.js";
  * they use is missing here.
  */
 export const ServicesLive = Layer.mergeAll(
-  // dstack:feature storage
+  // defect:feature storage
   Files.layer,
-  // dstack:end storage
+  // defect:end storage
   Invoices.layer,
 );

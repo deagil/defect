@@ -1,6 +1,6 @@
-// dstack:feature mcp
+// defect:feature mcp
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-// dstack:end mcp
+// defect:end mcp
 import { count, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { pgTable, text } from "drizzle-orm/pg-core";
@@ -65,7 +65,7 @@ describe("two organisations in one database", () => {
     globex = await createOrg(grace, "globex");
     for (const orgId of [acme, globex, null]) {
       await pool.query(
-        `INSERT INTO dstack.error_log (id, created_at, source, fingerprint, error_type, message, org_id)
+        `INSERT INTO defect.error_log (id, created_at, source, fingerprint, error_type, message, org_id)
          VALUES (gen_random_uuid(), now(), 'process', 'same', 'Error', $1, $2)`,
         [`only for ${orgId === acme ? "acme" : orgId === globex ? "globex" : "operators"}`, orgId],
       );
@@ -112,7 +112,7 @@ describe("two organisations in one database", () => {
     expect(answers[1]?.body).toMatchObject({ groups: [{ count: 1 }] });
   });
 
-  // dstack:feature mcp
+  // defect:feature mcp
   it.each(seen)("shows %s its own rows and none of %s's over MCP", async (own, other, person) => {
     const client = new Client({ name: "test", version: "1.0.0" });
     await client.connect(
@@ -130,14 +130,14 @@ describe("two organisations in one database", () => {
     }
     await client.close();
   });
-  // dstack:end mcp
+  // defect:end mcp
 
   it("refuses a caller who names an organisation they do not belong to, and logs nothing there", async () => {
-    const intruder = await act(ada, "roles.list", {}, { "x-dstack-org": globex });
+    const intruder = await act(ada, "roles.list", {}, { "x-defect-org": globex });
     expect(intruder).toMatchObject({ status: 403, body: { error: { code: "forbidden" } } });
-    const write = await act(ada, "roles.save", { name: "mine", permissions: [] }, { "x-dstack-org": globex });
+    const write = await act(ada, "roles.save", { name: "mine", permissions: [] }, { "x-defect-org": globex });
     expect(write.status).toBe(403);
-    const { rows } = await pool.query("SELECT 1 FROM dstack.action_log WHERE org_id = $1 AND actor_id = $2", [
+    const { rows } = await pool.query("SELECT 1 FROM defect.action_log WHERE org_id = $1 AND actor_id = $2", [
       globex,
       ada.userId,
     ]);
@@ -156,17 +156,17 @@ describe("two organisations in one database", () => {
     const both = await signUp(server.url);
     for (const orgId of [acme, globex]) await addOrg(pool, orgId, [both.userId]);
     await pool.query(
-      `INSERT INTO dstack.user_role (org_id, user_id, role_id)
-       SELECT org_id, $1, id FROM dstack.role WHERE name = 'admin' AND org_id = ANY($2)`,
+      `INSERT INTO defect.user_role (org_id, user_id, role_id)
+       SELECT org_id, $1, id FROM defect.role WHERE name = 'admin' AND org_id = ANY($2)`,
       [both.userId, [acme, globex]],
     );
     // Two organisations, none of them chosen.
     expect((await act(both, "roles.list", {})).status).toBe(403);
     for (const orgId of [acme, globex]) {
-      const headers = { "x-dstack-org": orgId, "idempotency-key": "the-same" };
+      const headers = { "x-defect-org": orgId, "idempotency-key": "the-same" };
       expect((await act(both, "roles.save", { name: "shared-name", permissions: [] }, headers)).status).toBe(200);
     }
-    const { rows } = await pool.query("SELECT org_id FROM dstack.role WHERE name = 'shared-name'");
+    const { rows } = await pool.query("SELECT org_id FROM defect.role WHERE name = 'shared-name'");
     expect(rows).toHaveLength(2);
     // The session can remember a choice instead.
     expect((await auth(both, "set-active", { organizationId: globex })).status).toBe(200);
@@ -196,17 +196,17 @@ describe("two organisations in one database", () => {
     expect((await act(newcomer, "errors.list", {})).status).toBe(403);
     const { rows } = await pool.query<{ change: string }>(
       `SELECT DISTINCT a.action || ' ' || c.op || ' ' || c.record_table AS change
-         FROM dstack.change_log c JOIN dstack.action_log a ON a.id = c.action_log_id
+         FROM defect.change_log c JOIN defect.action_log a ON a.id = c.action_log_id
         WHERE a.action LIKE 'org.%' AND a.org_id = $1 AND c.org_id = $1`,
       [acme],
     );
     expect(rows.map((row) => row.change)).toEqual(
       expect.arrayContaining([
         "org.invite insert auth.invitation",
-        "org.setRole delete dstack.user_role",
-        "org.setRole insert dstack.user_role",
+        "org.setRole delete defect.user_role",
+        "org.setRole insert defect.user_role",
         "org.removeMember delete auth.member",
-        "org.removeMember delete dstack.user_role",
+        "org.removeMember delete defect.user_role",
       ]),
     );
   });

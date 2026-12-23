@@ -8,11 +8,11 @@ const root = process.cwd();
 const committed = join(root, "apps/server/src/generated");
 const files = ["openapi.json", "mcp-tools.json", "events.json", "reference.md", "access.md", "llms.txt", "client.ts"];
 
-const scratch = mkdtempSync(join(tmpdir(), "dstack-contracts-"));
+const scratch = mkdtempSync(join(tmpdir(), "defect-contracts-"));
 const flags = "bun" in process.versions ? [] : ["--import", "tsx"];
 const generated = spawnSync(process.execPath, [...flags, join(root, "apps/server/src/core/generate.ts")], {
   cwd: join(root, "apps/server"),
-  env: { ...process.env, DSTACK_GENERATED_DIR: scratch },
+  env: { ...process.env, DEFECT_GENERATED_DIR: scratch },
   encoding: "utf8",
 });
 

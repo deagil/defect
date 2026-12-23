@@ -88,7 +88,7 @@ export function callPort<T, F, R = never>(
         return fault(late, late);
       },
     }),
-    Effect.withSpan(`integration ${call.name}`, { attributes: { "dstack.integration": call.name } }),
+    Effect.withSpan(`integration ${call.name}`, { attributes: { "defect.integration": call.name } }),
   );
 }
 
@@ -121,7 +121,7 @@ export function method<I, O, F = never, S = unknown>(
  * layer, or a fake one, is provided.
  */
 export interface Integration<out Name extends string> {
-  readonly "~dstack/Integration": Name;
+  readonly "~defect/Integration": Name;
 }
 
 type Methods<S> = Record<string, IntegrationMethod<never, unknown, unknown, S>>;
@@ -184,7 +184,7 @@ export function defineIntegration(
   // The signatures above checked each method; here every one is called the same way.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const specs = Object.entries(methods) as [string, AnyMethod][];
-  const Runs = Context.Service<Integration<string>, Record<string, Run | undefined>>(`dstack/integration/${name}`);
+  const Runs = Context.Service<Integration<string>, Record<string, Run | undefined>>(`defect/integration/${name}`);
 
   const calls = specs.map(([methodName, { deadline, key }]) => {
     const port = `${name}.${methodName}`;

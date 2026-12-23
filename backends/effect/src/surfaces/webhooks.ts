@@ -34,9 +34,9 @@ export function webhookRoutes<R>(options: { sources: typeof webhookSources; acti
         requestId: delivery.id,
         idempotencyKey: delivery.id,
         grants: source.permissions,
-        // dstack:multi-tenant
+        // defect:multi-tenant
         orgId: source.orgId(delivery),
-        // dstack:end multi-tenant
+        // defect:end multi-tenant
         via: "webhook",
         viaRef: `${name}:${delivery.id}`,
       });

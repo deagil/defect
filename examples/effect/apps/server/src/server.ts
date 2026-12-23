@@ -6,22 +6,22 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import { accessRules } from "./access/index.js";
 import { actions } from "./actions/index.js";
 import { createAuth } from "./auth.js";
-// dstack:feature email
+// defect:feature email
 import { authEmails } from "./auth-email.js";
-// dstack:end email
+// defect:end email
 import { declaredPermissions, syncAccess } from "./core/access.js";
 import { installErrorLog } from "./core/errors.js";
 import { log } from "./core/log.js";
 import { DefaultRateLimit } from "./core/rate-limit.js";
 import { cleanupLayer } from "./core/logs.js";
-// dstack:feature email
+// defect:feature email
 import { Outbox } from "./core/outbox.js";
-// dstack:end email
+// defect:end email
 import { JsonLogs } from "./core/trace.js";
-// dstack:feature workflows
+// defect:feature workflows
 import { appActions } from "./core/workflow.js";
 import { clusterSecret, workflowEngineLayer } from "./core/workflow-engine.js";
-// dstack:end workflows
+// defect:end workflows
 import { createPool, databaseLayer } from "./db/client.js";
 import { migrate } from "./db/migrate.js";
 import { readEnv } from "./env.js";
@@ -34,22 +34,22 @@ import { bodyLimit } from "./surfaces/body-limit.js";
 import { clientAddress } from "./surfaces/client-address.js";
 import { chatRoutes } from "./surfaces/chat.js";
 import { httpRoutes } from "./surfaces/http.js";
-// dstack:feature mcp
+// defect:feature mcp
 import { mcpRoutes } from "./surfaces/mcp.js";
-// dstack:end mcp
+// defect:end mcp
 import { webhookSources } from "./surfaces/webhook-sources.js";
 import { webhookRoutes } from "./surfaces/webhooks.js";
-// dstack:feature workflows
+// defect:feature workflows
 import { SchedulesLive, WorkflowsLive } from "./workflows/index.js";
-// dstack:end workflows
+// defect:end workflows
 
 /** The whole app. Closing its scope stops the server first, then workflows, then the database. */
 export const AppLive = Layer.unwrap(
   Effect.gen(function* () {
     const env = yield* Effect.sync(() => readEnv());
-    // dstack:feature workflows
+    // defect:feature workflows
     const secret = yield* Effect.sync(() => clusterSecret(process.env, env.authSecret));
-    // dstack:end workflows
+    // defect:end workflows
     yield* Effect.promise(() => migrate(env.databaseUrl));
     const pool = yield* Effect.acquireRelease(
       Effect.sync(() => {
@@ -71,26 +71,26 @@ export const AppLive = Layer.unwrap(
         adminEmail: env.adminEmail,
       }),
     );
-    // dstack:feature email
+    // defect:feature email
     const authEmail = authEmails();
-    // dstack:end email
+    // defect:end email
     const actor = {
       auth: createAuth(
         pool,
         env.authSecret,
         env.authUrl,
-        // dstack:feature email
+        // defect:feature email
         authEmail.emails,
-        // dstack:end email
+        // defect:end email
       ),
       testAuth: env.testAuth,
     };
 
     const routes = Layer.mergeAll(
       httpRoutes({ ...actor, actions }),
-      // dstack:feature mcp
+      // defect:feature mcp
       mcpRoutes(actor),
-      // dstack:end mcp
+      // defect:end mcp
       chatRoutes(actor),
       webhookRoutes({ sources: webhookSources, actions }),
       bodyLimit,
@@ -101,35 +101,35 @@ export const AppLive = Layer.unwrap(
         ? BunHttpServer.layer({ hostname: env.host, port: env.port })
         : NodeHttpServer.layer(createServer, { host: env.host, port: env.port });
 
-    // dstack:feature otel
+    // defect:feature otel
     // Loaded only when there is somewhere to send traces, so OpenTelemetry costs nothing otherwise.
     const tracing = process.env.OTEL_EXPORTER_OTLP_ENDPOINT
       ? (yield* Effect.promise(() => import("./core/otel.js"))).tracingLayer()
       : Layer.empty;
-    // dstack:end otel
+    // defect:end otel
 
     return Layer.effectDiscard(Effect.sync(() => log("info", `listening on ${env.port}`, { port: env.port }))).pipe(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
-      // dstack:feature workflows
+      // defect:feature workflows
       Layer.provideMerge(Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(appActions(actions)))),
-      // dstack:end workflows
-      // dstack:feature email
+      // defect:end workflows
+      // defect:feature email
       Layer.provideMerge(authEmail.layer),
-      // dstack:end email
-      // dstack:feature workflows
+      // defect:end email
+      // defect:feature workflows
       Layer.provideMerge(workflowEngineLayer({ secret })),
-      // dstack:end workflows
-      // dstack:feature email
+      // defect:end workflows
+      // defect:feature email
       Layer.provide(Outbox.layer(env.authSecret, env.authUrl)),
-      // dstack:end email
+      // defect:end email
       Layer.provideMerge(cleanupLayer(retention)),
       Layer.provide(ServicesLive),
       Layer.provide(Layer.succeed(DefaultRateLimit, rateLimit)),
       Layer.provide(IntegrationsLive),
       Layer.provide(databaseLayer(env.databaseUrl)),
-      // dstack:feature otel
+      // defect:feature otel
       Layer.provide(tracing),
-      // dstack:end otel
+      // defect:end otel
       Layer.provide(JsonLogs),
     );
   }),

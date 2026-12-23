@@ -33,7 +33,7 @@ const Listed = z.object({
 type Person = Awaited<ReturnType<typeof signUp>>;
 
 describe("files", () => {
-  const folder = mkdtempSync(join(tmpdir(), "dstack-files-"));
+  const folder = mkdtempSync(join(tmpdir(), "defect-files-"));
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let pool: ReturnType<typeof createPool>;
   let storage: Server;
@@ -150,13 +150,13 @@ describe("files", () => {
     const fileId = await create(ada);
     await send(ada, fileId);
     const { rows } = await pool.query<{ log: string }>(
-      "SELECT string_agg(a::text, '') AS log FROM dstack.action_log a",
+      "SELECT string_agg(a::text, '') AS log FROM defect.action_log a",
     );
     expect(rows[0]?.log).toContain(fileId);
     expect(rows[0]?.log).not.toContain("X-Amz");
     expect(server.output()).not.toContain("X-Amz");
   });
-  // dstack:multi-tenant
+  // defect:multi-tenant
 
   it("belong to one organisation, and no other can reach them", async () => {
     const fileId = await create(ada);
@@ -168,7 +168,7 @@ describe("files", () => {
       expect((await call(eve, name, { fileId })).status).toBe(404);
     }
   });
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 
   it("are cleaned up at night if nobody finished them, or if storage was down when they were deleted", async () => {
     const [kept, recent, abandoned, deleted] = [

@@ -19,8 +19,8 @@ const instant = (name: string) => timestamp(name, { withTimezone: true });
 /** better-auth's tables. better-auth writes them; actions only read. */
 export const authSchema = pgSchema("auth");
 
-/** dstack's own tables. Only the runner writes them; apps read them through core helpers. */
-export const dstackSchema = pgSchema("dstack");
+/** Defect's own tables. Only the runner writes them; apps read them through core helpers. */
+export const defectSchema = pgSchema("defect");
 
 export const user = authSchema.table("user", {
   id: text("id").primaryKey(),
@@ -289,7 +289,7 @@ const VIAS = ["http", "mcp", "webhook", "workflow", "schedule"] as const;
 export type Via = (typeof VIAS)[number];
 
 /** One row per action call that was recorded: every write attempt, and reads with `auditRead`. */
-export const actionLog = dstackSchema.table(
+export const actionLog = defectSchema.table(
   "action_log",
   {
     id: uuid("id").primaryKey(),
@@ -324,7 +324,7 @@ export const actionLog = dstackSchema.table(
 );
 
 /** One row per changed record, with `before` and `after`. */
-export const changeLog = dstackSchema.table(
+export const changeLog = defectSchema.table(
   "change_log",
   {
     id: uuid("id").primaryKey(),
@@ -344,7 +344,7 @@ export const changeLog = dstackSchema.table(
 );
 
 /** Events actions emitted, in the order `seq` gives them. */
-export const eventLog = dstackSchema.table(
+export const eventLog = defectSchema.table(
   "event_log",
   {
     id: uuid("id").primaryKey(),
@@ -358,7 +358,7 @@ export const eventLog = dstackSchema.table(
 );
 
 /** Unexpected errors, written outside the failing transaction. See core/errors.ts. */
-export const errorLog = dstackSchema.table(
+export const errorLog = defectSchema.table(
   "error_log",
   {
     id: uuid("id").primaryKey(),
@@ -385,7 +385,7 @@ export const errorLog = dstackSchema.table(
 );
 
 /** `error_log` grouped by fingerprint, newest details first. A view, defined in the migration. */
-export const errorGroups = dstackSchema
+export const errorGroups = defectSchema
   .view("error_groups", {
     fingerprint: text("fingerprint").notNull(),
     errorType: text("error_type").notNull(),
@@ -398,7 +398,7 @@ export const errorGroups = dstackSchema
   .existing();
 
 /** Workflow runs started by actions, and the user each run acts for. */
-export const workflowRuns = dstackSchema.table(
+export const workflowRuns = defectSchema.table(
   "workflow_runs",
   {
     runId: text("run_id").primaryKey(),
@@ -410,7 +410,7 @@ export const workflowRuns = dstackSchema.table(
   (table) => [index("workflow_runs_created_at_idx").on(table.createdAt)],
 );
 
-export const idempotencyKeys = dstackSchema.table(
+export const idempotencyKeys = defectSchema.table(
   "idempotency_keys",
   {
     /** The key space: the caller's id, or the workflow run or webhook delivery. */
@@ -428,7 +428,7 @@ export const idempotencyKeys = dstackSchema.table(
 );
 
 /** Calls counted for the rate limits: who made them, how many, and since when (`core/rate-limit.ts`). */
-export const rateLimits = dstackSchema.table(
+export const rateLimits = defectSchema.table(
   "rate_limits",
   {
     key: text("key").primaryKey(),
@@ -439,12 +439,12 @@ export const rateLimits = dstackSchema.table(
 );
 
 /** Every permission the actions declare. The server refreshes this list when it starts. */
-export const permission = dstackSchema.table("permission", {
+export const permission = defectSchema.table("permission", {
   name: text("name").primaryKey(),
 });
 
 /** Roles hold permissions, and people hold roles. A managed role's permissions follow the code. */
-export const role = dstackSchema.table(
+export const role = defectSchema.table(
   "role",
   {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -456,7 +456,7 @@ export const role = dstackSchema.table(
   (table) => [unique("role_name_key").on(table.name)],
 );
 
-export const rolePermission = dstackSchema.table(
+export const rolePermission = defectSchema.table(
   "role_permission",
   {
     roleId: uuid("role_id")
@@ -472,7 +472,7 @@ export const rolePermission = dstackSchema.table(
   ],
 );
 
-export const userRole = dstackSchema.table(
+export const userRole = defectSchema.table(
   "user_role",
   {
     userId: text("user_id")
@@ -487,7 +487,7 @@ export const userRole = dstackSchema.table(
 );
 
 /** A permission given to one person directly, for exceptions. Roles are the usual way. */
-export const permissionGrants = dstackSchema.table(
+export const permissionGrants = defectSchema.table(
   "permission_grants",
   {
     actorId: text("actor_id")

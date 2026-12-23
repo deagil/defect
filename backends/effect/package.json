@@ -1,5 +1,5 @@
 {
-  "name": "@dstack/backend-effect",
+  "name": "@defect/backend-effect",
   "version": "0.1.0",
   "private": true,
   "type": "module",

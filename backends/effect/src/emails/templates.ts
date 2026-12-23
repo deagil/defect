@@ -8,10 +8,10 @@ import { render } from "./layout.js";
 const PAGES = {
   /** Gets `token`. Sends it with `newPassword` to POST /api/auth/reset-password. */
   resetPassword: "/reset-password",
-  // dstack:multi-tenant
+  // defect:multi-tenant
   /** Gets `id`. Signed in, sends it as `invitationId` to POST /api/auth/organization/accept-invitation. */
   acceptInvitation: "/accept-invitation",
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 };
 
 export const resetPassword = (link: { site: string; token: string }) =>
@@ -30,7 +30,7 @@ export const verifyAddress = (url: string) =>
     button: { label: "Confirm my address", url },
     note: "The link works for an hour. If you did not sign up, ignore this email.",
   });
-// dstack:multi-tenant
+// defect:multi-tenant
 
 /** A name someone chose, on one line and not long enough to pass for a message of its own. */
 const short = (name: string) => {
@@ -50,4 +50,4 @@ export const invitation = (invited: { site: string; id: string; organisation: st
     note: "The invitation lasts seven days. If you were not expecting it, ignore this email.",
   });
 };
-// dstack:end multi-tenant
+// defect:end multi-tenant

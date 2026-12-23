@@ -1,6 +1,6 @@
 ---
 name: frontend-web
-description: Build the dstack web package with TanStack Start or Next.js, shadcn components, UI SDK WebMCP, and TanStack Query.
+description: Build the Defect web package with TanStack Start or Next.js, shadcn components, UI SDK WebMCP, and TanStack Query.
 ---
 
 # Frontend web

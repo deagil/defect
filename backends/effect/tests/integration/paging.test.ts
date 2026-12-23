@@ -1,8 +1,8 @@
 import { integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { Effect, Layer, ManagedRuntime, Schema } from "effect";
-// dstack:feature workflows
+// defect:feature workflows
 import { WorkflowEngine } from "effect/workflow";
-// dstack:end workflows
+// defect:end workflows
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
 import { ReadDb } from "../../src/core/context.js";
@@ -13,17 +13,17 @@ import { defineAccess } from "../../src/core/record-access.js";
 import { runAction } from "../../src/core/runner.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { addOrg } from "../support/access.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 
-// dstack:multi-tenant
+// defect:multi-tenant
 const org = { orgId: text("org_id").notNull().default("org") };
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // const org = {};
-// dstack:end single-tenant
+// defect:end single-tenant
 
 const notes = pgTable("notes", {
   id: text("id").primaryKey(),
@@ -126,9 +126,9 @@ describe("lists in pages", () => {
     ManagedRuntime.make(
       Layer.mergeAll(
         databaseLayer(database.url),
-        // dstack:feature workflows
+        // defect:feature workflows
         WorkflowEngine.layerMemory,
-        // dstack:end workflows
+        // defect:end workflows
       ),
     );
   let runtime: ReturnType<typeof start>;
@@ -137,9 +137,9 @@ describe("lists in pages", () => {
     runtime.runPromise(
       runAction(actions, name, input, {
         actorId: "ann",
-        // dstack:multi-tenant
+        // defect:multi-tenant
         orgId: "org",
-        // dstack:end multi-tenant
+        // defect:end multi-tenant
         requestId: "r",
         idempotencyKey: crypto.randomUUID(),
         via: "http",
@@ -183,12 +183,12 @@ describe("lists in pages", () => {
         ended_at timestamptz);
       CREATE TABLE offers (id text PRIMARY KEY, status text NOT NULL, price integer NOT NULL);
     `);
-    // dstack:multi-tenant
+    // defect:multi-tenant
     await addOrg(pool, "org", ["ann"]);
     for (const table of ["notes", "offers"]) {
       await pool.query(`ALTER TABLE ${table} ADD COLUMN org_id text NOT NULL DEFAULT 'org'`);
     }
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     runtime = start();
   });
   beforeEach(async () => {

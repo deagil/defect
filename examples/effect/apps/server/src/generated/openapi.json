@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "dstack-app API",
+    "title": "defect-app API",
     "version": "0.1.0"
   },
   "paths": {
@@ -627,7 +627,7 @@
             }
           }
         },
-        "summary": "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace. A group whose error happens again moves to the first page."
+        "summary": "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each occurrence's requestId matches defect.action_log.request_id, and traceId the trace. A group whose error happens again moves to the first page."
       }
     },
     "/api/v1/files": {
@@ -9956,7 +9956,7 @@
       "link": {
         "type": "apiKey",
         "in": "header",
-        "name": "x-dstack-link"
+        "name": "x-defect-link"
       }
     }
   },

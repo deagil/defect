@@ -10,12 +10,12 @@ describe("readEnv", () => {
   });
 
   it("uses a different temporary secret each time in development", () => {
-    const env = { DATABASE_URL, DSTACK_ENV: "development" };
+    const env = { DATABASE_URL, DEFECT_ENV: "development" };
     expect(readEnv(env).authSecret).not.toBe(readEnv(env).authSecret);
   });
 
   it("refuses header-based test auth outside development", () => {
-    expect(() => readEnv({ DATABASE_URL, BETTER_AUTH_SECRET, DSTACK_TEST_AUTH: "1" })).toThrow(/DSTACK_ENV/);
+    expect(() => readEnv({ DATABASE_URL, BETTER_AUTH_SECRET, DEFECT_TEST_AUTH: "1" })).toThrow(/DEFECT_ENV/);
   });
 
   it.each([

@@ -96,7 +96,7 @@ export const applyRetention = Effect.fn("applyRetention")(function* (retention: 
   return yield* db.transaction((tx) =>
     Effect.gen(function* () {
       const { rows } = yield* tx.execute(
-        sql`SELECT pg_try_advisory_xact_lock(hashtextextended('dstack_cleanup', 0)) AS locked`,
+        sql`SELECT pg_try_advisory_xact_lock(hashtextextended('defect_cleanup', 0)) AS locked`,
       );
       if (rows[0]?.locked !== true) return null;
       const tables: [PgTable, number][] = [

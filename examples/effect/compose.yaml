@@ -3,24 +3,24 @@ services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_USER: dstack
-      POSTGRES_PASSWORD: dstack
-      POSTGRES_DB: dstack-effect
+      POSTGRES_USER: defect
+      POSTGRES_PASSWORD: defect
+      POSTGRES_DB: defect-effect
     ports:
-      - 127.0.0.1:15546:5432
+      - 127.0.0.1:16039:5432
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
       # Over the network, because the first start runs a temporary server that only answers inside.
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dstack", "-d", "dstack-effect"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "defect", "-d", "defect-effect"]
       interval: 1s
       retries: 30
-  # dstack:feature email
+  # defect:feature email
   # Catches the email the app sends. Read it on this port.
   mailpit:
     image: axllent/mailpit:v1.35.1
     ports:
-      - 127.0.0.1:16579:8025
-  # dstack:end email
+      - 127.0.0.1:18398:8025
+  # defect:end email
 volumes:
   postgres:

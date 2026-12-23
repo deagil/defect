@@ -1,24 +1,24 @@
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Where this copy of dstack is: its repository, or what npx downloaded. */
+/** Where this copy of Defect is: its repository, or what npx downloaded. */
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-/** Where dstack's history is, for updating an app from the version it was made with. */
-export const REPOSITORY = "https://github.com/deagil/stack.git";
+/** Where Defect's history is, for updating an app from the version it was made with. */
+export const REPOSITORY = "https://github.com/deagil/defect.git";
 
-/** Runs dstack from any folder without a copy of its repository. npm 12 refuses GitHub without the flag. */
-export const COMMAND = "npx --allow-git=root github:deagil/stack";
+/** Runs Defect from any folder without a copy of its repository. npm 12 refuses GitHub without the flag. */
+export const COMMAND = "npx --allow-git=root github:deagil/defect";
 
-export const INSIDE_DSTACK = "That is inside dstack's own repository. Give the app a folder of its own with --dir";
+export const INSIDE_DEFECT = "That is inside Defect's own repository. Give the app a folder of its own with --dir";
 
-/** Whether a path is in the repository this copy of dstack runs from. */
-export function isInDstack(path: string): boolean {
+/** Whether a path is in the repository this copy of Defect runs from. */
+export function isInDefect(path: string): boolean {
   const steps = relative(repoRoot, resolve(path));
   return !isAbsolute(steps) && steps.split(sep)[0] !== "..";
 }
 
-/** Where an app goes unless told: in this folder, or next to dstack when run inside dstack's repository. */
+/** Where an app goes unless told: in this folder, or next to Defect when run inside Defect's repository. */
 export function usualPlace(name: string): string {
-  return isInDstack(process.cwd()) ? relative("", join(repoRoot, "..", name)) : name;
+  return isInDefect(process.cwd()) ? relative("", join(repoRoot, "..", name)) : name;
 }

@@ -21,7 +21,7 @@ function without(target: Json, key: string): Json {
   return Object.fromEntries(Object.entries(target).filter(([each]) => each !== key));
 }
 
-/** `base` and `theirs` as they would be had they started from `ours`: they differ from it only where dstack changed. */
+/** `base` and `theirs` as they would be had they started from `ours`: they differ from it only where Defect changed. */
 function mergeObjects(base: Json, ours: Json, theirs: Json): { base: Json; theirs: Json } {
   let before = ours;
   let after = ours;
@@ -45,7 +45,7 @@ const text = (value: Json): string => `${JSON.stringify(value, null, 2)}\n`;
 
 /**
  * Prepares a package.json for git, which merges by line and so would call it a conflict when an app adds a
- * package next to one that dstack upgrades. What is left for git to merge is only what dstack changed, and
+ * package next to one that Defect upgrades. What is left for git to merge is only what Defect changed, and
  * it conflicts only where the app changed the same entry.
  */
 export function rebasePackage(base: string, ours: string, theirs: string): { base: string; theirs: string } {

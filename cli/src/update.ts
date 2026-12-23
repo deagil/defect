@@ -16,8 +16,8 @@ import * as versions from "./versions.js";
 import { git, mustGit, short } from "./versions.js";
 
 /**
- * `dstack update` makes the app twice, with the version of dstack it came from and with this one. What
- * differs is what dstack changed, and git merges that into the app. The result is staged, not committed.
+ * `defect update` makes the app twice, with the version of Defect it came from and with this one. What
+ * differs is what Defect changed, and git merges that into the app. The result is staged, not committed.
  */
 
 /** Files that git does not merge: the app's own from the start, or written again from others. */
@@ -38,7 +38,7 @@ const NOT_MERGED = [
 const PACKAGES = ["package.json", "apps/server/package.json", "apps/web/package.json"];
 
 export type Updated = {
-  /** Changed by dstack only. */
+  /** Changed by Defect only. */
   updated: string[];
   /** Changed by both, without touching the same lines. */
   merged: string[];
@@ -46,7 +46,7 @@ export type Updated = {
   conflicts: string[];
   /** Settings .env.example did not have before. */
   settings: string[];
-  /** Whether dstack or a feature brought a migration. */
+  /** Whether Defect or a feature brought a migration. */
   migrations: boolean;
   /** Features that the app's own now require. */
   features: string[];
@@ -87,17 +87,17 @@ function commitFolder(app: string, folder: string, work: string, parent?: string
   const gitDir = mustGit(["rev-parse", "--absolute-git-dir"], { cwd: app });
   const env = {
     GIT_INDEX_FILE: join(work, "index"),
-    GIT_AUTHOR_NAME: "dstack",
-    GIT_AUTHOR_EMAIL: "dstack@localhost",
-    GIT_COMMITTER_NAME: "dstack",
-    GIT_COMMITTER_EMAIL: "dstack@localhost",
+    GIT_AUTHOR_NAME: "defect",
+    GIT_AUTHOR_EMAIL: "defect@localhost",
+    GIT_COMMITTER_NAME: "defect",
+    GIT_COMMITTER_EMAIL: "defect@localhost",
   };
   rmSync(env.GIT_INDEX_FILE, { force: true });
   const args = ["--git-dir", gitDir, "--work-tree", folder];
   // Even what the owner's git ignores elsewhere, so that both versions have the same files.
   mustGit([...args, "add", "--all", "--force", "."], { cwd: folder, env });
   const tree = mustGit([...args, "write-tree"], { cwd: folder, env });
-  return mustGit([...args, "commit-tree", tree, "-m", "dstack", ...(parent ? ["-p", parent] : [])], { env });
+  return mustGit([...args, "commit-tree", tree, "-m", "defect", ...(parent ? ["-p", parent] : [])], { env });
 }
 
 /** The files that differ between two commits, each by its path in the second, or in the first if it is gone. */
@@ -119,7 +119,7 @@ const settingsIn = (text = ""): string[] =>
   [...text.matchAll(/^(?:# ?)?([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1] ?? "");
 
 /**
- * Writes the lock for the merged checks. A check that was changed without `dstack lock` keeps its old
+ * Writes the lock for the merged checks. A check that was changed without `defect lock` keeps its old
  * fingerprint, and so does one with a conflict, so `quality:fast` goes on failing for both.
  */
 function relock(app: string, before: Record<string, string>, conflicts: string[]): void {
@@ -138,7 +138,7 @@ function relock(app: string, before: Record<string, string>, conflicts: string[]
 export function mergeUpdate(app: string, version: string, makeOld: (options: NewOptions) => void): Updated {
   checkRepository(app);
   const manifest = readManifest(app);
-  const work = mkdtempSync(join(tmpdir(), "dstack-update-"));
+  const work = mkdtempSync(join(tmpdir(), "defect-update-"));
   try {
     const [older, newer] = [join(work, "older"), join(work, "newer")];
     makeOld(optionsFor(manifest, older));
@@ -166,11 +166,11 @@ export function mergeUpdate(app: string, version: string, makeOld: (options: New
     const from = commitFolder(app, older, work);
     const to = commitFolder(app, newer, work, from);
     const checksBefore = fingerprints(app);
-    // Git would otherwise take dstack moving its first migration to mean that the app's move too.
+    // Git would otherwise take Defect moving its first migration to mean that the app's move too.
     const config = ["-c", "merge.directoryRenames=false", "-c", "merge.renames=true"];
     const merge = git([...config, "merge-recursive", from, "--", head, to], {
       cwd: app,
-      env: { [`GITHEAD_${head}`]: "your app", [`GITHEAD_${to}`]: `dstack ${short(version)}` },
+      env: { [`GITHEAD_${head}`]: "your app", [`GITHEAD_${to}`]: `defect ${short(version)}` },
     });
     const unmerged = lines(mustGit(["ls-files", "--unmerged", "-z"], { cwd: app })).map(
       (line) => line.split("\t")[1] ?? "",
@@ -220,7 +220,7 @@ export function report(app: string, from: string, to: string, result: Updated): 
     ...(result.conflicts.length > 0
       ? [`fix ${result.conflicts.length === 1 ? "that file" : "those files"} and git add`]
       : []),
-    ...(checks ? ["dstack lock"] : []),
+    ...(checks ? ["defect lock"] : []),
     `${run} install`,
     `${run} spec:generate`,
     `${run} quality:full`,
@@ -231,7 +231,7 @@ export function report(app: string, from: string, to: string, result: Updated): 
     `  ${count(result.updated, "file", "files")} updated`,
     ...(result.merged.length > 0
       ? [
-          `  ${count(result.merged, "file has", "files have")} your changes and dstack's. Check:`,
+          `  ${count(result.merged, "file has", "files have")} your changes and Defect's. Check:`,
           ...list(result.merged),
         ]
       : []),
@@ -249,12 +249,12 @@ export function report(app: string, from: string, to: string, result: Updated): 
   ].join("\n");
 }
 
-/** Adding a feature takes its code from this version of dstack, which may not fit an app that is behind. */
+/** Adding a feature takes its code from this version of Defect, which may not fit an app that is behind. */
 export function requireCurrent(app: string): void {
   const current = versions.currentVersion();
   if (current === undefined || readManifest(app).version === current) return;
   throw new Error(
-    `The app is not up to date with this version of dstack. Run this first, and commit:\n  ${COMMAND} update`,
+    `The app is not up to date with this version of Defect. Run this first, and commit:\n  ${COMMAND} update`,
   );
 }
 
@@ -288,26 +288,26 @@ function closest(app: string, gitDir: string, newest: string, work: string): { v
     if (!best || differs <= best.differs) best = { version, differs };
   }
   if (!best)
-    throw new Error("No past version of dstack makes an app like this. Give the commit it was made from with --from");
+    throw new Error("No past version of Defect makes an app like this. Give the commit it was made from with --from");
   return best;
 }
 
-/** `dstack update` */
+/** `defect update` */
 export async function update(app: string, given?: string): Promise<void> {
   const target = versions.currentVersion();
-  if (!target) throw new Error(`This copy of dstack does not know its version. Run ${COMMAND} update`);
+  if (!target) throw new Error(`This copy of Defect does not know its version. Run ${COMMAND} update`);
   const manifest = readManifest(app);
   checkRepository(app);
   if (manifest.version === target) {
     console.log("Already up to date.");
     return;
   }
-  const work = mkdtempSync(join(tmpdir(), "dstack-versions-"));
+  const work = mkdtempSync(join(tmpdir(), "defect-versions-"));
   try {
     const gitDir = versions.history(work);
     let from = given ?? manifest.version;
     if (!from) {
-      console.log("This app has no version recorded. Comparing it with past versions of dstack, which takes a minute.");
+      console.log("This app has no version recorded. Comparing it with past versions of Defect, which takes a minute.");
       const { version, differs } = closest(app, gitDir, target, work);
       const title = mustGit(["--git-dir", gitDir, "log", "-1", "--format=%h of %ad", "--date=short", version]);
       const match = differs === 0 ? "It matches" : `It is closest to`;
@@ -326,7 +326,7 @@ export async function update(app: string, given?: string): Promise<void> {
     }
     const start = versions.findVersion(gitDir, from);
     if (!versions.comesBefore(gitDir, start, target)) {
-      throw new Error(`${short(start)} is not in the history of this version of dstack, ${short(target)}`);
+      throw new Error(`${short(start)} is not in the history of this version of Defect, ${short(target)}`);
     }
     const result = mergeUpdate(app, target, (options) => versions.makeWith(gitDir, start, options, work));
     console.log(report(app, start, target, result));

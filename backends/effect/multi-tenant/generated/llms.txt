@@ -1,8 +1,8 @@
-# dstack-app API
+# defect-app API
 
 Every path is under /api/v1. Writes need an Idempotency-Key header.
 
-- GET /errors: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each occurrence's requestId matches dstack.action_log.request_id, and traceId the trace. A group whose error happens again moves to the first page.
+- GET /errors: Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each occurrence's requestId matches defect.action_log.request_id, and traceId the trace. A group whose error happens again moves to the first page.
 - GET /health: Return API health.
 - POST /org/invitations: Invite someone to the organisation by email, with the role they will hold. You can only give a role whose permissions you all hold. An app that sends email sends them a link. Otherwise, give them the invitation id: signed in with that address, they accept it with POST /api/auth/organization/accept-invitation. It lasts seven days, and replaces any earlier one.
 - DELETE /org/members/:userId: Take someone out of the organisation, with their roles and direct grants. You can only remove a person whose permissions you all hold, and not the last admin. Remove yourself to leave.

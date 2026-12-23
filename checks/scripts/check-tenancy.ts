@@ -30,8 +30,8 @@ const schema = await load<Record<string, unknown>>(join(server, "src/db/schema.t
 
 const isTable = (value: unknown): boolean =>
   typeof value === "object" && value !== null && Symbol.for("drizzle:IsDrizzleTable") in value;
-/** dstack's and better-auth's own tables, which hold their rules in the code that uses them. */
-const PLATFORM = new Set(["auth", "dstack"]);
+/** Defect's and better-auth's own tables, which hold their rules in the code that uses them. */
+const PLATFORM = new Set(["auth", "defect"]);
 
 const problems: string[] = [];
 for (const table of Object.values(schema).filter(isTable)) {

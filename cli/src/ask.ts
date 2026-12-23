@@ -4,7 +4,7 @@ import { cancel, confirm, group, intro, isCancel, multiselect, note, outro, sele
 import { needsGenerate } from "./change-feature.js";
 import type { Feature } from "./features/feature.js";
 import { features, withRequired } from "./features/index.js";
-import { COMMAND, INSIDE_DSTACK, isInDstack, usualPlace } from "./place.js";
+import { COMMAND, INSIDE_DEFECT, isInDefect, usualPlace } from "./place.js";
 import type { NewOptions, Runtime, Web } from "./index.js";
 
 /** What the flags already said. The rest is asked. */
@@ -63,9 +63,9 @@ export async function ask(
   terminal: Terminal = {},
 ): Promise<{ options: NewOptions; install: boolean } | null> {
   const place = given.dir ?? (given.name === undefined ? undefined : usualPlace(given.name));
-  if (place !== undefined && isInDstack(place)) throw new Error(INSIDE_DSTACK);
+  if (place !== undefined && isInDefect(place)) throw new Error(INSIDE_DEFECT);
   if (place !== undefined && existsSync(place)) throw new Error(`${place} already exists`);
-  intro("dstack: a new app", terminal);
+  intro("defect: a new app", terminal);
   try {
     const answers = await group(
       {

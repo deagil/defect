@@ -3,9 +3,9 @@ import {
   bigint,
   boolean,
   check,
-  // dstack:multi-tenant
+  // defect:multi-tenant
   foreignKey,
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
   index,
   integer,
   jsonb,
@@ -22,8 +22,8 @@ const instant = (name: string) => timestamp(name, { withTimezone: true });
 /** better-auth's tables. better-auth writes them; actions only read. */
 export const authSchema = pgSchema("auth");
 
-/** dstack's own tables. Only the runner writes them; apps read them through core helpers. */
-export const dstackSchema = pgSchema("dstack");
+/** Defect's own tables. Only the runner writes them; apps read them through core helpers. */
+export const defectSchema = pgSchema("defect");
 
 export const user = authSchema.table("user", {
   id: text("id").primaryKey(),
@@ -46,12 +46,12 @@ export const session = authSchema.table("session", {
   userId: text("user_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
-  // dstack:multi-tenant
+  // defect:multi-tenant
   /** The organisation the person last switched to. */
   activeOrgId: text("active_org_id"),
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 });
-// dstack:multi-tenant
+// defect:multi-tenant
 
 /** Tenants. Shown to users under whatever name suits the app, but always `org` in code. */
 export const organisation = authSchema.table("organisation", {
@@ -95,7 +95,7 @@ export const invitation = authSchema.table(
       .notNull()
       .references(() => organisation.id, { onDelete: "cascade" }),
     email: text("email").notNull(),
-    /** The dstack role the person gets when they accept. */
+    /** The Defect role the person gets when they accept. */
     role: text("role").notNull(),
     status: text("status").notNull(),
     expiresAt: instant("expires_at")
@@ -111,7 +111,7 @@ export const invitation = authSchema.table(
 
 /** The organisation a log row belongs to. Null for calls made outside any, such as public actions. */
 const logOrgId = () => text("org_id").references(() => organisation.id, { onDelete: "set null" });
-// dstack:end multi-tenant
+// defect:end multi-tenant
 
 export const account = authSchema.table("account", {
   id: text("id").primaryKey(),
@@ -357,13 +357,13 @@ const VIAS = ["http", "mcp", "webhook", "workflow", "schedule"] as const;
 export type Via = (typeof VIAS)[number];
 
 /** One row per action call that was recorded: every write attempt, and reads with `auditRead`. */
-export const actionLog = dstackSchema.table(
+export const actionLog = defectSchema.table(
   "action_log",
   {
     id: uuid("id").primaryKey(),
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: logOrgId(),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     createdAt: instant("created_at").notNull(),
     action: text("action").notNull(),
     kind: text("kind").notNull(),
@@ -388,9 +388,9 @@ export const actionLog = dstackSchema.table(
     check("action_log_kind_check", sql`${table.kind} IN ('read', 'write')`),
     check("action_log_via_check", sql`${table.via} IN ('http', 'mcp', 'webhook', 'workflow', 'schedule')`),
     index("action_log_created_at_idx").on(table.createdAt),
-    // dstack:multi-tenant
+    // defect:multi-tenant
     index("action_log_org_idx").on(table.orgId, table.createdAt),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     index("action_log_actor_idx").on(table.actorId, table.createdAt),
     index("action_log_request_idx").on(table.requestId),
     index("action_log_via_ref_idx").on(table.viaRef),
@@ -398,13 +398,13 @@ export const actionLog = dstackSchema.table(
 );
 
 /** One row per changed record, with `before` and `after`. */
-export const changeLog = dstackSchema.table(
+export const changeLog = defectSchema.table(
   "change_log",
   {
     id: uuid("id").primaryKey(),
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: logOrgId(),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     createdAt: instant("created_at").notNull(),
     actionLogId: uuid("action_log_id").references(() => actionLog.id, { onDelete: "set null" }),
     recordTable: text("record_table").notNull(),
@@ -421,13 +421,13 @@ export const changeLog = dstackSchema.table(
 );
 
 /** Events actions emitted, in the order `seq` gives them. */
-export const eventLog = dstackSchema.table(
+export const eventLog = defectSchema.table(
   "event_log",
   {
     id: uuid("id").primaryKey(),
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: logOrgId(),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity().notNull().unique(),
     createdAt: instant("created_at").notNull(),
     actionLogId: uuid("action_log_id").references(() => actionLog.id, { onDelete: "set null" }),
@@ -438,13 +438,13 @@ export const eventLog = dstackSchema.table(
 );
 
 /** Unexpected errors, written outside the failing transaction. See core/errors.ts. */
-export const errorLog = dstackSchema.table(
+export const errorLog = defectSchema.table(
   "error_log",
   {
     id: uuid("id").primaryKey(),
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: logOrgId(),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     createdAt: instant("created_at").notNull(),
     source: text("source").notNull(),
     sourceRef: text("source_ref"),
@@ -468,11 +468,11 @@ export const errorLog = dstackSchema.table(
 );
 
 /** `error_log` grouped by fingerprint, newest details first. A view, defined in the migration. */
-export const errorGroups = dstackSchema
+export const errorGroups = defectSchema
   .view("error_groups", {
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: text("org_id"),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     fingerprint: text("fingerprint").notNull(),
     errorType: text("error_type").notNull(),
     source: text("source").notNull(),
@@ -484,13 +484,13 @@ export const errorGroups = dstackSchema
   .existing();
 
 /** Workflow runs started by actions, and the user each run acts for. */
-export const workflowRuns = dstackSchema.table(
+export const workflowRuns = defectSchema.table(
   "workflow_runs",
   {
     runId: text("run_id").primaryKey(),
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: logOrgId(),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     workflow: text("workflow").notNull(),
     actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
     actionLogId: uuid("action_log_id").references(() => actionLog.id, { onDelete: "set null" }),
@@ -499,13 +499,13 @@ export const workflowRuns = dstackSchema.table(
   (table) => [index("workflow_runs_created_at_idx").on(table.createdAt)],
 );
 
-export const idempotencyKeys = dstackSchema.table(
+export const idempotencyKeys = defectSchema.table(
   "idempotency_keys",
   {
-    // dstack:multi-tenant
+    // defect:multi-tenant
     /** Empty for calls made outside any organisation. */
     orgId: text("org_id").notNull(),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     /** The key space: the caller's id, or the workflow run or webhook delivery. */
     actorId: text("actor_id").notNull(),
     action: text("action").notNull(),
@@ -515,18 +515,18 @@ export const idempotencyKeys = dstackSchema.table(
     createdAt: instant("created_at").notNull(),
   },
   (table) => [
-    // dstack:multi-tenant
+    // defect:multi-tenant
     primaryKey({ columns: [table.orgId, table.actorId, table.action, table.key] }),
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // primaryKey({ columns: [table.actorId, table.action, table.key] }),
-    // dstack:end single-tenant
+    // defect:end single-tenant
     index("idempotency_keys_created_at_idx").on(table.createdAt),
   ],
 );
 
 /** Calls counted for the rate limits: who made them, how many, and since when (`core/rate-limit.ts`). */
-export const rateLimits = dstackSchema.table(
+export const rateLimits = defectSchema.table(
   "rate_limits",
   {
     key: text("key").primaryKey(),
@@ -537,43 +537,43 @@ export const rateLimits = dstackSchema.table(
 );
 
 /** Every permission the actions declare. The server refreshes this list when it starts. */
-export const permission = dstackSchema.table("permission", {
+export const permission = defectSchema.table("permission", {
   name: text("name").primaryKey(),
 });
 
 /** Roles hold permissions, and people hold roles. A managed role's permissions follow the code. */
-export const role = dstackSchema.table(
+export const role = defectSchema.table(
   "role",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: text("org_id")
       .notNull()
       .references(() => organisation.id, { onDelete: "cascade" }),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
     managed: boolean("managed").notNull().default(false),
     createdAt: instant("created_at").notNull().defaultNow(),
   },
-  // dstack:multi-tenant
+  // defect:multi-tenant
   // The second constraint lets other tables check that a role belongs to the same organisation.
   (table) => [
     unique("role_org_name_key").on(table.orgId, table.name),
     unique("role_id_org_key").on(table.id, table.orgId),
   ],
-  // dstack:end multi-tenant
-  // dstack:single-tenant
+  // defect:end multi-tenant
+  // defect:single-tenant
   // (table) => [unique("role_name_key").on(table.name)],
-  // dstack:end single-tenant
+  // defect:end single-tenant
 );
 
-export const rolePermission = dstackSchema.table(
+export const rolePermission = defectSchema.table(
   "role_permission",
   {
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: text("org_id").notNull(),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     roleId: uuid("role_id")
       .notNull()
       .references(() => role.id, { onDelete: "cascade" }),
@@ -583,19 +583,19 @@ export const rolePermission = dstackSchema.table(
   },
   (table) => [
     primaryKey({ columns: [table.roleId, table.permission] }),
-    // dstack:multi-tenant
+    // defect:multi-tenant
     foreignKey({ columns: [table.roleId, table.orgId], foreignColumns: [role.id, role.orgId] }).onDelete("cascade"),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     index("role_permission_permission_idx").on(table.permission),
   ],
 );
 
-export const userRole = dstackSchema.table(
+export const userRole = defectSchema.table(
   "user_role",
   {
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: text("org_id").notNull(),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -604,7 +604,7 @@ export const userRole = dstackSchema.table(
       .references(() => role.id, { onDelete: "cascade" }),
     createdAt: instant("created_at").notNull().defaultNow(),
   },
-  // dstack:multi-tenant
+  // defect:multi-tenant
   (table) => [
     primaryKey({ columns: [table.userId, table.roleId] }),
     foreignKey({ columns: [table.roleId, table.orgId], foreignColumns: [role.id, role.orgId] }).onDelete("cascade"),
@@ -614,19 +614,19 @@ export const userRole = dstackSchema.table(
     ),
     index("user_role_role_id_idx").on(table.roleId),
   ],
-  // dstack:end multi-tenant
-  // dstack:single-tenant
+  // defect:end multi-tenant
+  // defect:single-tenant
   // (table) => [primaryKey({ columns: [table.userId, table.roleId] }), index("user_role_role_id_idx").on(table.roleId)],
-  // dstack:end single-tenant
+  // defect:end single-tenant
 );
 
 /** A permission given to one person directly, for exceptions. Roles are the usual way. */
-export const permissionGrants = dstackSchema.table(
+export const permissionGrants = defectSchema.table(
   "permission_grants",
   {
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: text("org_id").notNull(),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     actorId: text("actor_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -635,15 +635,15 @@ export const permissionGrants = dstackSchema.table(
       .references(() => permission.name),
   },
   (table) => [
-    // dstack:multi-tenant
+    // defect:multi-tenant
     primaryKey({ columns: [table.orgId, table.actorId, table.permission] }),
     foreignKey({ columns: [table.orgId, table.actorId], foreignColumns: [member.orgId, member.userId] }).onDelete(
       "cascade",
     ),
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // primaryKey({ columns: [table.actorId, table.permission] }),
-    // dstack:end single-tenant
+    // defect:end single-tenant
     index("permission_grants_permission_idx").on(table.permission),
   ],
 );

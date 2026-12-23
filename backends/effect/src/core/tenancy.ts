@@ -118,7 +118,7 @@ export function scopeToOrg<D extends Queries>(tx: D, orgId: string | null): D {
 }
 
 /**
- * The organisation a person is acting in, or null. The `x-dstack-org` header names one, then the
+ * The organisation a person is acting in, or null. The `x-defect-org` header names one, then the
  * session's active organisation, then the only one they belong to. Always checked against `member`,
  * so naming someone else's organisation gives null.
  */
@@ -165,7 +165,7 @@ async function inTransaction(pool: pg.Pool, work: (client: pg.PoolClient) => Pro
 async function openOrg(pool: pg.Pool, roles: RoleSeed[], orgId: string, userId: string): Promise<void> {
   try {
     await inTransaction(pool, async (client) => {
-      const declared = await client.query<{ name: string }>("SELECT name FROM dstack.permission ORDER BY name");
+      const declared = await client.query<{ name: string }>("SELECT name FROM defect.permission ORDER BY name");
       await seedRoles(client, { roles, permissions: declared.rows.map((row) => row.name), orgId });
       await giveOrgRole(client, orgId, userId, ADMIN_ROLE);
     });
@@ -178,12 +178,12 @@ async function openOrg(pool: pg.Pool, roles: RoleSeed[], orgId: string, userId: 
 
 const giveOrgRole = (db: Pick<pg.PoolClient, "query">, orgId: string, userId: string, role: string) =>
   db.query(
-    `INSERT INTO dstack.user_role (org_id, user_id, role_id)
-     SELECT org_id, $2, id FROM dstack.role WHERE org_id = $1 AND name = $3 ON CONFLICT DO NOTHING`,
+    `INSERT INTO defect.user_role (org_id, user_id, role_id)
+     SELECT org_id, $2, id FROM defect.role WHERE org_id = $1 AND name = $3 ON CONFLICT DO NOTHING`,
     [orgId, userId, role],
   );
 
-/** Options for better-auth's organization plugin: dstack's names, and its roles in place of better-auth's. */
+/** Options for better-auth's organization plugin: Defect's names, and its roles in place of better-auth's. */
 export function organisationOptions(pool: pg.Pool, roles: RoleSeed[]) {
   return {
     schema: {

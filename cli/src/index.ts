@@ -8,7 +8,7 @@ import { log } from "@clack/prompts";
 import { ask, asCommand, finish, type Given, nameProblem, specIsStale, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
 import { bunProblem } from "./bun-version.js";
-import { addFeature, readManifest, removeFeature } from "./change-feature.js";
+import { addFeature, MANIFEST, readManifest, refuseOldApp, removeFeature } from "./change-feature.js";
 import type { WebTemplate } from "./features/feature.js";
 import { choose, features, findFeature } from "./features/index.js";
 import { COMMAND, usualPlace } from "./place.js";
@@ -62,7 +62,7 @@ function readFeatures(args: string[]): string[] | undefined {
 
 function readGiven(args: string[]): Given {
   if (args.includes("--backend")) {
-    throw new Error("--backend is gone: every app uses Effect. The classic backend is on the classic branch of dstack");
+    throw new Error("--backend is gone: every app uses Effect. The classic backend is on the classic branch of Defect");
   }
   const name = readFlag(args, "--name");
   const problem = name === undefined ? undefined : nameProblem(name);
@@ -154,15 +154,15 @@ function installPackages(options: NewOptions): boolean {
 
 const USAGE = [
   "Usage:",
-  "  dstack new                                            asks what you want, step by step",
-  "  dstack new [--name NAME] [--dir DIR] [--web tanstack|next|none] [--runtime bun|node]",
+  "  defect new                                            asks what you want, step by step",
+  "  defect new [--name NAME] [--dir DIR] [--web tanstack|next|none] [--runtime bun|node]",
   "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant] [--yes]",
   "             [--preset CODE]                           a look from https://ui.shadcn.com/create",
-  "  dstack add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
-  "  dstack remove FEATURE [--dir DIR]                     remove a feature and its code",
-  "  dstack features [--dir DIR]                           list features, and which the app has",
-  "  dstack update [--from COMMIT] [--dir DIR]             bring an app up to date with dstack, keeping its changes",
-  "  dstack lock [--dir DIR]   record the current checks/ files as the locked ones",
+  "  defect add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
+  "  defect remove FEATURE [--dir DIR]                     remove a feature and its code",
+  "  defect features [--dir DIR]                           list features, and which the app has",
+  "  defect update [--from COMMIT] [--dir DIR]             bring an app up to date with Defect, keeping its changes",
+  "  defect lock [--dir DIR]   record the current checks/ files as the locked ones",
   "",
   "`new` asks for what the flags leave out. With --yes, or with --name, --web and --runtime, it asks nothing.",
   "To run it from any folder, without a copy of its repository:",
@@ -184,7 +184,7 @@ function regenerate(app: string): void {
 
 function changeFeature(args: string[], add: boolean): void {
   const name = args[1];
-  if (!name || name.startsWith("--")) throw new Error(`Name the feature: dstack ${add ? "add" : "remove"} FEATURE`);
+  if (!name || name.startsWith("--")) throw new Error(`Name the feature: defect ${add ? "add" : "remove"} FEATURE`);
   const app = resolve(readFlag(args, "--dir") ?? ".");
   const template = readFlag(args, "--web");
   if (template !== undefined && template !== "tanstack" && template !== "next") {
@@ -202,7 +202,8 @@ function changeFeature(args: string[], add: boolean): void {
 
 function listFeatures(args: string[]): void {
   const app = resolve(readFlag(args, "--dir") ?? ".");
-  const installed = existsSync(join(app, "dstack.json")) ? readManifest(app).features : {};
+  refuseOldApp(app);
+  const installed = existsSync(join(app, MANIFEST)) ? readManifest(app).features : {};
   const width = Math.max(...features.map((feature) => feature.name.length));
   for (const feature of features) {
     const mark = feature.name in installed ? "*" : " ";
@@ -215,6 +216,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args[0] === "lock") {
     const dir = resolve(readFlag(args, "--dir") ?? ".");
+    refuseOldApp(dir);
     writeLock(dir);
     console.log(`updated ${dir}/checks/lock.json. Say why the checks changed in the pull request.`);
     return;

@@ -1,6 +1,6 @@
 import { actionRegistry } from "../core/action.js";
 import { errorsList } from "./errors.list.js";
-// dstack:feature storage
+// defect:feature storage
 import { filesCreate } from "./files.create.js";
 import { filesDelete } from "./files.delete.js";
 import { filesDownloadLink } from "./files.download-link.js";
@@ -9,7 +9,7 @@ import { filesForget } from "./files.forget.js";
 import { filesLeftovers } from "./files.leftovers.js";
 import { filesList } from "./files.list.js";
 import { filesUploadLink } from "./files.upload-link.js";
-// dstack:end storage
+// defect:end storage
 import { healthGet } from "./health.get.js";
 import { invoicesApprove } from "./invoices.approve.js";
 import { invoicesCancel } from "./invoices.cancel.js";
@@ -23,7 +23,7 @@ import { rolesUnassign } from "./roles.unassign.js";
 
 export const actions = actionRegistry([
   errorsList,
-  // dstack:feature storage
+  // defect:feature storage
   filesCreate,
   filesDelete,
   filesDownloadLink,
@@ -32,7 +32,7 @@ export const actions = actionRegistry([
   filesLeftovers,
   filesList,
   filesUploadLink,
-  // dstack:end storage
+  // defect:end storage
   healthGet,
   invoicesApprove,
   invoicesCancel,

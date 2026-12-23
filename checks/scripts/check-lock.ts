@@ -1,5 +1,5 @@
-// Fails when a file that dstack copied into checks/ was changed, removed, or added.
-// The fingerprints are in checks/lock.json. A deliberate change goes through `dstack lock`.
+// Fails when a file that Defect copied into checks/ was changed, removed, or added.
+// The fingerprints are in checks/lock.json. A deliberate change goes through `defect lock`.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -46,10 +46,10 @@ const problems = [
 if (problems.length > 0) {
   console.error(
     [
-      "The checks in checks/ come from dstack and are locked:",
+      "The checks in checks/ come from Defect and are locked:",
       ...problems.map((problem) => `  ${problem}`),
       "Undo the change. Fix the code the check flagged instead of the check.",
-      "If the check itself must change, change it in dstack, or run `dstack lock` and say why in the pull request.",
+      "If the check itself must change, change it in Defect, or run `defect lock` and say why in the pull request.",
     ].join("\n"),
   );
   process.exit(1);

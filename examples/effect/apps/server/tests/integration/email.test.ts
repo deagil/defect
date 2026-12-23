@@ -86,7 +86,7 @@ describe("email", () => {
     );
     expect(new Set(answers.map(({ status, body }) => JSON.stringify([status, body]))).size).toBe(1);
     await waitUntil(() => attemptsFor(person.email) === 6);
-    const { rows } = await pool.query("SELECT 1 FROM dstack.rate_limits WHERE key LIKE '%' || $1 || '%'", [
+    const { rows } = await pool.query("SELECT 1 FROM defect.rate_limits WHERE key LIKE '%' || $1 || '%'", [
       person.email,
     ]);
     expect(rows).toHaveLength(0);

@@ -68,16 +68,16 @@ describe("roles", () => {
     expect((await act(support, "errors.list", {})).status).toBe(200);
 
     const changes = await pool.query<{ record_table: string; op: string; action: string }>(
-      `SELECT c.record_table, c.op, a.action FROM dstack.change_log c
-         JOIN dstack.action_log a ON a.id = c.action_log_id
+      `SELECT c.record_table, c.op, a.action FROM defect.change_log c
+         JOIN defect.action_log a ON a.id = c.action_log_id
         WHERE a.actor_id = $1 ORDER BY c.created_at, c.record_table`,
       [admin.userId],
     );
     expect(changes.rows).toEqual(
       expect.arrayContaining([
-        { record_table: "dstack.role", op: "insert", action: "roles.save" },
-        { record_table: "dstack.role_permission", op: "insert", action: "roles.save" },
-        { record_table: "dstack.user_role", op: "insert", action: "roles.assign" },
+        { record_table: "defect.role", op: "insert", action: "roles.save" },
+        { record_table: "defect.role_permission", op: "insert", action: "roles.save" },
+        { record_table: "defect.user_role", op: "insert", action: "roles.assign" },
       ]),
     );
 
@@ -127,7 +127,7 @@ describe("roles", () => {
       /errors\.read: role auditor[\s\S]*errors\.read: role reader/,
     );
     // Nothing changed: the transaction rolled back.
-    const still = await pool.query("SELECT 1 FROM dstack.permission WHERE name = 'errors.read'");
+    const still = await pool.query("SELECT 1 FROM defect.permission WHERE name = 'errors.read'");
     expect(still.rows).toHaveLength(1);
 
     // A permission only the managed admin role holds simply goes, and comes back with the code.

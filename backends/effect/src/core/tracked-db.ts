@@ -20,13 +20,13 @@ export type Reader = Pick<Executor, "select">;
 
 type Rows<T extends PgTable, E = never> = Effect.Effect<InferSelectModel<T>[], EffectDrizzleQueryError | E>;
 
-// dstack:multi-tenant
+// defect:multi-tenant
 /** `Db` fills in the organisation. */
 type InsertValues<T extends PgTable> = Omit<InferInsertModel<T>, "orgId">;
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // type InsertValues<T extends PgTable> = InferInsertModel<T>;
-// dstack:end single-tenant
+// defect:end single-tenant
 
 /**
  * What the `Db` service is. Every method writes its own change-log
@@ -57,19 +57,19 @@ function asRows(rows: unknown): Row[] {
   return rows;
 }
 
-/** Only the runner writes dstack's tables, and only better-auth writes its own. */
-const PROTECTED_SCHEMAS = new Set(["dstack", "auth"]);
+/** Only the runner writes Defect's tables, and only better-auth writes its own. */
+const PROTECTED_SCHEMAS = new Set(["defect", "auth"]);
 /** Except who holds what, which the roles actions change so that every change is logged. */
 const ACTION_WRITABLE = new Set([
-  "dstack.role",
-  "dstack.role_permission",
-  "dstack.user_role",
-  "dstack.permission_grants",
-  // dstack:multi-tenant
+  "defect.role",
+  "defect.role_permission",
+  "defect.user_role",
+  "defect.permission_grants",
+  // defect:multi-tenant
   // The org actions change these. better-auth only adds to them.
   "auth.member",
   "auth.invitation",
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 ]);
 
 /** What the change log calls a table: with its schema, unless that is the app's own. */

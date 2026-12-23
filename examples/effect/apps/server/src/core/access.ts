@@ -40,22 +40,22 @@ export async function seedRoles(client: pg.PoolClient, options: SeedOptions): Pr
   for (const seed of options.roles) {
     const managed = seed.permissions === "all";
     const created = await client.query<{ id: string }>(
-      `INSERT INTO dstack.role (name, description, managed) VALUES ($1, $2, $3)
+      `INSERT INTO defect.role (name, description, managed) VALUES ($1, $2, $3)
        ON CONFLICT (name) DO NOTHING RETURNING id`,
       [seed.name, seed.description, managed],
     );
     if (!managed && created.rows.length === 0) continue;
-    const found = await client.query<{ id: string }>("SELECT id FROM dstack.role WHERE name = $1", [seed.name]);
+    const found = await client.query<{ id: string }>("SELECT id FROM defect.role WHERE name = $1", [seed.name]);
     const id = found.rows[0]?.id;
     if (managed) {
-      await client.query("DELETE FROM dstack.role_permission WHERE role_id = $1 AND NOT (permission = ANY($2))", [
+      await client.query("DELETE FROM defect.role_permission WHERE role_id = $1 AND NOT (permission = ANY($2))", [
         id,
         permissions,
       ]);
-      await client.query("UPDATE dstack.role SET managed = true WHERE id = $1", [id]);
+      await client.query("UPDATE defect.role SET managed = true WHERE id = $1", [id]);
     }
     await client.query(
-      `INSERT INTO dstack.role_permission (role_id, permission)
+      `INSERT INTO defect.role_permission (role_id, permission)
        SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
       [id, seededPermissions(seed, permissions)],
     );
@@ -84,15 +84,15 @@ export async function syncAccess(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('dstack_access', 0))");
-    await client.query("INSERT INTO dstack.permission (name) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING", [
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('defect_access', 0))");
+    await client.query("INSERT INTO defect.permission (name) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING", [
       permissions,
     ]);
 
     await seedRoles(client, { permissions, roles: options.roles });
 
     const stale = await client.query<{ name: string }>(
-      "SELECT name FROM dstack.permission WHERE NOT (name = ANY($1)) ORDER BY name",
+      "SELECT name FROM defect.permission WHERE NOT (name = ANY($1)) ORDER BY name",
       [permissions],
     );
     const staleNames = stale.rows.map((row) => row.name);
@@ -100,10 +100,10 @@ export async function syncAccess(
       const holder = "'role ' || r.name";
       const users = await client.query<{ permission: string; holder: string }>(
         `SELECT rp.permission, ${holder} AS holder
-           FROM dstack.role_permission rp JOIN dstack.role r ON r.id = rp.role_id
+           FROM defect.role_permission rp JOIN defect.role r ON r.id = rp.role_id
           WHERE rp.permission = ANY($1)
          UNION ALL
-         SELECT permission, 'a direct grant to ' || actor_id FROM dstack.permission_grants WHERE permission = ANY($1)
+         SELECT permission, 'a direct grant to ' || actor_id FROM defect.permission_grants WHERE permission = ANY($1)
          ORDER BY 1, 2`,
         [staleNames],
       );
@@ -114,7 +114,7 @@ export async function syncAccess(
             "Remove them from those roles (roles.save) and grants, or declare them again, then start the server.",
         );
       }
-      await client.query("DELETE FROM dstack.permission WHERE name = ANY($1)", [staleNames]);
+      await client.query("DELETE FROM defect.permission WHERE name = ANY($1)", [staleNames]);
       log("info", "dropped permissions no action declares", { permissions: staleNames });
     }
 
@@ -130,8 +130,8 @@ export async function syncAccess(
 
 async function giveAdmin(client: pg.PoolClient, email: string): Promise<void> {
   const given = await client.query<{ user_id: string }>(
-    `INSERT INTO dstack.user_role (user_id, role_id)
-     SELECT u.id, r.id FROM auth."user" u, dstack.role r WHERE lower(u.email) = lower($1) AND r.name = $2
+    `INSERT INTO defect.user_role (user_id, role_id)
+     SELECT u.id, r.id FROM auth."user" u, defect.role r WHERE lower(u.email) = lower($1) AND r.name = $2
      ON CONFLICT DO NOTHING RETURNING user_id`,
     [email, ADMIN_ROLE],
   );
@@ -146,8 +146,8 @@ async function giveAdmin(client: pg.PoolClient, email: string): Promise<void> {
 /** Gives a role to the person with this email. For the grant script and for tests. */
 export async function giveRole(pool: pg.Pool, email: string, roleName: string): Promise<string> {
   const result = await pool.query<{ user_id: string }>(
-    `INSERT INTO dstack.user_role (user_id, role_id)
-     SELECT u.id, r.id FROM auth."user" u, dstack.role r WHERE lower(u.email) = lower($1) AND r.name = $2
+    `INSERT INTO defect.user_role (user_id, role_id)
+     SELECT u.id, r.id FROM auth."user" u, defect.role r WHERE lower(u.email) = lower($1) AND r.name = $2
      ON CONFLICT (user_id, role_id) DO UPDATE SET user_id = EXCLUDED.user_id RETURNING user_id`,
     [email, roleName],
   );

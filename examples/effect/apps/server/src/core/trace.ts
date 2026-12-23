@@ -5,7 +5,7 @@ import { log, type Level } from "./log.js";
  * Whether spans go anywhere. Effect always makes spans for `Effect.fn` and `withSpan`, but without
  * the otel feature they are not exported, so their trace ids are not worth logging.
  */
-export const TracingEnabled = Context.Reference<boolean>("dstack/TracingEnabled", { defaultValue: () => false });
+export const TracingEnabled = Context.Reference<boolean>("defect/TracingEnabled", { defaultValue: () => false });
 
 /** The current trace id while tracing is on, for the action log. */
 export const currentTraceId = Effect.gen(function* () {

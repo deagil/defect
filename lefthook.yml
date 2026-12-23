@@ -1,4 +1,4 @@
-# Hooks for working on dstack itself. They run what CI's repository job runs, so a push that
+# Hooks for working on Defect itself. They run what CI's repository job runs, so a push that
 # passes here should pass there too. Apps get their own lefthook.yml from the CLI.
 pre-commit:
   commands:
@@ -22,7 +22,7 @@ pre-push:
     lint:
       run: pnpm lint
     cli-types:
-      run: pnpm --filter dstack typecheck
+      run: pnpm --filter defect typecheck
     example:
       root: examples/effect/
       run: pnpm quality:fast

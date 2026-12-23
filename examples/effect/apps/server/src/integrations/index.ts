@@ -1,12 +1,12 @@
 import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-// dstack:feature email
+// defect:feature email
 import { Email } from "./email.js";
-// dstack:end email
+// defect:end email
 import { Payments } from "./payments.js";
-// dstack:feature storage
+// defect:feature storage
 import { Storage } from "./storage.js";
-// dstack:end storage
+// defect:end storage
 
 /**
  * Every integration of the app, merged into one layer. The server does not compile while one that a
@@ -14,10 +14,10 @@ import { Storage } from "./storage.js";
  */
 export const IntegrationsLive = Layer.mergeAll(
   Payments.layer,
-  // dstack:feature email
+  // defect:feature email
   Email.layer,
-  // dstack:end email
-  // dstack:feature storage
+  // defect:end email
+  // defect:feature storage
   Storage.layer,
-  // dstack:end storage
+  // defect:end storage
 ).pipe(Layer.provide(FetchHttpClient.layer));

@@ -1,9 +1,9 @@
 import { Context, Effect } from "effect";
 import type { Reach } from "./rules.js";
 import type { Reader, TrackedDb } from "./tracked-db.js";
-// dstack:feature workflows
+// defect:feature workflows
 import type { WorkflowEngine } from "effect/workflow";
-// dstack:end workflows
+// defect:end workflows
 
 // What the runner gives a handler for the length of one call. A handler, or a service it calls, asks
 // for one by yielding it: `const db = yield* Db`. Asking for one that kind of action does not have,
@@ -17,13 +17,13 @@ import type { WorkflowEngine } from "effect/workflow";
  * Only in write actions.
  * @effect-leakable-service
  */
-export class Db extends Context.Service<Db, TrackedDb>()("dstack/Db") {}
+export class Db extends Context.Service<Db, TrackedDb>()("defect/Db") {}
 
 /**
  * The database for reading. In every action, so code that only reads works in both kinds.
  * @effect-leakable-service
  */
-export class ReadDb extends Context.Service<ReadDb, Reader>()("dstack/ReadDb") {}
+export class ReadDb extends Context.Service<ReadDb, Reader>()("defect/ReadDb") {}
 
 /**
  * The signed-in caller. Only in session actions, which the runner refuses to run without one.
@@ -34,13 +34,13 @@ export class CurrentActor extends Context.Service<
   {
     readonly id: string;
   }
->()("dstack/CurrentActor") {}
+>()("defect/CurrentActor") {}
 
 /**
  * The record whose secret link the caller came with. Only in actions with `access: rules.byLink(…)`.
  * @effect-leakable-service
  */
-export class CurrentLink extends Context.Service<CurrentLink, { readonly id: string }>()("dstack/CurrentLink") {}
+export class CurrentLink extends Context.Service<CurrentLink, { readonly id: string }>()("defect/CurrentLink") {}
 
 /**
  * The call itself, in every action. `actorId` is null when an anonymous caller runs a public action.
@@ -54,7 +54,7 @@ export class CurrentRequest extends Context.Service<
     /** Null in reads. */
     readonly idempotencyKey: string | null;
   }
->()("dstack/CurrentRequest") {}
+>()("defect/CurrentRequest") {}
 
 /**
  * What `emit` and `startWorkflow` need. Only in write actions.
@@ -64,11 +64,11 @@ export class Effects extends Context.Service<
   Effects,
   {
     readonly emit: (event: string, payload: unknown) => Effect.Effect<void>;
-    // dstack:feature workflows
+    // defect:feature workflows
     readonly startWorkflow: <Input>(workflow: WorkflowRef<Input>, input: Input) => Effect.Effect<void>;
-    // dstack:end workflows
+    // defect:end workflows
   }
->()("dstack/Effects") {}
+>()("defect/Effects") {}
 
 /**
  * Stores a domain event in the same transaction. The action must list the name in `events`.
@@ -77,7 +77,7 @@ export class Effects extends Context.Service<
 export const emit = (event: string, payload: unknown): Effect.Effect<void, never, Effects> =>
   Effect.flatMap(Effects, (effects) => effects.emit(event, payload));
 
-// dstack:feature workflows
+// defect:feature workflows
 /** What an action needs in order to start a workflow. `defineWorkflow` makes one. */
 export type WorkflowRef<Input> = {
   name: string;
@@ -91,13 +91,13 @@ export type WorkflowRef<Input> = {
  */
 export const startWorkflow = <Input>(workflow: WorkflowRef<Input>, input: Input): Effect.Effect<void, never, Effects> =>
   Effect.flatMap(Effects, (effects) => effects.startWorkflow(workflow, input));
-// dstack:end workflows
+// defect:end workflows
 
 /**
  * What access rules know about this call. For `select` and `recordHistory`, not for handlers.
  * @effect-leakable-service
  */
-export class Sight extends Context.Service<Sight, { readonly raw: Reader; readonly reach: Reach }>()("dstack/Sight") {}
+export class Sight extends Context.Service<Sight, { readonly raw: Reader; readonly reach: Reach }>()("defect/Sight") {}
 
 /** Everything the runner may provide. */
 export type CallServices = Db | ReadDb | CurrentActor | CurrentLink | CurrentRequest | Effects | Sight;

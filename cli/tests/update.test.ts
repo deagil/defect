@@ -13,7 +13,7 @@ import { scaffold } from "../src/scaffold.js";
 import { applyStyle, styleProblem } from "../src/style.js";
 import { mergeUpdate, report, requireCurrent, type Updated } from "../src/update.js";
 
-const folder = mkdtempSync(join(tmpdir(), "dstack-update-test-"));
+const folder = mkdtempSync(join(tmpdir(), "defect-update-test-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 const NEW = "b".repeat(40);
@@ -38,7 +38,7 @@ function commit(app: string): void {
   run(app, "commit", "--quiet", "--message", "work");
 }
 
-/** Makes an app as an older dstack would have, which differs from this one in a few places. */
+/** Makes an app as an older Defect would have, which differs from this one in a few places. */
 function makeOld(options: NewOptions): void {
   scaffold(options);
   const app = options.dir;
@@ -51,8 +51,8 @@ function makeOld(options: NewOptions): void {
   writeFileSync(join(app, "docs/OLD.md"), "Gone since.\n");
   // Its first migration was among the app's.
   const migrations = join(app, SERVER, "db/migrations");
-  writeFileSync(join(migrations, "0001_init.sql"), read(app, `${SERVER}/db/migrations/dstack/0001_init.sql`));
-  rmSync(join(migrations, "dstack/0001_init.sql"));
+  writeFileSync(join(migrations, "0001_init.sql"), read(app, `${SERVER}/db/migrations/defect/0001_init.sql`));
+  rmSync(join(migrations, "defect/0001_init.sql"));
   appendFileSync(join(app, CHECK), "// An older last line.\n");
   writeLock(app);
 }
@@ -64,10 +64,10 @@ function oldApp(name: string, more: Partial<NewOptions> = {}): string {
   return dir;
 }
 
-/** Every file of an app but dstack.json, with a hash of its contents. */
+/** Every file of an app but defect.json, with a hash of its contents. */
 function listed(app: string): string {
   run(app, "add", "--all");
-  return run(app, "ls-files", "--stage", "--", ".", ":!dstack.json");
+  return run(app, "ls-files", "--stage", "--", ".", ":!defect.json");
 }
 
 const KINDS: Record<string, Partial<NewOptions>> = {
@@ -137,7 +137,7 @@ void describe("updating an app its owner edited", () => {
 
   void it("shows both versions of a clash, by name", () => {
     const text = read(app, `${SERVER}/actions/index.ts`);
-    assert.match(text, /<<<<<<< your app\n.*customersList.*\n[^]*>>>>>>> dstack bbbbbbb\n/);
+    assert.match(text, /<<<<<<< your app\n.*customersList.*\n[^]*>>>>>>> defect bbbbbbb\n/);
   });
 
   void it("keeps the owner's changes", () => {
@@ -150,9 +150,9 @@ void describe("updating an app its owner edited", () => {
     assert.doesNotMatch(dependencies.effect, /^0\.0\.1-/);
   });
 
-  void it("moves dstack's migration and leaves the app's where it is", () => {
+  void it("moves Defect's migration and leaves the app's where it is", () => {
     assert.ok(existsSync(join(app, SERVER, "db/migrations/0002_customers.sql")));
-    assert.ok(existsSync(join(app, SERVER, "db/migrations/dstack/0001_init.sql")));
+    assert.ok(existsSync(join(app, SERVER, "db/migrations/defect/0001_init.sql")));
   });
 
   void it("can be undone", () => assert.equal(undone, ""));
@@ -246,9 +246,9 @@ void describe("what an update needs", () => {
   });
 
   void it("comes before adding a feature to an app that is behind", () => {
-    const manifest = JSON.parse(read(app, "dstack.json"));
+    const manifest = JSON.parse(read(app, "defect.json"));
     requireCurrent(app);
-    writeFileSync(join(app, "dstack.json"), JSON.stringify({ ...manifest, version: "a".repeat(40) }));
+    writeFileSync(join(app, "defect.json"), JSON.stringify({ ...manifest, version: "a".repeat(40) }));
     assert.throws(() => requireCurrent(app), /not up to date.*\n.* update$/);
   });
 });
@@ -289,7 +289,7 @@ const pkg = (dependencies: Record<string, string>, more = {}) =>
 const scripts = (names: string[]) => pkg({}, { scripts: Object.fromEntries(names.map((name) => [name, "x"])) });
 
 void describe("merging package.json", () => {
-  void it("leaves git only what dstack changed", () => {
+  void it("leaves git only what Defect changed", () => {
     const ours = pkg({ a: "1", b: "1", mine: "1", z: "1" });
     const result = rebasePackage(pkg({ a: "1", b: "1", z: "1" }), ours, pkg({ a: "2", c: "1", z: "1" }));
     assert.equal(result.base, ours);
@@ -302,7 +302,7 @@ void describe("merging package.json", () => {
     assert.equal(result.theirs, pkg({ a: "3", b: "1" }));
   });
 
-  void it("changes nothing when dstack did not, or when both did the same", () => {
+  void it("changes nothing when Defect did not, or when both did the same", () => {
     const ours = '{"name":"x","dependencies":{"a":"2"}}';
     assert.deepEqual(rebasePackage(pkg({ a: "1" }), ours, pkg({ a: "2" })), { base: ours, theirs: ours });
     assert.deepEqual(rebasePackage(pkg({ a: "1" }), ours, pkg({ a: "1" })), { base: ours, theirs: ours });

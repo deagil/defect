@@ -15,17 +15,17 @@ import { runAction } from "../../src/core/runner.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import { actionLog } from "../../src/db/platform-schema.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { addOrg } from "../support/access.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 
 const items = pgTable("items", {
   id: text("id").primaryKey(),
   amount: integer("amount").notNull(),
-  // dstack:multi-tenant
+  // defect:multi-tenant
   orgId: text("org_id").notNull().default("org"),
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 });
 
 const actions = actionRegistry([
@@ -94,10 +94,10 @@ describe("tracing", () => {
     await pool.query(
       "CREATE TABLE items (id text PRIMARY KEY, amount integer NOT NULL); INSERT INTO items VALUES ('a', 1)",
     );
-    // dstack:multi-tenant
+    // defect:multi-tenant
     await addOrg(pool, "org");
     await pool.query("ALTER TABLE items ADD COLUMN org_id text NOT NULL DEFAULT 'org'");
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     runtime = start(database.url);
   });
   afterAll(async () => {
@@ -110,9 +110,9 @@ describe("tracing", () => {
     exporter.reset();
     const request = {
       actorId: null,
-      // dstack:multi-tenant
+      // defect:multi-tenant
       orgId: "org",
-      // dstack:end multi-tenant
+      // defect:end multi-tenant
       requestId: "r1",
       idempotencyKey: "k1",
       via: "http" as const,
@@ -122,9 +122,9 @@ describe("tracing", () => {
     const spans = exporter.getFinishedSpans();
     const action = spans.find((candidate) => candidate.name === "action items.bump");
     expect(action?.attributes).toMatchObject({
-      "dstack.action": "items.bump",
-      "dstack.via": "http",
-      "dstack.ok": true,
+      "defect.action": "items.bump",
+      "defect.via": "http",
+      "defect.ok": true,
     });
     const below = descendants(spans, action ?? spans[0]!);
     expect(below.map((span) => span.name)).toContain("items.bump");

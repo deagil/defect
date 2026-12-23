@@ -14,9 +14,9 @@ import { isTool } from "../core/mcp-tools.js";
 import { err, type Result } from "../core/result.js";
 import { runAction } from "../core/runner.js";
 import manifest from "../generated/mcp-tools.json" with { type: "json" };
-// dstack:multi-tenant
+// defect:multi-tenant
 import { callerOrg } from "./actor.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { type ActorOptions, callerDetails } from "./actor.js";
 import { mcpAuthRoutes, mcpUnauthorized, resolveMcpActor } from "./mcp-auth.js";
 import { fromLimitedWebHandler } from "./body-limit.js";
@@ -61,9 +61,9 @@ export function mcpRoutes(options: ActorOptions) {
           const result = await runPromise(
             run(name, input, {
               actorId,
-              // dstack:multi-tenant
+              // defect:multi-tenant
               orgId: await callerOrg(request.headers, actorId, options),
-              // dstack:end multi-tenant
+              // defect:end multi-tenant
               requestId: crypto.randomUUID(),
               idempotencyKey,
               credential: "token",

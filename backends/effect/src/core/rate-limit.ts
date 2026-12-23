@@ -24,7 +24,7 @@ export function checkRateLimit(name: string, { calls, seconds }: RateLimit): voi
 }
 
 /** The limit shared by every action without one of its own. The server sets it from `src/rate-limit.ts`. */
-export const DefaultRateLimit = Context.Reference<RateLimit>("dstack/DefaultRateLimit", {
+export const DefaultRateLimit = Context.Reference<RateLimit>("defect/DefaultRateLimit", {
   defaultValue: () => ({ calls: 300, seconds: 60 }),
 });
 

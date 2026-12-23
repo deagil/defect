@@ -1,4 +1,4 @@
-// Makes site/dist/index.html, the page that builds a `dstack new` command: pnpm site
+// Makes site/dist/index.html, the page that builds a `defect new` command: pnpm site
 // It is one file with no server behind it, and works at any address.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ const bundle = await build({
   bundle: true,
   write: false,
   format: "iife",
-  globalName: "dstack",
+  globalName: "defect",
   target: "es2022",
 });
 // Neither may end the page's script early.

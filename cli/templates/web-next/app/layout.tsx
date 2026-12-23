@@ -4,7 +4,7 @@ import { Providers } from "@/components/providers";
 import { WebMcp } from "@/components/web-mcp";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "dstack-app" };
+export const metadata: Metadata = { title: "defect-app" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

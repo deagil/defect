@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { z } from "zod";
 import { actions } from "../../src/actions/index.js";
 import { inUrl, parseRoute } from "../../src/core/route.js";
-// dstack:feature email
+// defect:feature email
 import { emailSettings } from "./email-provider.js";
-// dstack:end email
+// defect:end email
 
 const SignUp = z.object({ token: z.string(), user: z.object({ id: z.string() }) });
 
@@ -56,23 +56,23 @@ async function bootOnce(env: Record<string, string>, port: number): Promise<Runn
   const flags = "bun" in process.versions ? [] : ["--import", "tsx"];
   const child: ChildProcess = spawn(process.execPath, [...flags, "src/index.ts"], {
     cwd: packageRoot,
-    // DSTACK_ENV is set so that a developer's .env cannot switch these tests to development mode.
+    // DEFECT_ENV is set so that a developer's .env cannot switch these tests to development mode.
     env: {
       PATH: process.env.PATH,
       PORT: String(port),
-      DSTACK_ENV: "test",
+      DEFECT_ENV: "test",
       BETTER_AUTH_URL: url,
       BETTER_AUTH_SECRET: authSecret,
-      // dstack:feature email
+      // defect:feature email
       ...(await emailSettings()),
-      // dstack:end email
-      // dstack:feature storage
+      // defect:end email
+      // defect:feature storage
       // Nothing answers there. A test that sends files gives an address of its own.
       STORAGE_URL: "http://127.0.0.1:1/files",
       STORAGE_REGION: "auto",
       STORAGE_ACCESS_KEY_ID: "test",
       STORAGE_SECRET_ACCESS_KEY: "test",
-      // dstack:end storage
+      // defect:end storage
       // So a test can say which address a call is from, as a proxy would.
       TRUSTED_PROXIES: "127.0.0.1,::1",
       ...env,

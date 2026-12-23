@@ -16,14 +16,14 @@ export type Fields<T extends PgTable> = "all" | readonly Key<T>[] | AllExcept<Ke
 export const allExcept = <const K extends string>(...keys: K[]): AllExcept<K> => ({ allExcept: keys });
 
 /** A record's own identity is never hidden from someone who may see the record. */
-// dstack:multi-tenant
+// defect:multi-tenant
 export type AlwaysShown = "id" | "orgId";
 export const ALWAYS_SHOWN: readonly string[] = ["id", "orgId"];
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // export type AlwaysShown = "id";
 // export const ALWAYS_SHOWN: readonly string[] = ["id"];
-// dstack:end single-tenant
+// defect:end single-tenant
 
 export function covers(fields: "all" | readonly string[] | AllExcept<string> | undefined, key: string): boolean {
   if (fields === undefined) return false;

@@ -1,11 +1,11 @@
 import { Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
-// dstack:feature email
+// defect:feature email
 import { Email } from "./email.js";
-// dstack:end email
-// dstack:feature storage
+// defect:end email
+// defect:feature storage
 import { Storage } from "./storage.js";
-// dstack:end storage
+// defect:end storage
 
 /**
  * Every integration of the app, merged into one layer. Add yours to the list, such as `Payments.layer`.
@@ -13,11 +13,11 @@ import { Storage } from "./storage.js";
  * one has a missing or wrong setting.
  */
 export const IntegrationsLive = Layer.mergeAll(
-  // dstack:feature email
+  // defect:feature email
   Email.layer,
-  // dstack:end email
-  // dstack:feature storage
+  // defect:end email
+  // defect:feature storage
   Storage.layer,
-  // dstack:end storage
+  // defect:end storage
   Layer.empty,
 ).pipe(Layer.provide(FetchHttpClient.layer));

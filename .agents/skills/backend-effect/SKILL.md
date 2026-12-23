@@ -1,6 +1,6 @@
 ---
 name: backend-effect
-description: Work on the dstack server: Effect 4.2 HTTP, Workflow, SQL, Schema, and effect-tsgo.
+description: Work on the Defect server: Effect 4.2 HTTP, Workflow, SQL, Schema, and effect-tsgo.
 ---
 
 # Effect backend
