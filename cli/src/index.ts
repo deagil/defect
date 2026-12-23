@@ -11,7 +11,7 @@ import { bunProblem } from "./bun-version.js";
 import { addFeature, MANIFEST, readManifest, refuseOldApp, removeFeature } from "./change-feature.js";
 import type { WebTemplate } from "./features/feature.js";
 import { choose, features, findFeature, worksWith } from "./features/index.js";
-import { packs, type Style } from "./packs.js";
+import { offeredPacks, packs, type Style } from "./packs.js";
 import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
 import { applyStyle, presetProblem } from "./style.js";
@@ -75,11 +75,11 @@ function readGiven(args: string[]): Given {
   const chosen = readFeatures(args);
   const unfit = (chosen ?? []).map(findFeature).find((feature) => web !== undefined && !worksWith(feature, web));
   if (unfit) throw new Error(`--with ${unfit.name} needs --web ${unfit.template}`);
-  const style = readChoice(
-    args,
-    "--style",
-    packs.map((pack) => pack.name),
-  );
+  const named = readFlag(args, "--style");
+  const style = packs.find((pack) => pack.name === named)?.name;
+  if (args.includes("--style") && style === undefined) {
+    throw new Error(`--style must be one of ${offeredPacks.map((pack) => pack.name).join(", ")}`);
+  }
   const wrong = preset === undefined ? undefined : presetProblem(preset, web, style);
   if (wrong) throw new Error(wrong);
   if (style !== undefined && web === "none")
@@ -172,7 +172,9 @@ const USAGE = [
   "  defect new                                            asks what you want, step by step",
   "  defect new [--name NAME] [--dir DIR] [--web tanstack|next|none] [--runtime bun|node]",
   "             [--with FEATURE,...] [--without FEATURE,...] [--multi-tenant] [--yes]",
-  `             [--style ${packs.map((pack) => pack.name).join("|")}]                 a look for the web app`,
+  ...(offeredPacks.length > 1
+    ? [`             [--style ${offeredPacks.map((pack) => pack.name).join("|")}]            a look for the web app`]
+    : []),
   "             [--preset CODE]                           a look from https://ui.shadcn.com/create",
   "  defect add FEATURE [--web tanstack|next] [--dir DIR]   add a feature to an app",
   "  defect remove FEATURE [--dir DIR]                     remove a feature and its code",

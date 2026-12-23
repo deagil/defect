@@ -5,7 +5,7 @@ import { needsGenerate } from "./change-feature.js";
 import { findFeature, optionalFeatures, withRequired, worksWith } from "./features/index.js";
 import { COMMAND, INSIDE_DEFECT, isInDefect, usualPlace } from "./place.js";
 import type { NewOptions, Runtime, Web } from "./index.js";
-import { packs, type Style } from "./packs.js";
+import { offeredPacks, type Style } from "./packs.js";
 
 /** What the flags already said. The rest is asked. */
 export type Given = {
@@ -121,11 +121,11 @@ export async function ask(
             : known(given.web),
         // A preset is a look of shadcn's, and without a web app there is nothing to style.
         style: ({ results: { web } }: { results: { web?: Web } }) =>
-          given.style === undefined && given.preset === undefined && web !== "none"
+          given.style === undefined && given.preset === undefined && web !== "none" && offeredPacks.length > 1
             ? select<Style>({
                 ...terminal,
                 message: "Which look?",
-                options: packs.map(({ name, title, summary }) => ({ value: name, label: title, hint: summary })),
+                options: offeredPacks.map(({ name, title, summary }) => ({ value: name, label: title, hint: summary })),
               })
             : known(given.style ?? "shadcn"),
         runtime: () =>

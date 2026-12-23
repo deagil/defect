@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { addFeature, readManifest } from "../src/change-feature.js";
-import { packs } from "../src/packs.js";
+import { packs, packsFor } from "../src/packs.js";
 import { repoRoot } from "../src/place.js";
 import { scaffold } from "../src/scaffold.js";
 import { presetProblem } from "../src/style.js";
@@ -22,6 +22,14 @@ const filesIn = (path: string) =>
     .filter((file) => /\.\w+$/.test(file));
 const partsOf = (source: string) =>
   (/^export \{([^}]*)\}/m.exec(source)?.[1] ?? "").split(",").flatMap((part) => part.trim() || []);
+
+void it("offers other packs than shadcn only in a copy of Defect's repository", () => {
+  assert.deepEqual(
+    packsFor(false).map((pack) => pack.name),
+    ["shadcn"],
+  );
+  assert.deepEqual(packsFor(true), packs);
+});
 
 for (const { name: style, packages = {} } of packs.slice(1)) {
   void describe(`the ${style} style pack`, () => {

@@ -920,7 +920,8 @@
             corner = { none: 0, small: 6, medium: 8, large: 12 };
           $("noweb").hidden = !none;
           const own = packed();
-          $("packs").hidden = $("sample").hidden = none;
+          $("packs").hidden = none || data.packs.length === 1;
+          $("sample").hidden = none;
           // These change shadcn's look only.
           for (const id of ["styles", "colour", "more", "real"]) $(id).hidden = none || own;
           $("tab-details").disabled = none || own;

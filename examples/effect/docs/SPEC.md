@@ -470,7 +470,7 @@ if (sent.ok) await api.call("files.finish", { fileId }, `${key}:finish`);
 
 - **Clashes:** where you and Defect changed the same lines, or one deleted what the other changed, it is a git conflict and the summary names the file. A file you both changed in different places is merged and named too.
 - **Yours for good:** `README.md` and the sample home page are never updated.
-- **A look from `--preset`** is yours too: `components.json`, the stylesheet, `lib/utils.ts` and `components/ui/`. Bring in newer versions of those with shadcn. A style pack from `--style` is merged like everything else.
+- **A look from `--preset`** is yours too: `components.json`, the stylesheet, `lib/utils.ts` and `components/ui/`. Bring in newer versions of those with shadcn. A style pack is merged like everything else.
 - **`package.json`** is merged entry by entry, so only the same entry can clash.
 - **`generated/`** is left alone. Run `spec:generate` after.
 - **`routeTree.gen.ts`**, the page list of a TanStack app, is left alone too. If pages came or went, the summary tells you to build the web app, which writes it again.
@@ -562,7 +562,7 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - It starts as `shadcn init --preset b27Gcu70 --base ui-sdk --pointer` makes it: the theme, light and dark, and the button. Run `shadcn add dialog` in `apps/web` for more. The colours are in its one CSS file, and dark ones apply inside an element with the class `dark`.
 - Files in `components/ui` are yours to change. The unused code check leaves them alone, since shadcn copies in more parts than a page uses. A few lint rules that shadcn's own code breaks are off there too, listed at the end of `checks/oxlintrc.json`.
 - `defect new --preset CODE` gives it another look from [shadcn/create](https://ui.shadcn.com/create): style, colours, fonts, icons and corners. `CODE` is a preset code from that page, or the name of a style, such as `nova`. It installs the app's packages, because shadcn needs them, and `defect.json` records the code.
-- `defect new --style NAME` gives it a style pack instead: `factory`, with fields, tabs and switches set into the page. `shadcn` is the look above, and the only one `--preset` changes. A pack is a theme and its own versions of some files in `components/ui`. `defect.json` records it, so features added later come in the same style. Everything in it is yours to change, and `shadcn add` still works: what it brings takes the pack's colours, corners and font.
+- An app can have a style pack instead: a theme and its own versions of some files in `components/ui`. `defect.json` records it as `style`, so features added later come in the same style. Everything in it is yours to change, and `shadcn add` still works: what it brings takes the pack's colours, corners and font. Packs are offered only when Defect runs from a copy of its repository.
 - `@ui-sdk/react` registers WebMCP tools in the browser.
 - TanStack Query calls the generated typed client, `@<app>/api/client`.
 - Anything done in steps, such as signing in, onboarding or a long form, is a `Flow`. See below.
@@ -578,7 +578,7 @@ With the `shell` feature (`defect new --web tanstack --with shell`), the web app
 - **Navigation** comes from one list, `src/shell/app.ts`: a sidebar that can be resized and folded, tabs at the bottom of a phone, search with Ctrl or ⌘ K, and breadcrumbs from the routes. Page titles, a page's buttons, dialogs and details panels have one component each, which suits itself to the screen.
 - **Pages** in `src/routes/_app/` are for people who are signed in. It comes with home, settings, account and commands. `/sign-in` is outside the frame.
 
-- **The look** is the theme in `src/styles.css`, as everywhere in the web app, and `--style` or `--preset` changes it. The person chooses light, dark or their device's.
+- **The look** is the theme in `src/styles.css`, as everywhere in the web app, and `--preset` changes it. The person chooses light, dark or their device's.
 - **Commands** (`src/shell/commands.ts`) are what the app can be told to do, by name: open a page, change the theme, open a form filled in. Clicks, search and agents run the same ones, and Settings, Commands lists each run. An agent in the browser gets them as the WebMCP tools `list_commands` and `run_command`, beside the tools of `@ui-sdk/react`. A command with `confirm` waits for the person when an agent runs it. Commands grant nothing: the API's access rules hold as before.
 - **The gallery** at `/dev/gallery` is for judging and tuning the look: a wall of cards, forms and pages, and every component in `components/ui` with its states and their code. Its Tune panel changes the theme's colours, corners and spacing on those pages, and copies the finished `styles.css`. It is there in development only, and a build leaves out its code.
 - The `app-shell` skill says how to add pages, places and commands. Adding the feature to an app that has changed its home page moves that page into the frame.

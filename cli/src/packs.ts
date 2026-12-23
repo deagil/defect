@@ -18,6 +18,8 @@ type Pack = {
   summary: string;
   /** Packages the look needs, with their versions. */
   packages?: Record<string, string>;
+  /** Offered only by a copy of Defect's repository, not by npx or the public customiser page. */
+  localOnly?: boolean;
 };
 
 /** The first is what an app has without --style. shadcn's own look has no files, as the template has it already. */
@@ -26,10 +28,17 @@ export const packs: Pack[] = [
   {
     name: "factory",
     title: "Factory",
+    localOnly: true,
     summary: "Fields, tabs and switches set into the page, with an inner shadow",
     packages: { "@fontsource-variable/inter": "5.3.2" },
   },
 ];
+
+/** The packs to offer. The others still work when named, so that `defect update` can remake an app that has one. */
+export const packsFor = (local: boolean): Pack[] => packs.filter((pack) => local || !pack.localOnly);
+
+/** The packs this copy of Defect offers. What npx downloads has no .git. */
+export const offeredPacks: Pack[] = packsFor(existsSync(join(repoRoot, ".git")));
 
 /** The font of the template's theme. */
 const FONT = "@fontsource-variable/geist";

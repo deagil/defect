@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import * as shadcn from "shadcn/preset";
 import { specIsStale, usualFeatures } from "../cli/src/ask.js";
 import { features } from "../cli/src/features/index.js";
-import { packs } from "../cli/src/packs.js";
+import { packsFor } from "../cli/src/packs.js";
 import { COMMAND } from "../cli/src/place.js";
 import { STARTING_PRESET } from "../cli/src/style.js";
 
@@ -47,7 +47,8 @@ export const data = {
       template: template ?? null,
       regenerates: { one: regenerates(name, false), many: regenerates(name, true) },
     })),
-  packs: packs.map(({ name, title, summary }) => ({ name, title, summary })),
+  // GitHub builds the public page. Built on your own computer, it has every pack.
+  packs: packsFor(!process.env.CI).map(({ name, title, summary }) => ({ name, title, summary })),
   startingPreset: STARTING_PRESET,
   starting: { ...starting, theme: greys.includes(starting.theme) ? ("grey" as const) : starting.theme },
   styles: shadcn.PRESET_STYLES,

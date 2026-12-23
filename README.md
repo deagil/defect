@@ -62,7 +62,6 @@ npx --allow-git=root github:deagil/defect new --name my-app --web tanstack --run
 | `--multi-tenant` | One database for many organisations. Fixed once the app exists                                                                             | off        |
 | `--with`         | Features to add: `email`, `workflows`, `passkeys`, `otel`, `storage`, and `shell` and `assistant` with `--web tanstack`                    |            |
 | `--without`      | Features to leave out: `mcp`, `docs`                                                                                                       |            |
-| `--style`        | A style pack for the web app: `shadcn` or `factory`                                                                                        | `shadcn`   |
 | `--preset`       | A look for the web app, from [shadcn/create](https://ui.shadcn.com/create): its code, or a style such as `nova`. Installs the packages too |            |
 | `--dir`          | Where to put it                                                                                                                            | the name   |
 | `--yes`          | Take the defaults for the rest, and ask nothing                                                                                            | off        |
