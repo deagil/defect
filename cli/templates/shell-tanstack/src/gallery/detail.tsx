@@ -84,9 +84,10 @@ function Component({ component: { name, title, about, parts, source, examples } 
   );
 }
 
-function State({ example: { title, note, code, Preview } }: { example: Example }) {
+/** One example, with its code. */
+export function State({ example: { title, note, code, Preview } }: { example: Example }) {
   return (
-    <section className="grid min-w-0 gap-3">
+    <section className="grid min-w-0 content-start gap-3">
       <div className="grid gap-1">
         <h2 className="font-medium">{title}</h2>
         {note && <p className="text-sm text-muted-foreground">{note}</p>}

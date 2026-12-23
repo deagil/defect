@@ -580,7 +580,7 @@ With the `shell` feature (`defect new --web tanstack --with shell`), the web app
 
 - **The look** is the theme in `src/styles.css`, as everywhere in the web app, and `--preset` changes it. The person chooses light, dark or their device's.
 - **Commands** (`src/shell/commands.ts`) are what the app can be told to do, by name: open a page, change the theme, open a form filled in. Clicks, search and agents run the same ones, and Settings, Commands lists each run. An agent in the browser gets them as the WebMCP tools `list_commands` and `run_command`, beside the tools of `@ui-sdk/react`. A command with `confirm` waits for the person when an agent runs it. Commands grant nothing: the API's access rules hold as before.
-- **The gallery** at `/dev/gallery` is for judging and tuning the look: a wall of cards, forms and pages, and every component in `components/ui` with its states and their code. Its Tune panel changes the theme's colours, corners and spacing on those pages, and copies the finished `styles.css`. It is there in development only, and a build leaves out its code.
+- **The gallery** at `/dev/gallery` is for judging and tuning the look: a wall of cards, forms and pages, and every component in `components/ui` with its states and their code. With the assistant, a third tab has the parts of the chat, and how it points at the page. "Phone" puts the same page beside it at a phone's width. Its Tune panel changes the theme's colours, corners and spacing on those pages, and copies the finished `styles.css`. It is there in development only, and a build leaves out its code.
 - The `app-shell` skill says how to add pages, places and commands. Adding the feature to an app that has changed its home page moves that page into the frame.
 
 ### The assistant
@@ -594,6 +594,8 @@ With the `assistant` feature (`--with assistant`, which brings the shell), a cha
 - **It is built on [TanStack AI](https://tanstack.com/ai)** with its Effect package: `chat` runs the loop on the server and `ChatClient` follows it in the browser. `core/assistant-chats.ts` is where TanStack AI keeps its chats in Postgres, checked by TanStack AI's own tests. `core/assistant-runs.ts` keeps an answer going and logs it, so that any browser can follow it from any server.
 - **The model** is behind one file, `src/integrations/assistant-model.ts`, and is Claude to start with. To use another, give `AssistantModel` a layer with another of TanStack AI's adapters. `ANTHROPIC_API_KEY` is set on the server and never reaches the browser. Without it the assistant says so, and the rest of the app works. The model gets what the person writes, the text of the pages it reads and the results of actions. All of that stays in the app's database too, until the person starts a new conversation.
 - **`POST /api/assistant`** takes a message or an answer and streams what the assistant says, as TanStack AI's events. `GET` gives the conversation. Both need a session. Each person has 300 steps of the model an hour, and an answer has at most 40.
+- **It can point.** Asked where something is or how a page works, it puts a ring and a note on that part of the page. Several in a row are a tour, which the person steps through.
+- `src/assistant/cards.tsx` has cards for what your actions have to show: a question with answers, a plan, records, a receipt, a file and a service to connect. The assistant answers in text until you use them.
 - `data-agent-hidden` keeps part of a page from it. The `assistant` skill has the rest.
 
 The web package does not import backend internals.

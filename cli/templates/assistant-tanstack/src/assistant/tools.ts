@@ -3,6 +3,7 @@ import { createHistory } from "@ui-sdk/react/history";
 import { elementOf } from "@ui-sdk/react/observe";
 import { findCommand, listCommandsForAgent, runCommand } from "@/shell/commands";
 import type { Call, PageTool } from "./protocol";
+import { show, type Stop } from "./point";
 import { askPerson } from "./question";
 
 /**
@@ -38,6 +39,26 @@ const ownTools: Described[] = [
         values: { type: "object", additionalProperties: { type: "string" } },
       },
       required: ["name"],
+    },
+  },
+  {
+    name: "show_on_page",
+    description:
+      "Points at parts of the page, each with a short note, and waits until the person has seen them. Use it when they ask where something is, or how a page works. Several stops are a tour. Take each ref from snapshot.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        stops: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            properties: { ref: text("What to point at"), title: text("A few words"), text: text("One sentence") },
+            required: ["ref", "title", "text"],
+          },
+        },
+      },
+      required: ["stops"],
     },
   },
 ];
@@ -103,11 +124,19 @@ export function titleOf({ name, input, action }: Call): string {
   if (action) return action.writes ? `Run ${action.name}` : `Look up ${action.name}`;
   if (name === "act") return describeWork(input);
   if (name === "run_command") return findCommand(String(isObject(input) ? input.name : ""))?.title ?? "Run a command";
+  if (name === "show_on_page") return "Show you on the page";
   return "Look at the page";
 }
 
 /** Whether the person should be able to see the page while this runs. */
-export const worksPage = ({ name }: Call): boolean => name === "act" || name === "run_command";
+export const worksPage = ({ name }: Call): boolean => ["act", "run_command", "show_on_page"].includes(name);
+
+/** Something the model wants shown, if it is still on the page. */
+function stopOf(given: unknown): Stop[] {
+  if (!isObject(given)) return [];
+  const element = elementOf(String(given.ref));
+  return element ? [{ element, title: String(given.title), text: String(given.text) }] : [];
+}
 
 export type Outcome = { ok: boolean; value: unknown };
 
@@ -131,6 +160,13 @@ export async function runCall(call: Call, signal: AbortSignal): Promise<Outcome>
     const result = await agent.act({ ...input, steps }, { signal });
     for (const { ref } of result.steps) pointAt(ref);
     return { ok: result.ok, value: result };
+  }
+  if (call.name === "show_on_page") {
+    const given = Array.isArray(input.stops) ? input.stops : [];
+    const stops = given.flatMap(stopOf);
+    if (stops.length === 0) return { ok: false, value: "None of that is on the page. Take a new snapshot" };
+    const finished = await show(stops, signal);
+    return { ok: true, value: { shown: stops.length, missing: given.length - stops.length, finished } };
   }
   return { ok: false, value: `There is no tool ${call.name}` };
 }

@@ -1,5 +1,5 @@
-import { Link, Outlet } from "@tanstack/react-router";
-import { MoonIcon, SlidersHorizontalIcon, SunIcon } from "lucide-react";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
+import { MoonIcon, SlidersHorizontalIcon, SmartphoneIcon, SunIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toast";
@@ -7,6 +7,7 @@ import { appName } from "@/shell/app";
 import { defineCommand, useCommands } from "@/shell/commands";
 import { Inspector } from "@/shell/page";
 import { theme } from "@/shell/theme";
+import { assistantParts } from "./installed";
 import { blocksOf } from "./theme-file";
 import { Tuner } from "./tuner";
 import { reset, tokens, tune, tunedFile, useMode, useTuning } from "./tuning";
@@ -14,9 +15,14 @@ import { reset, tokens, tune, tunedFile, useMode, useTuning } from "./tuning";
 const tabClass =
   "flex h-full items-center border-b-2 border-transparent text-muted-foreground hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground";
 
+/** The phone beside the page is this same page in a frame, so that it has a phone's width for media queries too. */
+const inPhone = window.self !== window.top;
+
 /** What is around the gallery's pages: its tabs, light and dark, and the panel that tunes the theme. */
 export default function Frame() {
   const [tuning, setTuning] = useState(false);
+  const [phone, setPhone] = useState(false);
+  const { pathname } = useLocation();
   const { file, changes } = useTuning();
   const mode = useMode();
 
@@ -57,9 +63,19 @@ export default function Frame() {
     }),
   ]);
 
+  const tuned = changes > 0 && <style>{blocksOf(file)}</style>;
+  if (inPhone) {
+    return (
+      <main className="@container p-4">
+        {tuned}
+        <Outlet />
+        <Toaster />
+      </main>
+    );
+  }
   return (
     <div className="flex min-h-dvh">
-      {changes > 0 && <style>{blocksOf(file)}</style>}
+      {tuned}
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex h-12 items-center gap-4 border-b bg-background/85 px-4 text-sm backdrop-blur-lg sm:px-6">
           <Link to="/" className="hidden font-medium sm:block">
@@ -72,6 +88,11 @@ export default function Frame() {
             <Link to="/dev/gallery/components" className={tabClass}>
               Components
             </Link>
+            {assistantParts.length > 0 && (
+              <Link to="/dev/gallery/assistant" className={tabClass}>
+                Assistant
+              </Link>
+            )}
           </nav>
           <div className="ml-auto flex gap-1">
             <Button
@@ -82,15 +103,36 @@ export default function Frame() {
             >
               {mode === "dark" ? <SunIcon /> : <MoonIcon />}
             </Button>
+            <Button
+              variant="outline"
+              className="hidden lg:inline-flex"
+              aria-pressed={phone}
+              onClick={() => setPhone(!phone)}
+            >
+              <SmartphoneIcon data-icon="inline-start" />
+              {phone ? "Hide the phone" : "Phone"}
+            </Button>
             <Button variant="outline" aria-pressed={tuning} onClick={() => setTuning(!tuning)}>
               <SlidersHorizontalIcon data-icon="inline-start" />
               {changes === 0 ? "Tune" : `Tune (${changes})`}
             </Button>
           </div>
         </header>
-        <main className="@container p-4 sm:p-6">
-          <Outlet />
-        </main>
+        <div className="flex">
+          <main className="@container min-w-0 flex-1 p-4 sm:p-6">
+            <Outlet />
+          </main>
+          {phone && (
+            <div className="sticky top-12 hidden h-[calc(100dvh-3rem)] shrink-0 items-center p-6 pl-0 lg:flex">
+              <iframe
+                key={pathname}
+                title="This page on a phone"
+                src={pathname}
+                className="h-full max-h-[844px] w-[390px] rounded-4xl border-4 border-foreground/80 bg-background"
+              />
+            </div>
+          )}
+        </div>
       </div>
       <Inspector open={tuning} onClose={() => setTuning(false)} title="Tune the theme">
         <Tuner />

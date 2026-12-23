@@ -33,7 +33,7 @@ const examplesOf = (module: ExamplesFile, source: string): Example[] =>
   [...source.matchAll(EXAMPLE)].flatMap(([, note, code = "", name = ""]) => {
     const Preview = module[name];
     if (Preview === undefined || typeof Preview === "string") return [];
-    const title = sentence(name.replace(/(?<=[a-z])(?=[A-Z])/g, " "));
+    const title = sentence(name.replace(/(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, " "));
     return [{ title, code: code.replace(/^export /, ""), Preview, ...(note === undefined ? {} : { note }) }];
   });
 
@@ -55,3 +55,27 @@ export const installed: Installed[] = Object.entries(files)
     };
   })
   .toSorted((a, b) => a.name.localeCompare(b.name));
+
+type Parts = Pick<Installed, "name" | "title" | "about" | "examples">;
+const chat = import.meta.glob<ExamplesFile>("/src/assistant/gallery/*.tsx", { eager: true });
+const chatSources = import.meta.glob<string>("/src/assistant/gallery/*.tsx", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
+/** The whole before its parts. A file that is not named here comes after them. */
+const order = ["conversation", "messages", "questions", "cards", "avatar", "pointing", "composer"];
+const placeOf = ({ name }: Parts): number => (order.includes(name) ? order.indexOf(name) : order.length);
+
+/** The parts of the assistant, or none in an app without it. */
+export const assistantParts: Parts[] = Object.entries(chat)
+  .map(([path, module]) => {
+    const name = path.slice(path.lastIndexOf("/") + 1).replace(".tsx", "");
+    return {
+      name,
+      title: sentence(name),
+      ...(typeof module.about === "string" ? { about: module.about } : {}),
+      examples: examplesOf(module, chatSources[path] ?? ""),
+    };
+  })
+  .toSorted((a, b) => placeOf(a) - placeOf(b));

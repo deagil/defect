@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,6 +11,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { TextField } from "@/shell/form";
+import { DialogActions, ResponsiveDialog } from "@/shell/responsive-dialog";
 
 export const about = "Something short to do without leaving the page. In a page, use the shell's ResponsiveDialog.";
 
@@ -29,6 +31,29 @@ export function Default() {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The shell's own, for a page. On a phone it is a drawer from the bottom. */
+export function Responsive() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Rename the project
+      </Button>
+      <ResponsiveDialog open={open} onOpenChange={setOpen} title="Rename the project">
+        <div className="grid gap-4">
+          <TextField name="name" label="Name" defaultValue="Website" />
+          <DialogActions>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => setOpen(false)}>Save</Button>
+          </DialogActions>
+        </div>
+      </ResponsiveDialog>
+    </>
   );
 }
 
