@@ -64,7 +64,7 @@ useCommands([
 
 `/dev/gallery` shows the look of the whole app, and every component with its states. It needs no sign-in, and is there in development only.
 
-- **After changing `src/styles.css` or a file in `components/ui`,** look at it in light and dark, and on a phone's width.
+- **After changing `src/styles.css` or a file in `components/ui`,** look at it in light and dark, and on a phone's width, which "Phone" puts beside it.
 - **To try a theme,** open Tune, or run the command `gallery.tune`. What it changes shows in the gallery only, until the file it copies is pasted over `src/styles.css`. `gallery.read` gives an agent the same file.
 - **After `shadcn add NAME`,** add `src/gallery/examples/NAME.tsx`. Its `about` is one line on when to use the component. Each exported function is an example: its name is the title, a one-line `/** … */` above it is a note, and its code is shown below it. The first one stands for the component in the list.
 - **`src/gallery/wall/`** has the cards and pages of the overview. Build them from `components/ui` and the theme's colours only, or they show something other than the theme.

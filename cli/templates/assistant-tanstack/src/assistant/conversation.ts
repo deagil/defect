@@ -1,6 +1,7 @@
 import { ChatClient, type ChatClientSnapshot, type ServerToolApprovalInterrupt } from "@tanstack/ai-client";
 import { elementOf } from "@ui-sdk/react/observe";
 import { useSyncExternalStore } from "react";
+import type { Entry } from "./parts";
 import { type Action, type Call, type Chat, connection, readLatest, refusal, tell } from "./protocol";
 import type { Question } from "./question";
 import { thisTab } from "./tab";
@@ -11,10 +12,6 @@ import { history, type Outcome, pageTools, runCall, titleOf, worksPage } from ".
  * tab is closed, and is the same on every device. Two things need a browser: a yes or no from the
  * person, which any device can give, and steps on the page, which only one tab does.
  */
-
-export type Entry =
-  | { id: string; type: "person" | "assistant" | "problem"; text: string }
-  | { id: string; type: "step"; title: string; state: "running" | "done" | "failed" };
 
 type State = {
   /** Whose conversation it is. */

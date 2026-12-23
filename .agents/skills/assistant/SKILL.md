@@ -29,6 +29,11 @@ Values it fills in can be undone with one press until the person keeps them or a
 
 `data-agent-hidden` keeps a part of a page from it, and `data-agent-secret` keeps the value of a field.
 
+## How it looks
+
+- `parts.tsx` has every part of the panel, which take plain values and know nothing of the server. `panel.tsx` puts them together. `cards.tsx` has cards to show in place of text, and `point.tsx` the ring and note on a page.
+- `/dev/gallery/assistant` shows them all. After changing one, look at it there in light, dark and on a phone. For a new state, export an example from the file in `src/assistant/gallery/`. The gallery finds it by itself.
+
 ## Rules
 
 - Never edit or cut the messages that are kept. A model that thinks loses its thoughts when what came before has changed. Add to them.

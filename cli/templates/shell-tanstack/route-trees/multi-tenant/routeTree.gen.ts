@@ -20,6 +20,7 @@ import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/ind
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/account'
 import { Route as AppSettingsCommandsRouteImport } from './routes/_app/settings/commands'
 import { Route as DevGalleryIndexRouteImport } from './routes/dev/gallery/index'
+import { Route as DevGalleryAssistantRouteImport } from './routes/dev/gallery/assistant'
 import { Route as DevGalleryComponentsIndexRouteImport } from './routes/dev/gallery/components/index'
 import { Route as DevGalleryComponentsNameRouteImport } from './routes/dev/gallery/components/$name'
 
@@ -77,6 +78,11 @@ const DevGalleryIndexRoute = DevGalleryIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DevGalleryRouteRoute,
 } as any)
+const DevGalleryAssistantRoute = DevGalleryAssistantRouteImport.update({
+  id: '/assistant',
+  path: '/assistant',
+  getParentRoute: () => DevGalleryRouteRoute,
+} as any)
 const DevGalleryComponentsIndexRoute =
   DevGalleryComponentsIndexRouteImport.update({
     id: '/components/',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/members': typeof AppMembersRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/commands': typeof AppSettingsCommandsRoute
+  '/dev/gallery/assistant': typeof DevGalleryAssistantRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/dev/gallery/': typeof DevGalleryIndexRoute
   '/dev/gallery/components/$name': typeof DevGalleryComponentsNameRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/commands': typeof AppSettingsCommandsRoute
+  '/dev/gallery/assistant': typeof DevGalleryAssistantRoute
   '/settings': typeof AppSettingsIndexRoute
   '/dev/gallery': typeof DevGalleryIndexRoute
   '/dev/gallery/components/$name': typeof DevGalleryComponentsNameRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/commands': typeof AppSettingsCommandsRoute
+  '/dev/gallery/assistant': typeof DevGalleryAssistantRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/dev/gallery/': typeof DevGalleryIndexRoute
   '/dev/gallery/components/$name': typeof DevGalleryComponentsNameRoute
@@ -143,6 +152,7 @@ export interface FileRouteTypes {
     | '/members'
     | '/settings/account'
     | '/settings/commands'
+    | '/dev/gallery/assistant'
     | '/settings/'
     | '/dev/gallery/'
     | '/dev/gallery/components/$name'
@@ -155,6 +165,7 @@ export interface FileRouteTypes {
     | '/'
     | '/settings/account'
     | '/settings/commands'
+    | '/dev/gallery/assistant'
     | '/settings'
     | '/dev/gallery'
     | '/dev/gallery/components/$name'
@@ -170,6 +181,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/settings/account'
     | '/_app/settings/commands'
+    | '/dev/gallery/assistant'
     | '/_app/settings/'
     | '/dev/gallery/'
     | '/dev/gallery/components/$name'
@@ -262,6 +274,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevGalleryIndexRouteImport
       parentRoute: typeof DevGalleryRouteRoute
     }
+    '/dev/gallery/assistant': {
+      id: '/dev/gallery/assistant'
+      path: '/assistant'
+      fullPath: '/dev/gallery/assistant'
+      preLoaderRoute: typeof DevGalleryAssistantRouteImport
+      parentRoute: typeof DevGalleryRouteRoute
+    }
     '/dev/gallery/components/': {
       id: '/dev/gallery/components/'
       path: '/components'
@@ -309,12 +328,14 @@ const AppRouteChildren: AppRouteChildren = {
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface DevGalleryRouteRouteChildren {
+  DevGalleryAssistantRoute: typeof DevGalleryAssistantRoute
   DevGalleryIndexRoute: typeof DevGalleryIndexRoute
   DevGalleryComponentsNameRoute: typeof DevGalleryComponentsNameRoute
   DevGalleryComponentsIndexRoute: typeof DevGalleryComponentsIndexRoute
 }
 
 const DevGalleryRouteRouteChildren: DevGalleryRouteRouteChildren = {
+  DevGalleryAssistantRoute: DevGalleryAssistantRoute,
   DevGalleryIndexRoute: DevGalleryIndexRoute,
   DevGalleryComponentsNameRoute: DevGalleryComponentsNameRoute,
   DevGalleryComponentsIndexRoute: DevGalleryComponentsIndexRoute,

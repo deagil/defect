@@ -45,3 +45,11 @@ void it("the gallery has examples of every component that comes with the shell, 
   );
   assert.deepEqual(new Set(files("shell-tanstack/src/gallery/examples")), new Set(components));
 });
+
+void it("the assistant's parts are split into examples the gallery can read", () => {
+  for (const name of files("assistant-tanstack/src/assistant/gallery")) {
+    const source = readFileSync(join(templates, "assistant-tanstack/src/assistant/gallery", name), "utf8");
+    assert.match(source, /^export const about =/m, `${name} does not say what it is about`);
+    assert.match(source, /^export function /m, `${name} has no examples`);
+  }
+});
