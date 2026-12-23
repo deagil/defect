@@ -84,6 +84,19 @@ export function Shell({ children }: { children: ReactNode }) {
       confirm: "Sign you out of this device?",
       run: signOut,
     }),
+    ...(import.meta.env.DEV
+      ? [
+          defineCommand({
+            name: "dev.gallery",
+            title: "Open the component gallery",
+            description: "Opens the page with every component, where the theme can be tuned. In development only.",
+            fields: {},
+            run: async () => {
+              await navigate({ to: "/dev/gallery" });
+            },
+          }),
+        ]
+      : []),
   ]);
   useShortcut("mod+k", () => void runCommand("ui.search"));
   useShortcut("mod+b", () => void runCommand("ui.sidebar"));

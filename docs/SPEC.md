@@ -642,6 +642,7 @@ With the `shell` feature (`defect new --web tanstack --with shell`), the web app
 
 - **The look** is the theme in `src/styles.css`, as everywhere in the web app, and `--preset` changes it. The person chooses light, dark or their device's.
 - **Commands** (`src/shell/commands.ts`) are what the app can be told to do, by name: open a page, change the theme, open a form filled in. Clicks, search and agents run the same ones, and Settings, Commands lists each run. An agent in the browser gets them as the WebMCP tools `list_commands` and `run_command`, beside the tools of `@ui-sdk/react`. A command with `confirm` waits for the person when an agent runs it. Commands grant nothing: the API's access rules hold as before.
+- **The gallery** at `/dev/gallery` is for judging and tuning the look: a wall of cards, forms and pages, and every component in `components/ui` with its states and their code. Its Tune panel changes the theme's colours, corners and spacing on those pages, and copies the finished `styles.css`. It is there in development only, and a build leaves out its code.
 - The `app-shell` skill says how to add pages, places and commands. Adding the feature to an app that has changed its home page moves that page into the frame.
 
 ### The assistant
