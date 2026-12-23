@@ -19,7 +19,6 @@ export type Data = {
     name: string;
     title: string;
     summary: string;
-    sample?: { font: string; feel: number[]; lift?: string; edge?: string } | undefined;
   }[];
   /** The code of the look an app has without --preset. */
   startingPreset: string;
