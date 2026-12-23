@@ -10,6 +10,7 @@ export const invoicesRecordProblem = defineAction({
   kind: "write",
   http: "POST /invoices/:invoiceId/problem",
   access: invoiceAccess.can("record a problem with", "invoiceId"),
+  label: { running: "Noting a payment problem", done: "Noted a payment problem" },
   description:
     "Record why an approved invoice was not paid. `failed` means no money moved. `unknown` means a person must check " +
     "with the provider. An invoice cancelled in the meantime stays cancelled, and gets the note.",

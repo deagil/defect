@@ -11,6 +11,7 @@ export const filesDelete = defineAction({
   kind: "write",
   http: "DELETE /files/:fileId",
   access: permission("files.delete"),
+  label: { running: "Deleting a file", done: "Deleted a file" },
   description: "Delete a file for good. Nobody can see it from now on, and storage removes it shortly after.",
   input: Schema.Struct({ fileId: Schema.NonEmptyString }),
   output: Schema.Struct({ fileId: Schema.String }),

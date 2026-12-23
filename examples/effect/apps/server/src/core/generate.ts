@@ -11,7 +11,7 @@ import { accessReference } from "./describe-access.js";
 import { type ErrorClass, ownErrors } from "./failures.js";
 import { API_PREFIX, toHttpApi } from "./http-api.js";
 import { jsonSchema } from "./json-schema.js";
-import { describeTool, toTools } from "./mcp-tools.js";
+import { describeTool, needLabels, toTools } from "./mcp-tools.js";
 import type { Access } from "./record-access.js";
 import { parseRoute } from "./route.js";
 import { errorStatus } from "./result.js";
@@ -83,6 +83,7 @@ export function generate(): void {
     for (const event of action.events) events.add(event);
   }
 
+  needLabels(actionList);
   const openapi = describeApi();
 
   const reference = [

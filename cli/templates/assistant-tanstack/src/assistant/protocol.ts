@@ -9,7 +9,7 @@ import {
 /** What goes between the panel and `/api/assistant`, which is `apps/server/src/surfaces/assistant.ts`. */
 
 /** One of the app's actions, which the server runs. */
-export type Action = { name: string; description: string; writes: boolean };
+export type Action = { name: string; description: string; writes: boolean; label?: { running: string; done: string } };
 
 /** Something the model wants done. `action` is there when it is one of the app's actions. */
 export type Call = { id: string; name: string; input: unknown; action?: Action };

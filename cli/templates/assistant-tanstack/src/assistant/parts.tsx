@@ -1,56 +1,35 @@
-import { ArrowUpIcon, CheckIcon, LoaderCircleIcon, SparklesIcon, SquareIcon, XIcon } from "lucide-react";
-import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
+import { ArrowUpIcon, LoaderCircleIcon, SquareIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { usePhone } from "@/shell/media";
+import { Fields } from "./fields";
 import type { Question } from "./question";
+import { type Step, Steps } from "./steps";
 
 /**
  * How the conversation looks. Nothing here knows of the server or the page, so the gallery can show every
  * part in every state. What they do is in panel.tsx.
  */
 
-export type Entry =
-  | { id: string; type: "person" | "assistant" | "problem"; text: string }
-  | { id: string; type: "step"; title: string; state: "running" | "done" | "failed" };
+export type Entry = Step | { id: string; type: "person" | "assistant" | "problem"; text: string };
 
-export type Mood = "idle" | "thinking" | "working" | "asking";
-
-const moods: Record<Mood, string> = {
-  idle: "bg-primary text-primary-foreground",
-  thinking: "animate-pulse bg-primary text-primary-foreground",
-  working: "bg-primary text-primary-foreground",
-  asking: "bg-primary text-primary-foreground ring-3 ring-ring/50",
-};
-
-/** The assistant's face, which also tells what it is doing. What it says beside it is for screen readers. */
-export function Avatar({ mood = "idle", className, ...props }: ComponentProps<"span"> & { mood?: Mood }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-flex size-6 shrink-0 items-center justify-center rounded-full [&_svg]:size-[58%]",
-        moods[mood],
-        className,
-      )}
-      {...props}
-    >
-      {mood === "working" ? <LoaderCircleIcon className="animate-spin" /> : <SparklesIcon />}
-    </span>
+/** The conversation so far. Steps with nothing said between them are shown as one. */
+export function Conversation({ entries }: { entries: Entry[] }) {
+  const runs: (Step[] | Exclude<Entry, Step>)[] = [];
+  for (const entry of entries) {
+    const last = runs.at(-1);
+    if (entry.type !== "step") runs.push(entry);
+    else if (Array.isArray(last)) last.push(entry);
+    else runs.push([entry]);
+  }
+  return runs.map((run) =>
+    Array.isArray(run) ? <Steps key={run[0]?.id} steps={run} /> : <Said key={run.id} entry={run} />,
   );
 }
 
-/** One thing in the conversation: what someone said, a step the assistant took, or what went wrong. */
-export function Said({ entry }: { entry: Entry }) {
-  if (entry.type === "step") {
-    return (
-      <p className="flex items-center gap-2 text-muted-foreground">
-        <StepIcon state={entry.state} />
-        {entry.title}
-        {entry.state === "failed" && <span>(not done)</span>}
-      </p>
-    );
-  }
+/** What someone said, or what went wrong. */
+function Said({ entry }: { entry: Exclude<Entry, Step> }) {
   if (entry.type === "problem") return <p className="text-destructive">{entry.text}</p>;
   const own = entry.type === "person";
   return (
@@ -64,12 +43,6 @@ export function Said({ entry }: { entry: Entry }) {
       {entry.text}
     </p>
   );
-}
-
-function StepIcon({ state }: { state: "running" | "done" | "failed" }) {
-  if (state === "running") return <LoaderCircleIcon className="size-4 shrink-0 animate-spin" />;
-  if (state === "failed") return <XIcon className="size-4 shrink-0" />;
-  return <CheckIcon className="size-4 shrink-0" />;
 }
 
 export function Thinking() {
@@ -99,7 +72,7 @@ export function Welcome({ suggestions, onPick }: { suggestions: string[]; onPick
 /** The assistant waits here for a yes. On a phone it is at the top, because forms come up from the bottom. */
 export function Ask({
   text,
-  detail,
+  input,
   answer,
   takesFocus = true,
 }: Omit<Question, "id"> & {
@@ -116,9 +89,7 @@ export function Ask({
       <p ref={heading} id={id} tabIndex={-1} className="font-medium outline-none">
         Allow this? <span className="font-normal">{text}</span>
       </p>
-      {detail !== undefined && (
-        <pre className="max-h-40 overflow-auto rounded-lg bg-muted p-2 text-xs whitespace-pre-wrap">{detail}</pre>
-      )}
+      <Fields value={input} everything />
       <div className="flex justify-end gap-2">
         <Button variant="outline" size="sm" onClick={() => answer(false)}>
           Don’t allow

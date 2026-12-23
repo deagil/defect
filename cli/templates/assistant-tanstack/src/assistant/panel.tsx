@@ -1,5 +1,5 @@
 import { bindPersistentLayer } from "@ui-sdk/core";
-import { LoaderCircleIcon, PlusIcon, SparklesIcon, XIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { type ComponentProps, type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/shell/session";
@@ -19,19 +19,8 @@ import {
   undoChanges,
   useConversation,
 } from "./conversation";
-import {
-  Ask,
-  Avatar,
-  Changes,
-  Composer,
-  Elsewhere,
-  type Entry,
-  type Mood,
-  Said,
-  Thinking,
-  Tucked,
-  Welcome,
-} from "./parts";
+import { Ask, Changes, Composer, Conversation, Elsewhere, type Entry, Thinking, Tucked, Welcome } from "./parts";
+import { Avatar, type Mood } from "./avatar";
 import { Tour } from "./point";
 import { useQuestion } from "./question";
 
@@ -70,6 +59,7 @@ export function Assistant() {
     defineCommand({
       name: "ui.assistant",
       title: "Open or close the assistant",
+      label: { running: "Moving the assistant", done: "Moved the assistant" },
       description: "Opens the assistant beside the page, or closes it. Without a state, it switches.",
       fields: { state: { description: "How it should be", options: () => panelStates, optional: true } },
       run: ({ state }) => {
@@ -99,7 +89,7 @@ function Opener() {
       onClick={toggle}
       className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 rounded-full shadow-lg sm:bottom-4"
     >
-      {busy ? <LoaderCircleIcon className="animate-spin" /> : <SparklesIcon />}
+      <Avatar mood={busy ? "working" : "idle"} className="size-full" />
     </Button>
   );
 }
@@ -218,9 +208,7 @@ function Entries({ entries, busy }: { entries: Entry[]; busy: boolean }) {
       }}
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset"
     >
-      {entries.map((entry) => (
-        <Said key={entry.id} entry={entry} />
-      ))}
+      <Conversation entries={entries} />
       {silent && <Thinking />}
     </div>
   );

@@ -64,7 +64,7 @@ const chatSources = import.meta.glob<string>("/src/assistant/gallery/*.tsx", {
   import: "default",
 });
 /** The whole before its parts. A file that is not named here comes after them. */
-const order = ["conversation", "messages", "questions", "cards", "avatar", "pointing", "composer"];
+const order = ["conversation", "messages", "steps", "questions", "cards", "avatar", "pointing", "composer"];
 const placeOf = ({ name }: Parts): number => (order.includes(name) ? order.indexOf(name) : order.length);
 
 /** The parts of the assistant, or none in an app without it. */

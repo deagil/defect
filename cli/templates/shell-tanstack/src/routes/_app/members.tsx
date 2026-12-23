@@ -59,6 +59,7 @@ function Members() {
     defineCommand({
       name: "members.invite",
       title: "Invite someone",
+      label: { running: "Opening an invitation", done: "Opened an invitation" },
       description: "Opens the form that invites someone, filled in. The person at the screen sends it.",
       fields: {
         email: { description: "Who to invite", optional: true },
@@ -75,7 +76,13 @@ function Members() {
   return (
     <Page
       description={organisation?.name}
-      actions={manages && <Button onClick={() => setDraft({ email: "", role: USUAL_ROLE })}>Invite</Button>}
+      actions={
+        manages && (
+          <Button data-spot="invite" onClick={() => setDraft({ email: "", role: USUAL_ROLE })}>
+            Invite
+          </Button>
+        )
+      }
       inspector={
         <Inspector open={selected !== undefined} onClose={close} title={selected?.user.name ?? ""}>
           {selected && <Details key={selected.userId} member={selected} roles={known} onRemoved={close} />}

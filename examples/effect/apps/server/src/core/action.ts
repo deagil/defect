@@ -49,6 +49,9 @@ export type Handler<I extends Codec, O extends Codec, E, Y, S> = (
 
 type Yieldable<E> = Effect.Effect<unknown, E | Undeclared, unknown>;
 
+/** What a person reads while the assistant runs an action, and once it has: "Listing files", "Listed files". */
+export type ActionLabel = { running: string; done: string };
+
 export type ActionSpec<
   H extends Route,
   I extends InputCodec,
@@ -100,7 +103,10 @@ export type ActionSpec<
    * may ask the person first. Without it, only a write with a `DELETE` route is.
    */
   destructive?: K extends "write" ? boolean : never;
+  /** What the model and the API's readers are told. */
   description: string;
+  /** Needed for every action the assistant and MCP clients can run. `pnpm generate` says which has none. */
+  label?: ActionLabel;
   input: I;
   output: O;
   /**
@@ -145,6 +151,7 @@ export type ActionDef<R = unknown> = {
   destructive: boolean;
   http: string;
   description: string;
+  label: ActionLabel | undefined;
   input: InputCodec;
   output: Codec;
   errors: readonly ErrorClass[];
@@ -218,6 +225,7 @@ export function defineAction<
     destructive: spec.destructive ?? parseRoute(http).method === "DELETE",
     http,
     description: spec.description,
+    label: spec.label,
     input: spec.input,
     output: spec.output,
     errors: spec.errors ?? [],

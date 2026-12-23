@@ -30,6 +30,7 @@ export default function Frame() {
     defineCommand({
       name: "gallery.tune",
       title: "Change a value of the theme",
+      label: { running: "Tuning the theme", done: "Tuned the theme" },
       description:
         "Changes one value of the theme on the gallery's pages, to see how it looks. It is not saved to the app.",
       fields: {
@@ -50,6 +51,7 @@ export default function Frame() {
     defineCommand({
       name: "gallery.reset",
       title: "Reset the gallery's theme",
+      label: { running: "Resetting the theme", done: "Reset the theme" },
       description: "Puts back every value of the theme as it is in src/styles.css.",
       fields: {},
       run: reset,
@@ -57,6 +59,7 @@ export default function Frame() {
     defineCommand({
       name: "gallery.read",
       title: "Read the tuned theme",
+      label: { running: "Reading the theme", done: "Read the theme" },
       description: "Gives the whole of src/styles.css as it would be with what has been tuned.",
       fields: {},
       run: tunedFile,

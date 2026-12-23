@@ -9,6 +9,7 @@ export const filesUploadLink = defineAction({
   kind: "read",
   http: "GET /files/:fileId/upload-link",
   access: permission("files.upload"),
+  label: { running: "Starting an upload", done: "Started an upload" },
   description:
     "Where to send a file made with files.create: a PUT to `url` with exactly these `headers` and the file as the " +
     "body. The link works for 15 minutes. Ask again for a new one. Only for whoever started the upload.",

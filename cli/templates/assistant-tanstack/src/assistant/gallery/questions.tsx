@@ -16,10 +16,10 @@ export function Allow() {
 
 /** For one of the app's actions, with what it will be given. */
 export function AllowAnAction() {
-  const detail = JSON.stringify({ email: "grace@example.com", role: "admin" }, null, 2);
+  const input = { email: "grace@example.com", role: "Admin", expiresAt: "2027-01-06" };
   return (
     <Wide>
-      <Ask text="Invites someone to the organisation" detail={detail} takesFocus={false} answer={nothing} />
+      <Ask text="Invites someone to the organisation" input={input} takesFocus={false} answer={nothing} />
     </Wide>
   );
 }
@@ -46,7 +46,7 @@ export function OnAPhone() {
   return (
     <Wide>
       <div className="rounded-full border shadow-lg">
-        <Tucked step="Fill in Email" onStop={nothing} />
+        <Tucked step="Filling in Email" onStop={nothing} />
       </div>
     </Wide>
   );

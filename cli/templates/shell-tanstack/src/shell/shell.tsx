@@ -43,6 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
     defineCommand({
       name: "ui.navigate",
       title: "Go to a page",
+      label: { running: "Opening a page", done: "Opened a page" },
       description: "Opens one of the app's main pages.",
       fields: { to: { description: "The page's path", options: () => places.map((place) => place.to) } },
       run: async ({ to }) => {
@@ -52,6 +53,7 @@ export function Shell({ children }: { children: ReactNode }) {
     defineCommand({
       name: "ui.search",
       title: "Search",
+      label: { running: "Opening search", done: "Opened search" },
       description: "Opens search for the person, over pages and commands.",
       fields: {},
       run: () => setSearching(true),
@@ -59,6 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
     defineCommand({
       name: "ui.sidebar",
       title: "Fold or open the sidebar",
+      label: { running: "Moving the sidebar", done: "Moved the sidebar" },
       description: "Folds the sidebar to icons, or opens it. Without a state, it switches.",
       fields: { state: { description: "How it should be", options: () => sidebarStates, optional: true } },
       run: ({ state }) => {
@@ -69,6 +72,7 @@ export function Shell({ children }: { children: ReactNode }) {
     defineCommand({
       name: "ui.theme",
       title: "Switch between light and dark",
+      label: { running: "Switching the theme", done: "Switched the theme" },
       description: "Makes the app light or dark, or as the person's computer is. Without a theme, it switches.",
       fields: { theme: { description: "The theme", options: () => themes, optional: true } },
       run: ({ theme: chosen }) => {
@@ -79,6 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
     defineCommand({
       name: "account.signOut",
       title: "Sign out",
+      label: { running: "Signing out", done: "Signed out" },
       description: "Signs the person out on this device.",
       fields: {},
       confirm: "Sign you out of this device?",
@@ -89,6 +94,7 @@ export function Shell({ children }: { children: ReactNode }) {
           defineCommand({
             name: "dev.gallery",
             title: "Open the component gallery",
+            label: { running: "Opening the gallery", done: "Opened the gallery" },
             description: "Opens the page with every component, where the theme can be tuned. In development only.",
             fields: {},
             run: async () => {

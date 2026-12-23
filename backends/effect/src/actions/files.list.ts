@@ -11,6 +11,7 @@ export const filesList = defineAction({
   kind: "read",
   http: "GET /files",
   access: permission("files.read"),
+  label: { running: "Listing files", done: "Listed files" },
   description: "The files, newest first. Leaves out uploads that are not finished.",
   input: Schema.Struct(pageInput),
   output: Schema.Struct({
