@@ -287,7 +287,7 @@ HTTP, SQL and workflows are still marked unstable. Upgrade them deliberately.
 [Drizzle Studio](https://local.drizzle.studio) to look at the data. The services keep running after it stops, until
 \`docker compose stop\`. To use a Postgres of your own instead, set \`DATABASE_URL\` in \`.env\`. Any other services still
 start.
-
+${options.web === "none" ? "" : `\nTo work on pages that need no data, run \`${run} run dev:web\`. It starts only the web app, without Docker.\n`}
 In this folder, this adds a feature. \`remove\` takes one out, and \`features\` lists them:
 
 \`\`\`sh

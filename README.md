@@ -45,7 +45,7 @@ bun install     # pnpm install with --runtime node
 bun dev         # pnpm dev. Then open http://localhost:3000
 ```
 
-`dev` starts everything the app needs: its database in Docker, the server, which makes its tables, the web app, and [Drizzle Studio](https://local.drizzle.studio) to look at the data. There is nothing to set up or fill in. Each app has a database and a port of its own, so several can run on one machine. To use a Postgres of your own, set `DATABASE_URL` in `.env`. `dev` then needs Docker only if a feature has a service of its own.
+`dev` starts everything the app needs: its database in Docker, the server, which makes its tables, the web app, and [Drizzle Studio](https://local.drizzle.studio) to look at the data. There is nothing to set up or fill in. Each app has a database and a port of its own, so several can run on one machine. To use a Postgres of your own, set `DATABASE_URL` in `.env`. `dev` then needs Docker only if a feature has a service of its own. For pages that need no data, `bun run dev:web` starts only the web app, without Docker.
 
 The web app is on port 3000, with the server behind it on 3001. People only ever use the first: `/api`, `/mcp` and `/docs` are passed on. Without a web app, the server has port 3000 itself.
 

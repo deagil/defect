@@ -16,6 +16,7 @@
         "src/routes/**/*.tsx",
         "{src/,}components/ui/*.tsx",
         "{src/,}lib/utils.ts",
+        "{src/,}lib/api.ts",
         "{src/,}lib/highlighter.tsx",
         "{src/,}hooks/*.ts"
       ],

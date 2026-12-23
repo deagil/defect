@@ -2,7 +2,7 @@
   "about": "Fingerprints of the files Defect copied into checks/. quality:fast fails if one changes. See AGENTS.md.",
   "files": {
     "checks/dependency-cruiser.mjs": "8bbcc12f054d8dd1589ed660d21b6fd19846ebadb09e5f00b8cb48f2698673c2",
-    "checks/knip.json": "6111d093f14d217e6a4f3815039a2ff706c2c28a82271822c0174402f76db0e7",
+    "checks/knip.json": "aa98f783c734f1a77c31e533a8faf7270652e38bf9dc64b033117518653b803e",
     "checks/oxlintrc.json": "48907c372a4b6aaf217c128119ee11f952d24f1a82b2fd049a17d52adb3c9a0a",
     "checks/scripts/check-contracts.ts": "c42628de9d297db471e21db112cf1f9096af5a047865fd57b75ce173aeffe1b1",
     "checks/scripts/check-determinism.ts": "0b8f57880899411d23859fd1b16deced8eaf95959f4f7db74624af276ec22c22",

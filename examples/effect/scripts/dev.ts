@@ -30,6 +30,8 @@ function namedServices(): string[] {
   return [...section.matchAll(/^ {2}([\w.-]+):/gm)].map((match) => match[1] ?? "");
 }
 
+const { scripts }: { scripts: Record<string, string> } = JSON.parse(read("package.json"));
+
 const docker = (args: string[], quiet = false) =>
   spawnSync("docker", args, { cwd: root, stdio: quiet ? "ignore" : "inherit" });
 
@@ -39,9 +41,15 @@ function startServices(): void {
   const names = namedServices().filter((name) => !(ownPostgres && name === "postgres"));
   if (names.length === 0) return;
   const what = `This app needs Docker for ${names.join(" and ")}. It is`;
-  const own = ownPostgres
+  const others = ownPostgres
     ? "Or take what you do not need out of compose.yaml."
     : "Or set DATABASE_URL in .env to a Postgres of your own.";
+  const tool = "bun" in process.versions ? "bun" : "pnpm";
+  const webOnly =
+    "dev:web" in scripts && !process.argv.includes("--services")
+      ? `\nTo work on pages that need no data, run "${tool} run dev:web". It starts only the web app, without Docker.`
+      : "";
+  const own = `${others}${webOnly}`;
   if (docker(["compose", "version"], true).status !== 0) {
     stop(`${what} not installed. Get it from https://docker.com. ${own}`);
   }
@@ -61,7 +69,6 @@ loadEnvFile(join(root, ".env"));
 startServices();
 
 if (!process.argv.includes("--services")) {
-  const { scripts }: { scripts: Record<string, string> } = JSON.parse(read("package.json"));
   const names = Object.keys(scripts).filter((name) => name.startsWith("dev:"));
   // Unless told how many, pnpm runs only as many at once as the machine has cores, and the rest never start.
   const [tool, args] =
