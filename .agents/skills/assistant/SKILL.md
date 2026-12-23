@@ -21,6 +21,10 @@ Use this skill when working on the chat panel, or when making a page or an actio
 - **A command** (`useCommands`): it sees those of the open page. The `description` is what it goes by.
 - **An action**: it gets every action that MCP clients get. `mcp: "hidden"` keeps one from both.
 
+Give an action and a command a `label` with the words for a person: `{ running: "Listing files", done: "Listed files" }`. Name the fields of an action as a person would, because they are read out: `dueDate` is shown as "Due date".
+
+It can point at every ui-sdk part, link, card, table and heading. For a tour of your own, name each stop with `data-spot` and call `startTour` from `point.tsx`.
+
 ## When it asks first
 
 It asks before it presses a button marked `data-agent-confirm`, submits a form, runs a command that has `confirm`, or runs an action that writes. It does not ask before pressing any other button, so mark each button that saves, sends or removes something without a form.
@@ -31,6 +35,7 @@ Values it fills in can be undone with one press until the person keeps them or a
 
 ## How it looks
 
+- `steps.tsx` shows what it did, `step-icon.tsx` has an icon for each area (the first part of an action's name), `fields.tsx` shows what went in and came out, and `avatar.tsx` is its face. Each takes plain values, so any of them can be swapped for another design. Never show a person JSON, ids or the names of tools.
 - `parts.tsx` has every part of the panel, which take plain values and know nothing of the server. `panel.tsx` puts them together. `cards.tsx` has cards to show in place of text, and `point.tsx` the ring and note on a page.
 - `/dev/gallery/assistant` shows them all. After changing one, look at it there in light, dark and on a phone. For a new state, export an example from the file in `src/assistant/gallery/`. The gallery finds it by itself.
 

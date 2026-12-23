@@ -11,6 +11,7 @@ export const invoicesCancel = defineAction({
   http: "POST /invoices/:invoiceId/cancel",
   access: invoiceAccess.can("cancel", "invoiceId"),
   destructive: true,
+  label: { running: "Cancelling an invoice", done: "Cancelled an invoice" },
   description: "Cancel an invoice that has not been paid. A payment already being taken is refunded.",
   input: Schema.Struct({ invoiceId: Schema.NonEmptyString }),
   output: Schema.Struct({ invoiceId: Schema.String, status: Schema.Literal("cancelled") }),

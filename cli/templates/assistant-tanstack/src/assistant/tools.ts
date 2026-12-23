@@ -5,6 +5,7 @@ import { findCommand, listCommandsForAgent, runCommand } from "@/shell/commands"
 import type { Call, PageTool } from "./protocol";
 import { show, type Stop } from "./point";
 import { askPerson } from "./question";
+import { listSpots, toShow } from "./spots";
 
 /**
  * What the assistant can do, and who has to agree. It reads freely and fills things in, which can be
@@ -44,7 +45,7 @@ const ownTools: Described[] = [
   {
     name: "show_on_page",
     description:
-      "Points at parts of the page, each with a short note, and waits until the person has seen them. Use it when they ask where something is, or how a page works. Several stops are a tour. Take each ref from snapshot.",
+      "Points at parts of the page, each with a short note, and waits until the person has seen them. Use it when they ask where something is, or how a page works. Several stops are a tour. Take each ref from snapshot. Links, cards, tables and headings are listed there with refs such as s1, which only this tool takes.",
     inputSchema: {
       type: "object",
       properties: {
@@ -108,24 +109,42 @@ function pointAt(ref: string): void {
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-/** A step on the page in a few words, such as "Fill in Email". */
-function describeWork(input: unknown): string {
-  const [first]: unknown[] = isObject(input) && Array.isArray(input.steps) ? input.steps : [];
-  if (!isObject(first)) return "Work the page";
-  const named = agent.snapshot().find((each) => each.ref === first.ref)?.label;
+/** What a step is called while it runs, and once it has. */
+export type Label = { running: string; done: string };
+
+const working: Label = { running: "Working on the page", done: "Worked on the page" };
+
+/** Steps on the page in a few words, such as "Filling in Email". */
+function labelOfWork(input: unknown): Label {
+  const steps: unknown[] = isObject(input) && Array.isArray(input.steps) ? input.steps : [];
+  const [first] = steps;
+  if (!isObject(first)) return working;
+  const target = agent.snapshot().find((each) => each.ref === first.ref)?.label;
   // A step from before, on a page that is no longer open.
-  if (named === undefined) return "Work the page";
-  if (first.action === "press") return `Press ${named}`;
-  return first.action === "setValue" ? `Fill in ${named}` : `Use ${named}`;
+  if (target === undefined) return working;
+  const what = steps.length > 1 ? `${target} and ${steps.length - 1} more` : target;
+  if (first.action === "press") return { running: `Pressing ${what}`, done: `Pressed ${what}` };
+  if (first.action === "setValue") return { running: `Filling in ${what}`, done: `Filled in ${what}` };
+  return { running: `Using ${what}`, done: `Used ${what}` };
 }
 
-/** What a step looks like in the conversation while it runs, and after. */
-export function titleOf({ name, input, action }: Call): string {
-  if (action) return action.writes ? `Run ${action.name}` : `Look up ${action.name}`;
-  if (name === "act") return describeWork(input);
-  if (name === "run_command") return findCommand(String(isObject(input) ? input.name : ""))?.title ?? "Run a command";
-  if (name === "show_on_page") return "Show you on the page";
-  return "Look at the page";
+/** What a step looks like in the conversation. */
+export function labelOf({ name, input, action }: Call): Label {
+  if (action) return action.label ?? { running: `Running ${action.name}`, done: `Ran ${action.name}` };
+  if (name === "act") return labelOfWork(input);
+  if (name === "run_command") {
+    const known = findCommand(String(isObject(input) ? input.name : ""));
+    const title = known?.title ?? "Run a command";
+    return known?.label ?? { running: title, done: title };
+  }
+  if (name === "show_on_page") return { running: "Showing you on the page", done: "Showed you on the page" };
+  return { running: "Looking at the page", done: "Looked at the page" };
+}
+
+/** What a step is about, for its icon. */
+export function areaOf({ name, action }: Call): string {
+  if (action) return action.name.split(".")[0] ?? action.name;
+  return name === "run_command" ? "command" : "page";
 }
 
 /** Whether the person should be able to see the page while this runs. */
@@ -134,7 +153,7 @@ export const worksPage = ({ name }: Call): boolean => ["act", "run_command", "sh
 /** Something the model wants shown, if it is still on the page. */
 function stopOf(given: unknown): Stop[] {
   if (!isObject(given)) return [];
-  const element = elementOf(String(given.ref));
+  const element = toShow(String(given.ref));
   return element ? [{ element, title: String(given.title), text: String(given.text) }] : [];
 }
 
@@ -152,7 +171,7 @@ export async function runCall(call: Call, signal: AbortSignal): Promise<Outcome>
   if (call.name === "read_page") return { ok: true, value: readPage() };
   if (call.name === "list_commands") return { ok: true, value: listCommandsForAgent() };
   if (call.name === "run_command") return await command(input, signal);
-  if (call.name === "snapshot") return { ok: true, value: agent.snapshot() };
+  if (call.name === "snapshot") return { ok: true, value: [...agent.snapshot(), ...listSpots()] };
   // The bridge checks what it is given, and says what is wrong with it.
   if (call.name === "query") return { ok: true, value: await agent.query(input) };
   if (call.name === "act") {

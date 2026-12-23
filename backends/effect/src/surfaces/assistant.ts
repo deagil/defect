@@ -148,7 +148,7 @@ export function assistantRoutes<R>({ actions, ...options }: ActorOptions & { act
   const about = Object.fromEntries(
     callable.map(({ action }) => [
       toolName(action.name),
-      { name: action.name, description: action.description, writes: action.kind === "write" },
+      { name: action.name, description: action.description, writes: action.kind === "write", label: action.label },
     ]),
   );
 

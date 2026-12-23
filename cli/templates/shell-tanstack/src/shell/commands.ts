@@ -23,6 +23,8 @@ type Description = {
   name: string;
   /** What a person reads in search. */
   title: string;
+  /** What a person reads while the assistant runs it, and after. Without it, the title. */
+  label?: { running: string; done: string };
   /** What an agent reads, to know when to use it. */
   description: string;
   /** The question for the person before an agent runs it, such as "Delete the project?". Give it to anything that is hard to undo. */

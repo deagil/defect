@@ -32,6 +32,7 @@ An action declares:
 - `access`: who may run it. `"public"`, `permission("invoices.export")`, or a rule of the record it is about
 - `sessionOnly`, for things a person must do by hand
 - `mcp: "hidden"`, to keep it from MCP clients, and `destructive` (section 7)
+- `label`: what a person reads while the assistant runs it, and after: `{ running: "Listing files", done: "Listed files" }`. Every action that agents can run needs one, or `spec:generate` fails
 - input and output schemas. Output is checked, and fields outside the schema are dropped
 - the errors it may fail with, beyond the usual ones
 - the events it may emit
@@ -595,6 +596,8 @@ With the `assistant` feature (`--with assistant`, which brings the shell), a cha
 - **The model** is behind one file, `src/integrations/assistant-model.ts`, and is Claude to start with. With `AI_GATEWAY_API_KEY`, requests go through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), and `ASSISTANT_MODEL` picks any of its models that can use tools. With `ANTHROPIC_API_KEY` they go to Anthropic. If both are set, the gateway is used. To use another provider directly, give `AssistantModel` a layer with another of TanStack AI's adapters. The keys stay on the server. Without one the assistant says so, and the rest of the app works. The model gets what the person writes, the text of the pages it reads and the results of actions. All of that stays in the app's database too, until the person starts a new conversation.
 - **`POST /api/assistant`** takes a message or an answer and streams what the assistant says, as TanStack AI's events. `GET` gives the conversation. Both need a session. Each person has 300 steps of the model an hour, and an answer has at most 40.
 - **It can point.** Asked where something is or how a page works, it puts a ring and a note on that part of the page. Several in a row are a tour, which the person steps through.
+- **It shows its work in words**, on one line that opens to a timeline. An action's step opens to what it was asked and what came back, as names and values, and so does the question before a write. Nobody sees JSON or the names of tools. The look is in `steps.tsx`, `step-icon.tsx` and `avatar.tsx`, which a style pack can bring its own of.
+- **It points at the page**: at any ui-sdk part, link, card, table or heading. Name a part with `data-spot="invite"` to use it in a tour of your own, with `startTour` from `point.tsx`.
 - `src/assistant/cards.tsx` has cards for what your actions have to show: a question with answers, a plan, records, a receipt, a file and a service to connect. The assistant answers in text until you use them.
 - `data-agent-hidden` keeps part of a page from it. The `assistant` skill has the rest.
 

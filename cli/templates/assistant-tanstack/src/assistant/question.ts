@@ -1,7 +1,13 @@
 import { useSyncExternalStore } from "react";
 
 /** What the assistant wants to do that the person has to agree to first. */
-export type Question = { id: string; text: string; detail?: string; answer: (yes: boolean) => void };
+export type Question = {
+  id: string;
+  text: string;
+  /** What an action will be given. */
+  input?: unknown;
+  answer: (yes: boolean) => void;
+};
 
 const listeners = new Set<() => void>();
 let question: Question | undefined;
@@ -24,7 +30,7 @@ export const useQuestion = (): Question | undefined =>
   );
 
 /** Asks in the panel, and waits. Stopping the assistant is a no. */
-export function askPerson(text: string, signal: AbortSignal, detail?: string): Promise<boolean> {
+export function askPerson(text: string, signal: AbortSignal): Promise<boolean> {
   question?.answer(false);
   if (signal.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
@@ -35,6 +41,6 @@ export function askPerson(text: string, signal: AbortSignal, detail?: string): P
     };
     const no = () => answer(false);
     signal.addEventListener("abort", no);
-    set({ id: crypto.randomUUID(), text, answer, ...(detail === undefined ? {} : { detail }) });
+    set({ id: crypto.randomUUID(), text, answer });
   });
 }

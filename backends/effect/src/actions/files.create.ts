@@ -8,6 +8,7 @@ export const filesCreate = defineAction({
   kind: "write",
   http: "POST /files",
   access: permission("files.upload"),
+  label: { running: "Saving a file", done: "Saved a file" },
   description:
     "Start an upload. Then get a link from files.uploadLink, send the file itself there, and call files.finish. " +
     "An upload that is not finished within a day is removed.",

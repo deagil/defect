@@ -12,6 +12,7 @@ export const invoicesList = defineAction({
   kind: "read",
   http: "GET /invoices",
   access: invoiceAccess.list,
+  label: { running: "Listing invoices", done: "Listed invoices" },
   description:
     "The invoices the caller may see: their own, and every one for people who approve or cancel them. " +
     "Only the latter get the payment note.",

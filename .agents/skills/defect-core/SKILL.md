@@ -22,6 +22,7 @@ Use this skill when adding a business read or write, changing what the action lo
 - `http` is the route under `/api/v1`. A read is a `GET`. Use the plural of the record, then its id: `GET /invoices`, `PATCH /invoices/:invoiceId`.
 - `access` says who may run it. If the action is about one record, use a rule from `access/`, such as `invoiceAccess.edit("invoiceId")`, and `invoiceAccess.list` for a list. Otherwise use `permission("…")`, a new one unless the action really is the same privilege.
 - Set `destructive: true` on a write that deletes or undoes something and has no `DELETE` route. Set `mcp: "hidden"` on administration that an agent should not do, such as members, secrets and billing.
+- `label` is what a person reads while the assistant runs it, and after: `{ running: "Approving an invoice", done: "Approved an invoice" }`. Without one, `spec:generate` fails for any action that agents can run.
 - A list takes `...pageInput` and returns `...pageOutput` (`core/paging.ts`). Read it with `invoiceAccess.page({ ...page, where, by: descending(invoices.createdAt, invoices.id) })`, or with `paged` for a table without access rules. Never use an offset, and end `by` with the id (SPEC section 2, Lists).
 - A read over 100 KB is refused. Return less, or add an input that narrows it, before raising `maxResultBytes`.
 - For a link in an email that works without signing in, use `byLink` (SPEC section 2). Never put a secret in an input.

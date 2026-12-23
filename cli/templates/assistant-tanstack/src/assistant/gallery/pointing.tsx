@@ -1,37 +1,31 @@
-import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Ring, show, type Stop, StopCard, Tour } from "../point";
+import { Ring, startTour, StopCard, Tour } from "../point";
 
 export const about = "How the assistant shows where something is, or walks someone through a page.";
 
 const nothing = () => {};
 
-/** The assistant does this when asked where something is or how a page works. Press a button to try it. */
+const stops = [
+  { spot: "example-email", title: "Who to invite", text: "Their address goes here. They get an email with a link." },
+  { spot: "example-invite", title: "Send it", text: "Nothing is sent until you press this." },
+];
+
+/** The assistant does this when asked where something is or how a page works. A tour of your own is the same. */
 export function TryIt() {
-  const form = useRef<HTMLDivElement>(null);
-  const start = (count: number) => {
-    const [field, button] = [form.current?.querySelector("input"), form.current?.querySelector("button")];
-    if (!field || !button) return;
-    const stops: Stop[] = [
-      { element: field, title: "Who to invite", text: "Their address goes here. They get an email with a link." },
-      { element: button, title: "Send it", text: "Nothing is sent until you press this." },
-    ];
-    void show(stops.slice(0, count));
-  };
   return (
     <div className="grid w-full max-w-sm gap-6">
-      <div ref={form} className="flex gap-2 rounded-2xl border p-4">
-        <Input aria-label="Email" placeholder="grace@example.com" />
-        <Button>Invite</Button>
+      <div className="flex gap-2 rounded-2xl border p-4">
+        <Input data-spot="example-email" aria-label="Email" placeholder="grace@example.com" />
+        <Button data-spot="example-invite">Invite</Button>
       </div>
       {/* On the app's own pages, the panel has this. */}
       <Tour />
       <div className="flex justify-center gap-2">
-        <Button variant="outline" onClick={() => start(1)}>
+        <Button variant="outline" onClick={() => void startTour(stops.slice(0, 1))}>
           Highlight
         </Button>
-        <Button variant="outline" onClick={() => start(2)}>
+        <Button variant="outline" onClick={() => void startTour(stops)}>
           Start the tour
         </Button>
       </div>

@@ -104,6 +104,7 @@ export const invoicesApprove = defineAction({
   kind: "write",
   http: "POST /invoices/:invoiceId/approve",
   access: invoiceAccess.can("approve", "invoiceId"),
+  label: { running: "Approving an invoice", done: "Approved an invoice" },
   description: "Approve an open invoice and start its payout.",
   input: Schema.Struct({ invoiceId: Schema.String }),
   output: Schema.Struct({ invoiceId: Schema.String, approvedBy: Schema.String }),

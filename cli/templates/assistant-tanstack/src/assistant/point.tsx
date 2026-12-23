@@ -2,7 +2,8 @@ import { bindPersistentLayer } from "@ui-sdk/core";
 import { XIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { Avatar } from "./parts";
+import { Avatar } from "./avatar";
+import { named } from "./spots";
 
 /**
  * How the assistant shows the person something on the page: a ring around it with a note. One is a highlight,
@@ -38,6 +39,19 @@ export function show(stops: Stop[], signal?: AbortSignal): Promise<boolean> {
     signal?.addEventListener("abort", stop);
     set({ stops, end });
   });
+}
+
+/**
+ * A tour of your own, for the first visit to a page or a "Show me round" button. A stop goes by its
+ * `data-spot`, and is left out while the page does not have it. Says whether the person saw the last one.
+ */
+export function startTour(stops: { spot: string; title: string; text: string }[]): Promise<boolean> {
+  return show(
+    stops.flatMap(({ spot, title, text }) => {
+      const element = named(spot);
+      return element ? [{ element, title, text }] : [];
+    }),
+  );
 }
 
 type Box = { top: number; left: number; width: number; height: number };

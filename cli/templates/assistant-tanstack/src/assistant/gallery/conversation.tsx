@@ -1,7 +1,8 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Ask, Avatar, Changes, Composer, Elsewhere, type Entry, type Mood, Said, Thinking, Welcome } from "../parts";
+import { Avatar, type Mood } from "../avatar";
+import { Ask, Changes, Composer, Conversation, Elsewhere, type Entry, Thinking, Welcome } from "../parts";
 
 export const about = "The whole panel at the moments that matter, as it stands beside a page.";
 
@@ -32,16 +33,14 @@ function Panel({ mood = "idle", children, foot }: { mood?: Mood; children: React
 function Log({ entries, children }: { entries: Entry[]; children?: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2">
-      {entries.map((entry) => (
-        <Said key={entry.id} entry={entry} />
-      ))}
+      <Conversation entries={entries} />
       {children}
     </div>
   );
 }
 
 const asked: Entry = { id: "1", type: "person", text: "Invite Grace to the project as an admin" };
-const looked: Entry = { id: "2", type: "step", title: "Look at the page", state: "done" };
+const looked: Entry = { id: "2", type: "step", title: "Looked at the page", area: "page", state: "done" };
 
 export function Empty() {
   return (
@@ -64,7 +63,9 @@ export function ThinkingItOver() {
 export function WorkingThePage() {
   return (
     <Panel mood="working">
-      <Log entries={[asked, looked, { id: "3", type: "step", title: "Fill in Email", state: "running" }]} />
+      <Log
+        entries={[asked, looked, { id: "3", type: "step", title: "Filling in Email", area: "page", state: "running" }]}
+      />
     </Panel>
   );
 }
@@ -72,7 +73,9 @@ export function WorkingThePage() {
 export function WaitingForAYes() {
   return (
     <Panel mood="asking" foot={<Ask text="Press “Send the invitation”" takesFocus={false} answer={nothing} />}>
-      <Log entries={[asked, looked, { id: "3", type: "step", title: "Fill in Email", state: "done" }]} />
+      <Log
+        entries={[asked, looked, { id: "3", type: "step", title: "Filled in Email", area: "page", state: "done" }]}
+      />
     </Panel>
   );
 }
@@ -84,7 +87,7 @@ export function Finished() {
         entries={[
           asked,
           looked,
-          { id: "3", type: "step", title: "Fill in Email", state: "done" },
+          { id: "3", type: "step", title: "Filled in Email", area: "page", state: "done" },
           { id: "4", type: "assistant", text: "Grace’s address and role are filled in. Send it when you are ready." },
         ]}
       />

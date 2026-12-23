@@ -10,6 +10,13 @@ import { jsonSchema } from "./json-schema.js";
 export const isTool = (action: Pick<ActionDef, "auth" | "mcp" | "sessionOnly">): boolean =>
   action.mcp !== "hidden" && !action.sessionOnly && action.auth !== "link";
 
+/** The assistant says what it does in these words, so an action it can run cannot be without them. */
+export function needLabels(actions: readonly ActionDef[]): void {
+  const without = actions.filter((action) => isTool(action) && !action.label).map(({ name }) => name);
+  if (without.length === 0) return;
+  throw new Error(`${without.join(", ")}: add a label, such as { running: "Listing files", done: "Listed files" }`);
+}
+
 /** What a client may tell a person before it runs a tool, such as to ask first. They protect nothing by themselves. */
 function annotations({ kind, destructive }: ActionDef) {
   if (kind === "read") return { readOnlyHint: true };

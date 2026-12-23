@@ -20,8 +20,10 @@ const filesIn = (path: string) =>
   readdirSync(path, { recursive: true, encoding: "utf8" })
     .map((file) => file.replaceAll("\\", "/"))
     .filter((file) => /\.\w+$/.test(file));
-const partsOf = (source: string) =>
-  (/^export \{([^}]*)\}/m.exec(source)?.[1] ?? "").split(",").flatMap((part) => part.trim() || []);
+const partsOf = (source: string) => [
+  ...(/^export \{([^}]*)\}/m.exec(source)?.[1] ?? "").split(",").flatMap((part) => part.trim() || []),
+  ...[...source.matchAll(/^export (?:function|type) (\w+)/gm)].flatMap(([, part]) => part ?? []),
+];
 
 void it("offers Factory and Godu only in a copy of Defect's repository", () => {
   assert.deepEqual(
@@ -37,7 +39,9 @@ for (const { name: style, packages = {} } of packs.slice(1)) {
     const files = filesIn(pack);
 
     void it("only replaces files that the web app or the shell has, and keeps what they export", () => {
-      const sources = ["web-tanstack/src", "web-shared", "shell-tanstack/src"].map((from) => join(templates, from));
+      const sources = ["web-tanstack/src", "web-shared", "shell-tanstack/src", "assistant-tanstack/src"].map((from) =>
+        join(templates, from),
+      );
       for (const file of files) {
         const source = sources.find((from) => existsSync(join(from, file)));
         assert.ok(source, `${file} is in no template`);
@@ -72,6 +76,7 @@ for (const { name: style, packages = {} } of packs.slice(1)) {
         if (web === "next") return;
         // What is added later comes in the same style.
         addFeature(dir, "shell");
+        addFeature(dir, "assistant");
         for (const file of files) assert.equal(read(source, file), read(pack, file), file);
       });
     }

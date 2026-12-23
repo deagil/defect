@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { defineAction } from "../../src/core/action.js";
-import { describeTool, isTool, toTools } from "../../src/core/mcp-tools.js";
+import { describeTool, isTool, needLabels, toTools } from "../../src/core/mcp-tools.js";
 import { permission } from "../../src/core/record-access.js";
 
 const common = {
@@ -42,6 +42,17 @@ describe("the tools MCP clients see", () => {
       ["id"],
       ["id", "idempotencyKey"],
     ]);
+  });
+
+  it("need words for a person, unless they are hidden", () => {
+    const labelled = defineAction({
+      ...write,
+      name: "a",
+      http: "POST /x",
+      label: { running: "Adding", done: "Added" },
+    });
+    expect(() => needLabels([labelled, hidden, byHand])).not.toThrow();
+    expect(() => needLabels([labelled, read])).toThrow("read: add a label");
   });
 
   it("are described in the reference", () => {

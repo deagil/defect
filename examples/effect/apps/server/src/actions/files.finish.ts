@@ -9,6 +9,7 @@ export const filesFinish = defineAction({
   kind: "write",
   http: "POST /files/:fileId/finish",
   access: permission("files.upload"),
+  label: { running: "Finishing an upload", done: "Finished an upload" },
   description: "Say that a file has been sent, so that others can see it. Only for whoever started the upload.",
   input: Schema.Struct({ fileId: Schema.NonEmptyString }),
   output: Schema.Struct({ fileId: Schema.String }),

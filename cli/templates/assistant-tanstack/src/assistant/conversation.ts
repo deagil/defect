@@ -4,8 +4,9 @@ import { useSyncExternalStore } from "react";
 import type { Entry } from "./parts";
 import { type Action, type Call, type Chat, connection, readLatest, refusal, tell } from "./protocol";
 import type { Question } from "./question";
+import type { Step } from "./steps";
 import { thisTab } from "./tab";
-import { history, type Outcome, pageTools, runCall, titleOf, worksPage } from "./tools";
+import { areaOf, history, type Label, labelOf, type Outcome, pageTools, runCall, worksPage } from "./tools";
 
 /**
  * The conversation, as this tab sees it. The server holds it and does the work, so it goes on when the
@@ -82,15 +83,49 @@ let undone = false;
 let conflict: string | undefined;
 let note: string | undefined;
 let waitingSince: number | undefined;
-/** Titles of steps as they were when they ran. A button may be gone from the page afterwards. */
-const titles = new Map<string, string>();
+/** Labels of steps as they were when they ran. A button may be gone from the page afterwards. */
+const labels = new Map<string, Label>();
 
-function title(call: Call): string {
-  const known = titles.get(call.id);
+function label(call: Call): Label {
+  const known = labels.get(call.id);
   if (known !== undefined) return known;
-  const made = titleOf(call);
-  if (call.input !== undefined) titles.set(call.id, made);
+  const made = labelOf(call);
+  if (call.input !== undefined) labels.set(call.id, made);
   return made;
+}
+
+/** What a tool gave back, which arrives as text. */
+function readResult(content: unknown): unknown {
+  if (typeof content !== "string") return undefined;
+  try {
+    return JSON.parse(content);
+  } catch {
+    return content;
+  }
+}
+
+/** What went wrong, in words. An error arrives as text in text, with a code that is not for the person. */
+function readError(content: unknown): string | undefined {
+  const read = readResult(content);
+  if (typeof read === "string") {
+    if (read.startsWith("Input validation failed")) return "The assistant left out something this needs";
+    return read === content ? read : readError(read);
+  }
+  if (typeof read !== "object" || read === null) return undefined;
+  // The message names the permission, which is a word of the app's makers.
+  if (Reflect.get(read, "code") === "forbidden") return "You do not have permission to do this";
+  const inner: unknown = Reflect.get(read, "message") ?? Reflect.get(read, "error");
+  return typeof inner === "object" ? readError(JSON.stringify(inner)) : readError(inner);
+}
+
+/** A tool call as the person sees it. What went in and came out is only there for the app's actions. */
+function stepOf(call: Call, how: Step["state"], result: unknown): Step {
+  const { action, id, input } = call;
+  const { running, done } = label(call);
+  const step: Step = { id, type: "step", title: how === "done" ? done : running, area: areaOf(call), state: how };
+  if (!action) return step;
+  const output = { running: undefined, refused: undefined, failed: readError(result), done: readResult(result) }[how];
+  return { ...step, writes: action.writes, input, output };
 }
 
 function callOf(part: { id: string; name: string; input?: unknown }): Call {
@@ -107,20 +142,26 @@ function entriesOf({ messages }: ChatClientSnapshot, busy: boolean): Entry[] {
     const wentWrong = new Set(
       message.parts.flatMap((part) => (part.type === "tool-result" && part.state === "error" ? [part.toolCallId] : [])),
     );
-    const finished = new Set(message.parts.flatMap((part) => (part.type === "tool-result" ? [part.toolCallId] : [])));
+    const refused = new Set(
+      message.parts.flatMap((part) => (part.type === "tool-result" && part.outcome ? [part.toolCallId] : [])),
+    );
+    const results = new Map(
+      message.parts.flatMap((part) => (part.type === "tool-result" ? [[part.toolCallId, part.content] as const] : [])),
+    );
     return message.parts.flatMap((part, index): Entry[] => {
       if (part.type === "text" && part.content.trim() !== "") {
         const type = message.role === "user" ? "person" : "assistant";
         return [{ id: `${message.id}-${index}`, type, text: part.content }];
       }
       if (part.type !== "tool-call") return [];
-      const done = finished.has(part.id) || part.state === "complete";
+      const done = results.has(part.id) || part.state === "complete";
       const unfinished = busy ? "running" : "failed";
+      if (refused.has(part.id)) return [stepOf(callOf(part), "refused", undefined)];
       const how = wentWrong.has(part.id) || part.state === "error" ? "failed" : done ? "done" : unfinished;
-      return [{ id: part.id, type: "step", title: title(callOf(part)), state: how }];
+      return [stepOf(callOf(part), how, results.get(part.id))];
     });
   });
-  if (undone) entries.push({ id: "undone", type: "step", title: "Undone", state: "done" });
+  if (undone) entries.push({ id: "undone", type: "step", title: "Undone", area: "page", state: "done" });
   if (problem !== undefined) entries.push({ id: "problem", type: "problem", text: problem });
   return entries;
 }
@@ -142,8 +183,8 @@ function approval(snapshot: ChatClientSnapshot): Question | undefined {
   if (!next || !isApproval(next)) return undefined;
   return {
     id: next.id,
-    text: actions[next.toolName]?.description ?? next.toolName,
-    detail: JSON.stringify(next.originalArgs, null, 2),
+    text: actions[next.toolName]?.description ?? "Change something in the app",
+    input: next.originalArgs,
     answer: (yes) => next.resolveInterrupt(yes),
   };
 }

@@ -39,6 +39,7 @@ export const errorsList = defineAction({
   kind: "read",
   http: "GET /errors",
   access: permission("errors.read"),
+  label: { running: "Listing recent errors", done: "Listed recent errors" },
   description:
     "Unexpected errors, one group per fingerprint (error type and where it was thrown), most recent first. " +
     "Pass a fingerprint to get that group and its occurrences with stack and context, newest first. Each " +

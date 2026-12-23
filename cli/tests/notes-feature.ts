@@ -41,6 +41,7 @@ export const notesAdd = defineAction({
   kind: "write",
   http: "POST /notes",
   access: permission("notes.add"),
+  label: { running: "Keeping a note", done: "Kept a note" },
   description: "Keep a note.",
   input: Schema.Struct({ body: Schema.String }),
   output: Schema.Struct({ body: Schema.String }),

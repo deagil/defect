@@ -1,4 +1,4 @@
-import { Avatar, type Mood } from "../parts";
+import { Avatar, type Mood } from "../avatar";
 
 export const about = "The assistant’s face. It tells what the assistant is doing.";
 

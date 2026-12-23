@@ -47,6 +47,7 @@ useCommands([
   defineCommand({
     name: "projects.create",
     title: "New project",
+    label: { running: "Opening a new project", done: "Opened a new project" },
     description: "Opens the form for a new project, filled in. The person at the screen saves it.",
     fields: { name: { description: "The project's name", optional: true } },
     run: ({ name = "" }) => setDraft({ name }),
