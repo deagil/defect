@@ -57,6 +57,11 @@ void describe("the page that builds a command", () => {
     assert.equal(commandFor(choices, data).join(" "), `${COMMAND} new --name a --web next --runtime bun`);
   });
 
+  void it("does not offer the grey that shadcn's site refuses, as a grey or as a colour", () => {
+    assert.ok(data.greys.includes("neutral"));
+    assert.ok(![...data.greys, ...Object.keys(data.colours)].includes("gray"));
+  });
+
   void it("names the style pack, and leaves out what was chosen for shadcn's look", () => {
     const choices = { name: "shop", runtime: "bun", tenants: "one", features: ["docs", "mcp"] } as const;
     const look = { ...data.starting, font: "lora" as const };
