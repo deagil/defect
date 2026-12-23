@@ -15,43 +15,55 @@ export type Asked = z.infer<typeof Asked>;
 export type Block =
   | { type: "thinking"; signature: string }
   | { type: "text"; text: string }
-  | { type: "tool_use"; id: string; name: string; input: object };
+  | { type: "tool_use"; id: string; name: string; input: object }
+  /** Says nothing until this is over, as a model that thinks does. */
+  | { type: "wait"; until: Promise<unknown> };
 
 const usage = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 
-function startOf(block: Block): object {
+type Said = Exclude<Block, { type: "wait" }>;
+
+function startOf(block: Said): object {
   if (block.type === "thinking") return { type: "thinking", thinking: "", signature: "" };
   if (block.type === "text") return { type: "text", text: "" };
   return { ...block, input: {} };
 }
 
-function deltaOf(block: Block): object {
+function deltaOf(block: Said): object {
   if (block.type === "thinking") return { type: "signature_delta", signature: block.signature };
   if (block.type === "text") return { type: "text_delta", text: block.text };
   return { type: "input_json_delta", partial_json: JSON.stringify(block.input) };
 }
 
-function eventsOf(blocks: Block[]): ({ type: string } & Record<string, unknown>)[] {
+type Event = { type: string } & Record<string, unknown>;
+
+async function* eventsOf(blocks: Block[]): AsyncGenerator<Event> {
   const stopped = blocks.some((block) => block.type === "tool_use") ? "tool_use" : "end_turn";
   const message = { id: "msg_1", type: "message", role: "assistant", model: "claude-test", content: [], usage };
-  return [
-    { type: "message_start", message: { ...message, stop_reason: null, stop_sequence: null } },
-    ...blocks.flatMap((block, index) => [
-      { type: "content_block_start", index, content_block: startOf(block) },
-      { type: "content_block_delta", index, delta: deltaOf(block) },
-      { type: "content_block_stop", index },
-    ]),
-    { type: "message_delta", delta: { stop_reason: stopped, stop_sequence: null }, usage },
-    { type: "message_stop" },
-  ];
+  yield { type: "message_start", message: { ...message, stop_reason: null, stop_sequence: null } };
+  let index = 0;
+  for (const block of blocks) {
+    if (block.type === "wait") {
+      await block.until;
+      continue;
+    }
+    yield { type: "content_block_start", index, content_block: startOf(block) };
+    yield { type: "content_block_delta", index, delta: deltaOf(block) };
+    yield { type: "content_block_stop", index };
+    index += 1;
+  }
+  yield { type: "message_delta", delta: { stop_reason: stopped, stop_sequence: null }, usage };
+  yield { type: "message_stop" };
 }
 
+type Answer = Block[] | number;
+
 /** Stands in for Claude's API: gives the answers in turn, and keeps what it was asked. A number is a refusal. */
-export async function modelProvider(answers: (Block[] | number)[]) {
+export async function modelProvider(answers: Answer[] = []) {
   const asked: Asked[] = [];
   const left = [...answers];
   const server = createServer((request, response) => {
-    void text(request).then((body) => {
+    void text(request).then(async (body) => {
       asked.push(Asked.parse(JSON.parse(body)));
       const answer = left.shift() ?? 500;
       if (typeof answer === "number") {
@@ -60,7 +72,7 @@ export async function modelProvider(answers: (Block[] | number)[]) {
         return;
       }
       response.writeHead(200, { "content-type": "text/event-stream" });
-      for (const event of eventsOf(answer)) {
+      for await (const event of eventsOf(answer)) {
         response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
       }
       response.end();
@@ -69,5 +81,13 @@ export async function modelProvider(answers: (Block[] | number)[]) {
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("no port available");
-  return { url: `http://127.0.0.1:${address.port}`, asked, close: () => server.close() };
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    asked,
+    willSay: (...more: Answer[]) => void left.push(...more),
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
 }

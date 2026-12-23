@@ -9,6 +9,7 @@ import { createAuth } from "./auth.js";
 // defect:feature email
 import { authEmails } from "./auth-email.js";
 // defect:end email
+// defect:feature assistant (off)
 import { declaredPermissions, syncAccess } from "./core/access.js";
 import { installErrorLog } from "./core/errors.js";
 import { log } from "./core/log.js";
@@ -112,6 +113,7 @@ export const AppLive = Layer.unwrap(
 
     return Layer.effectDiscard(Effect.sync(() => log("info", `listening on ${env.port}`, { port: env.port }))).pipe(
       Layer.provideMerge(HttpRouter.serve(routes, { disableListenLog: true }).pipe(Layer.provide(server))),
+      // defect:feature assistant (off)
       // defect:feature workflows
       Layer.provideMerge(Layer.mergeAll(WorkflowsLive, SchedulesLive).pipe(Layer.provide(appActions(actions)))),
       // defect:end workflows

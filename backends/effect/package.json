@@ -21,7 +21,6 @@
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.31",
     "@better-auth/passkey": "1.7.31",
-    "@effect/ai-anthropic": "4.2.1",
     "@effect/opentelemetry": "4.2.1",
     "@effect/platform-bun": "4.2.1",
     "@effect/platform-node": "4.2.1",
@@ -32,6 +31,10 @@
     "@opentelemetry/resources": "3.2.0",
     "@opentelemetry/sdk-trace": "3.2.0",
     "@opentelemetry/semantic-conventions": "1.45.0",
+    "@tanstack/ai": "1.16.0",
+    "@tanstack/ai-anthropic": "1.4.1",
+    "@tanstack/ai-effect": "0.1.2",
+    "@tanstack/ai-persistence": "1.2.0",
     "better-auth": "1.7.31",
     "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.2.1",

@@ -18,15 +18,17 @@ import { stored } from "@/shell/stored";
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 import {
   continueAs,
+  continueHere,
   type Entry,
   keepChanges,
+  keepUp,
   send,
   startAgain,
   stop,
   undoChanges,
   useConversation,
 } from "./conversation";
-import { useQuestion } from "./question";
+import { type Question, useQuestion } from "./question";
 
 const NARROWEST = 300;
 const WIDEST = 640;
@@ -57,7 +59,7 @@ export function Assistant() {
   const open = panel.use() === "open";
   const [asked, setAsked] = useState(false);
   useEffect(() => {
-    if (person !== undefined) continueAs(person);
+    if (person !== undefined) void continueAs(person);
   }, [person]);
   useCommands([
     defineCommand({
@@ -121,15 +123,17 @@ function AboveDialogs({ className, ...props }: ComponentProps<"aside">) {
 }
 
 function Panel({ takesFocus }: { takesFocus: boolean }) {
-  const { entries, busy, onPage, changes } = useConversation();
-  const question = useQuestion();
+  const { entries, busy, onPage, changes, approval, elsewhere } = useConversation();
+  const asked = useQuestion();
+  const question = asked ?? approval;
+  useEffect(keepUp, []);
   const wide = useWide();
   const phone = usePhone();
   const chosen = between(Number(width.use()));
   if (phone && question) {
     return (
       <AboveDialogs className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] w-auto rounded-2xl shadow-2xl">
-        <Ask key={question.text} {...question} />
+        <Ask key={question.id} {...question} />
       </AboveDialogs>
     );
   }
@@ -155,7 +159,7 @@ function Panel({ takesFocus }: { takesFocus: boolean }) {
         <header className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-4">
           <h2 className="flex-1 font-medium">Assistant</h2>
           {entries.length > 0 && (
-            <Button variant="ghost" size="icon" aria-label="New conversation" onClick={startAgain}>
+            <Button variant="ghost" size="icon" aria-label="New conversation" onClick={() => void startAgain()}>
               <PlusIcon />
             </Button>
           )}
@@ -165,7 +169,8 @@ function Panel({ takesFocus }: { takesFocus: boolean }) {
         </header>
         {entries.length === 0 ? <Welcome /> : <Entries entries={entries} busy={busy} />}
         <div className="grid gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {question && <Ask key={question.text} {...question} />}
+          {question && <Ask key={question.id} {...question} />}
+          {elsewhere && <Elsewhere />}
           {changes > 0 && !busy && <Changes count={changes} />}
           <Composer busy={busy} takesFocus={takesFocus} />
         </div>
@@ -256,7 +261,7 @@ function StepIcon({ state }: { state: "running" | "done" | "failed" }) {
   return <CheckIcon className="size-4 shrink-0" />;
 }
 
-type AskProps = { text: string; detail?: string; answer: (yes: boolean) => void };
+type AskProps = Omit<Question, "id">;
 
 /** The assistant waits here for a yes. On a phone it is at the top, because forms come up from the bottom. */
 function Ask({ text, detail, answer }: AskProps) {
@@ -278,6 +283,18 @@ function Ask({ text, detail, answer }: AskProps) {
           Allow
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** The assistant wants to do something on the page, and the tab it was working with is closed or on another device. */
+function Elsewhere() {
+  return (
+    <div className="flex items-center gap-2 rounded-2xl border py-1.5 pr-1.5 pl-3">
+      <p className="flex-1">The next step needs an open page.</p>
+      <Button size="sm" onClick={() => void continueHere()}>
+        Continue here
+      </Button>
     </div>
   );
 }
@@ -332,7 +349,7 @@ function Composer({ busy, takesFocus }: { busy: boolean; takesFocus: boolean }) 
         className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none bg-transparent px-3 py-1.5 text-base outline-none sm:text-sm"
       />
       {busy ? (
-        <Button type="button" size="icon" className="rounded-full" aria-label="Stop" onClick={stop}>
+        <Button type="button" size="icon" className="rounded-full" aria-label="Stop" onClick={() => void stop()}>
           <SquareIcon className="fill-current" />
         </Button>
       ) : (
@@ -353,7 +370,7 @@ function Tucked({ entries }: { entries: Entry[] }) {
       <p role="status" className="min-w-0 flex-1 truncate">
         {step?.title ?? "Working"}
       </p>
-      <Button size="sm" variant="secondary" onClick={stop}>
+      <Button size="sm" variant="secondary" onClick={() => void stop()}>
         Stop
       </Button>
     </AboveDialogs>
