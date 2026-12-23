@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { editPackage, sorted } from "../package-json.js";
 import { addPack } from "../packs.js";
+import { withoutServer } from "../web-only.js";
 import { type Feature, inPackage } from "./feature.js";
 
 const TEMPLATE_NAME = "defect-app";
@@ -28,16 +29,19 @@ export const web: Feature = {
 # server has port 3000 itself.
 PORT=3001
 `,
-  scripts: ({ manifest: { runtime } }) => ({
-    "dev:web": inPackage(runtime, "web", "dev"),
-  }),
+  // Without a server, `dev` starts the web app itself.
+  scripts: ({ manifest: { runtime, webOnly } }): Record<string, string> =>
+    webOnly ? {} : { "dev:web": inPackage(runtime, "web", "dev") },
   skills: ["frontend-web"],
   afterAdd: ({ app, manifest, options }) => {
     const folder = join(app, "apps/web");
+    if (manifest.webOnly) withoutServer(app, options.template ?? "tanstack");
     addPack(folder, options.style);
     editPackage(join(folder, "package.json"), (pkg) => {
       pkg.name = `@${manifest.name}/web`;
-      pkg.dependencies = sorted({ [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies });
+      if (!manifest.webOnly) {
+        pkg.dependencies = sorted({ [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies });
+      }
       if (manifest.runtime === "bun") {
         pkg.scripts = { ...pkg.scripts, typecheck: "bun check" };
         delete pkg.devDependencies?.tsrs;

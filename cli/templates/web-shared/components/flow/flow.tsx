@@ -63,7 +63,7 @@ const ADVANCE_AFTER_MS = 400;
 
 const TEXT_FIELD = "fieldset[data-active] :is(input:not([type=radio], [type=checkbox], [aria-hidden]), textarea)";
 
-/** Asks questions one at a time, for anything done in steps. SPEC section 9 has an example. */
+/** Asks questions one at a time, for anything done in steps. "Stepped flows" in docs/SPEC.md has an example. */
 export function Flow<A extends object>({
   label,
   questions,

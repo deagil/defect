@@ -117,8 +117,10 @@ export function makeWith(gitDir: string, version: string, options: NewOptions, w
   const left = known.filter((name) => !options.features.includes(name));
   const args = ["new", "--yes", "--name", options.name, "--dir", options.dir];
   args.push("--web", options.web, "--runtime", options.runtime);
-  if (kept.length > 0) args.push("--with", kept.join(","));
-  if (left.length > 0) args.push("--without", left.join(","));
+  // Features are the server's, so an app without one takes neither flag.
+  if (options.webOnly) args.push("--web-only");
+  else if (kept.length > 0) args.push("--with", kept.join(","));
+  if (!options.webOnly && left.length > 0) args.push("--without", left.join(","));
   if (options.multiTenant) args.push("--multi-tenant");
   if (options.style) args.push("--style", options.style);
   run(process.execPath, [program, ...args], work);

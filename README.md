@@ -60,6 +60,7 @@ npx --allow-git=root github:deagil/defect new --name my-app --web tanstack --run
 | `--web`          | `tanstack`, `next` or `none`                                                                                                               | `tanstack` |
 | `--runtime`      | `bun` or `node`. Fixed once the app exists                                                                                                 | `bun`      |
 | `--multi-tenant` | One database for many organisations. Fixed once the app exists                                                                             | off        |
+| `--web-only`     | Only the web app: no server, database, sign-in or features. Fixed once the app exists                                                      | off        |
 | `--with`         | Features to add, from the list below, separated by commas                                                                                  |            |
 | `--without`      | Features to leave out: `mcp`, `docs`                                                                                                       |            |
 | `--preset`       | A look for the web app, from [shadcn/create](https://ui.shadcn.com/create): its code, or a style such as `nova`. Installs the packages too |            |
@@ -81,6 +82,16 @@ These are the features. One that needs another brings it along.
 | `assistant` | An AI chat beside every page, which reads the page and runs the app's actions             | `shell`          |
 
 Features can change later: run the same command in the app's folder with `add workflows`, `remove workflows`, or `features` for the list. `update` brings an app up to the latest Defect, and keeps what you changed.
+
+### Just a web app
+
+For a site or an app that has no data of its own, add `--web-only`, or pick "Just a web app":
+
+```sh
+npx --allow-git=root github:deagil/defect new --name my-site --web next --runtime bun --web-only
+```
+
+That is `shadcn create` with more decided: the theme and components, stepped forms, tools for browser agents, the checks, hooks and CI. It has no server, database or sign-in, so `dev` needs no Docker, and the features that need a server cannot be added. Whether an app has a server is fixed once it exists.
 
 ## The framework
 

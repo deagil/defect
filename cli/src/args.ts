@@ -15,6 +15,7 @@ const COMMANDS: Record<string, { flags: Flags; words: number }> = {
       preset: "string",
       style: "string",
       "multi-tenant": "boolean",
+      "web-only": "boolean",
       yes: "boolean",
       // Gone, but it has an error of its own that says why.
       backend: "string",

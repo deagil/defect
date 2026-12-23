@@ -2,15 +2,15 @@
   "about": "Fingerprints of the files Defect copied into checks/. quality:fast fails if one changes. See AGENTS.md.",
   "files": {
     "checks/dependency-cruiser.mjs": "8bbcc12f054d8dd1589ed660d21b6fd19846ebadb09e5f00b8cb48f2698673c2",
-    "checks/knip.json": "aa98f783c734f1a77c31e533a8faf7270652e38bf9dc64b033117518653b803e",
+    "checks/knip.json": "56a868c253767efc6ec9cd43b21233593118fc2799310bf097ac81cc5de80186",
     "checks/oxlintrc.json": "48907c372a4b6aaf217c128119ee11f952d24f1a82b2fd049a17d52adb3c9a0a",
     "checks/scripts/check-contracts.ts": "c42628de9d297db471e21db112cf1f9096af5a047865fd57b75ce173aeffe1b1",
     "checks/scripts/check-determinism.ts": "0b8f57880899411d23859fd1b16deced8eaf95959f4f7db74624af276ec22c22",
     "checks/scripts/check-lock.ts": "d18c23250cfce28a8b05ef308fe94124d669fbfcca41f6deb9706dd040459ac1",
     "checks/scripts/check-migrations.ts": "114eef84f5a6f23c0ef78f3e47b09223819e89a210c5d781eb6e0b6c9b07e26f",
     "checks/scripts/check-primitives.ts": "ffd2b29e5f6662eaef315776fd069da19ce3d88728127daed9de7fd188070506",
-    "checks/scripts/check-structure.ts": "5492144b305ee25f208c6f59c9d430a8d647a76f3ede2e362614debb2b2696f8",
+    "checks/scripts/check-structure.ts": "4fef62b266a0bc350ef608237c97c12bf84682f29ef59278bfae3da196d1af6b",
     "checks/scripts/install-hooks.ts": "598e4b94262e009e444e0c502812a96a22934e6c3dd0e699cd704b69803712d4",
-    "checks/scripts/quality.ts": "e3ad010a1d82a844fd23900f7f7f2ffae7cea24ddee27230620f7e4cb5ba7704"
+    "checks/scripts/quality.ts": "8c29f91404e954a0756c47f32df13467d63c708bf98ba4a2f50a6d3ebe95fe37"
   }
 }

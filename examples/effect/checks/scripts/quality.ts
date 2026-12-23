@@ -9,7 +9,9 @@ type Check = { name: string; command: string[]; cwd?: string };
 const root = process.cwd();
 const api = join(root, "apps/server");
 const isBun = "bun" in process.versions;
-const usesEffect = readFileSync(join(api, "package.json"), "utf8").includes('"effect"');
+/** Made with --web-only. From defect.json, so that a server that has gone missing still fails. */
+const { webOnly = false }: { webOnly?: boolean } = JSON.parse(readFileSync(join(root, "defect.json"), "utf8"));
+const usesEffect = !webOnly && readFileSync(join(api, "package.json"), "utf8").includes('"effect"');
 const hasWeb = existsSync(join(root, "apps/web"));
 
 const script = (name: string): string[] => [
@@ -28,15 +30,23 @@ const fast: Check[] = [
   { name: "format", command: isBun ? ["bun", "fmt", "--check", "."] : tool("oxfmt", "--check", ".") },
   { name: "structure", command: script("check-structure") },
   { name: "locked checks", command: script("check-lock") },
-  { name: "determinism", command: script("check-determinism") },
-  { name: "primitives", command: script("check-primitives") },
-  { name: "migrations", command: script("check-migrations") },
-  { name: "contracts", command: script("check-contracts") },
+  ...(webOnly
+    ? []
+    : [
+        { name: "determinism", command: script("check-determinism") },
+        { name: "primitives", command: script("check-primitives") },
+        { name: "migrations", command: script("check-migrations") },
+        { name: "contracts", command: script("check-contracts") },
+      ]),
   { name: "imports", command: tool("depcruise", "--config", "checks/dependency-cruiser.mjs", "apps") },
   { name: "unused code", command: tool("knip", "--config", "checks/knip.json") },
   { name: "lint", command: tool("oxlint", "--type-aware", "-c", "checks/oxlintrc.json", "apps") },
-  { name: "types", command: typecheck(), cwd: api },
-  { name: "unit tests", command: tests("unit"), cwd: api },
+  ...(webOnly
+    ? []
+    : [
+        { name: "types", command: typecheck(), cwd: api },
+        { name: "unit tests", command: tests("unit"), cwd: api },
+      ]),
   ...(usesEffect
     ? [
         {
@@ -52,9 +62,9 @@ const fast: Check[] = [
 // One at a time: these boot servers and databases.
 const slow: Check[] = [
   // tsc is the reference: if it disagrees with the fast checker above, this fails.
-  { name: "types (tsc)", command: tool("tsc", "--noEmit"), cwd: api },
+  ...(webOnly ? [] : [{ name: "types (tsc)", command: tool("tsc", "--noEmit"), cwd: api }]),
   ...(hasWeb ? [{ name: "web types (tsc)", command: tool("tsc", "--noEmit"), cwd: join(root, "apps/web") }] : []),
-  { name: "integration tests", command: tests("integration"), cwd: api },
+  ...(webOnly ? [] : [{ name: "integration tests", command: tests("integration"), cwd: api }]),
   ...(hasWeb
     ? [
         {

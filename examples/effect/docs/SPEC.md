@@ -560,6 +560,7 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 
 - `--web tanstack`: TanStack Start for private workspace apps.
 - `--web next`: Next.js for public or SEO apps.
+- `--web-only`: only `apps/web`, with no server, database, sign-in or features, and none of the checks that are about them. `defect.json` records it as `webOnly`, and it is fixed like the runtime. Such an app has a shorter version of this file, and what follows about the server does not hold for it.
 - It starts as `shadcn init --preset b27Gcu70 --base ui-sdk --pointer` makes it: the theme, light and dark, and the button. Run `shadcn add dialog` in `apps/web` for more. The colours are in its one CSS file, and dark ones apply inside an element with the class `dark`.
 - Files in `components/ui` are yours to change. The unused code check leaves them alone, since shadcn copies in more parts than a page uses. A few lint rules that shadcn's own code breaks are off there too, listed at the end of `checks/oxlintrc.json`.
 - `defect new --preset CODE` gives it another look from [shadcn/create](https://ui.shadcn.com/create): style, colours, fonts, icons and corners. `CODE` is a preset code from that page, or the name of a style, such as `nova`. It installs the app's packages, because shadcn needs them, and `defect.json` records the code.

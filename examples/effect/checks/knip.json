@@ -15,6 +15,7 @@
       "entry": [
         "src/routes/**/*.tsx",
         "{src/,}components/ui/*.tsx",
+        "{src/,}components/flow/flow.tsx",
         "{src/,}lib/utils.ts",
         "{src/,}lib/api.ts",
         "{src/,}lib/highlighter.tsx",

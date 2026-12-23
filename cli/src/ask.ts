@@ -15,6 +15,7 @@ export type Given = {
   runtime?: Runtime | undefined;
   features?: string[] | undefined;
   multiTenant?: boolean | undefined;
+  webOnly?: boolean | undefined;
   preset?: string;
   style?: Style | undefined;
 };
@@ -38,13 +39,14 @@ export function nameProblem(name: string): string | undefined {
 /** The command that makes the same app without asking, to keep or to give to someone. */
 export function asCommand(options: NewOptions): string {
   const added = options.features.filter((name) => !usualFeatures.includes(name));
-  const left = usualFeatures.filter((name) => !options.features.includes(name));
+  const left = options.webOnly ? [] : usualFeatures.filter((name) => !options.features.includes(name));
   return [
     `${COMMAND} new --name ${options.name}`,
     options.dir === usualPlace(options.name) ? "" : `--dir ${JSON.stringify(options.dir)}`,
     `--web ${options.web} --runtime ${options.runtime}`,
     added.length > 0 ? `--with ${added.join(",")}` : "",
     left.length > 0 ? `--without ${left.join(",")}` : "",
+    options.webOnly ? "--web-only" : "",
     options.multiTenant ? "--multi-tenant" : "",
     options.style === undefined ? "" : `--style ${options.style}`,
     options.preset === undefined ? "" : `--preset ${options.preset}`,
@@ -53,20 +55,47 @@ export function asCommand(options: NewOptions): string {
     .join(" ");
 }
 
-/** The web apps that go with what the flags already said. */
-function webChoices(given: Given): { value: Web; label: string; hint?: string }[] {
+/** What an app is made of. */
+type Kind = "both" | "web" | "server";
+
+/** The kinds of app that go with what the flags already said. */
+function kindChoices(given: Given): { value: Kind; label: string; hint: string }[] {
+  if (given.webOnly) return [{ value: "web", label: "Just a web app", hint: "" }];
+  if (given.web !== undefined) {
+    return [{ value: given.web === "none" ? "server" : "both", label: "", hint: "" }];
+  }
   const chosen = (given.features ?? []).map(findFeature);
-  const all: { value: Web; label: string; hint?: string }[] = [
+  const all: { value: Kind; label: string; hint: string; fits: boolean }[] = [
+    { value: "both", label: "A web app with a server", hint: "sign-in, a database and an API", fits: true },
+    {
+      value: "web",
+      label: "Just a web app",
+      hint: "no server, sign-in or database, and no Docker. This cannot be changed later",
+      // Both are about the server.
+      fits: given.features === undefined && given.multiTenant === undefined,
+    },
+    {
+      value: "server",
+      label: "Just a server",
+      hint: "for an API or MCP",
+      // A style is for a web app.
+      fits:
+        given.preset === undefined &&
+        given.style === undefined &&
+        chosen.every((feature) => worksWith(feature, "none")),
+    },
+  ];
+  return all.filter(({ fits }) => fits);
+}
+
+/** The web apps that go with what the flags already said. */
+function webChoices(given: Given): { value: Web; label: string }[] {
+  const chosen = (given.features ?? []).map(findFeature);
+  const all: { value: Web; label: string }[] = [
     { value: "tanstack", label: "TanStack Start" },
     { value: "next", label: "Next.js" },
-    { value: "none", label: "None", hint: "only the server, for an API or MCP" },
   ];
-  return (
-    all
-      // A style is for a web app.
-      .filter(({ value }) => value !== "none" || (given.preset === undefined && given.style === undefined))
-      .filter(({ value }) => chosen.every((feature) => worksWith(feature, value)))
-  );
+  return all.filter(({ value }) => chosen.every((feature) => worksWith(feature, value)));
 }
 
 /** What a feature is, and what comes with it. */
@@ -111,14 +140,23 @@ export async function ask(
                 },
               })
             : known(given.name),
-        web: () =>
-          given.web === undefined
+        kind: () => {
+          const options = kindChoices(given);
+          const [first] = options;
+          return first && options.length === 1
+            ? known(first.value)
+            : select<Kind>({ ...terminal, message: "What are you making?", options });
+        },
+        web: ({ results: { kind } }: { results: { kind?: Kind } }) => {
+          if (kind === "server") return known<Web>("none");
+          return given.web === undefined
             ? select<Web>({
                 ...terminal,
-                message: "Which web app?",
+                message: "Which web framework?",
                 options: webChoices(given),
               })
-            : known(given.web),
+            : known(given.web);
+        },
         // A preset is a look of shadcn's, and without a web app there is nothing to style.
         style: ({ results: { web } }: { results: { web?: Web } }) =>
           given.style === undefined && given.preset === undefined && web !== "none" && offeredPacks.length > 1
@@ -139,8 +177,9 @@ export async function ask(
                 ],
               })
             : known(given.runtime),
-        multiTenant: () =>
-          given.multiTenant === undefined
+        // The last two are about the server.
+        multiTenant: ({ results: { kind } }: { results: { kind?: Kind } }) =>
+          given.multiTenant === undefined && kind !== "web"
             ? select<boolean>({
                 ...terminal,
                 message: "Who is it for? This cannot be changed later.",
@@ -149,9 +188,9 @@ export async function ask(
                   { value: true, label: "Many organisations", hint: "each sees only its own data" },
                 ],
               })
-            : known(given.multiTenant),
-        features: ({ results: { web = "none" } }: { results: { web?: Web } }) =>
-          given.features === undefined
+            : known(given.multiTenant ?? false),
+        features: ({ results: { kind, web = "none" } }: { results: { kind?: Kind; web?: Web } }) =>
+          given.features === undefined && kind !== "web"
             ? multiselect<string>({
                 ...terminal,
                 message: "What should it have? Space to switch, enter to go on. You can add or remove these later.",
@@ -165,7 +204,7 @@ export async function ask(
                 initialValues: usualFeatures,
                 required: false,
               })
-            : known(given.features),
+            : known(given.features ?? []),
       },
       { onCancel: stop },
     );
@@ -177,12 +216,13 @@ export async function ask(
     if (isCancel(install)) stop();
     const chosen = withRequired(answers.features).filter((name) => name !== "web");
     const dir = given.dir ?? usualPlace(answers.name);
-    const { style, ...others } = answers;
+    const { style, kind, ...others } = answers;
     return {
       options: {
         ...others,
         features: chosen,
         dir,
+        ...(kind === "web" ? { webOnly: true } : {}),
         ...(given.preset === undefined ? {} : { preset: given.preset }),
         ...styleOption(style),
       },
@@ -196,7 +236,15 @@ export async function ask(
 }
 
 /** Whether a new app has to write its own generated/, because its actions are not the usual ones. */
-export function specIsStale({ name, dir, runtime, multiTenant = false, features: chosen }: NewOptions): boolean {
+export function specIsStale({
+  name,
+  dir,
+  runtime,
+  webOnly,
+  multiTenant = false,
+  features: chosen,
+}: NewOptions): boolean {
+  if (webOnly) return false;
   return needsGenerate({ app: dir, manifest: { name, runtime, multiTenant, features: {} }, options: {} }, chosen);
 }
 
@@ -206,7 +254,7 @@ export function finish(options: NewOptions, installed: boolean, terminal: Termin
   const docs = options.features.includes("docs") ? "/docs" : undefined;
   const page = options.web === "none" ? docs : "";
   const steps = [
-    "Open Docker, which runs the database",
+    ...(options.webOnly ? [] : ["Open Docker, which runs the database"]),
     `cd ${options.dir}`,
     ...(installed ? [] : [`${tool} install`, ...(specIsStale(options) ? [`${tool} spec:generate`] : [])]),
     `${tool} dev`,
