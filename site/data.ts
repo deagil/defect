@@ -31,6 +31,28 @@ function regenerates(name: string, multiTenant: boolean): boolean {
   return specIsStale({ name: "app", dir: "app", web: "none", runtime: "bun", multiTenant, features: switched });
 }
 
+/**
+ * shadcn's styles by how they feel, because their names say nothing about it. The words are for what the style does to
+ * the components, and agree with shadcn's own descriptions of them. `roomy`, `dense` and `tiny` are one feel with less
+ * and less space: controls of 36, 32 and 28 pixels.
+ */
+const feels = [
+  { name: "rounded", title: "Rounded", note: "Soft, with shadows", styles: { roomy: "luma", dense: "rhea" } },
+  {
+    name: "classic",
+    title: "Classic",
+    note: "Clean and familiar",
+    styles: { roomy: "vega", dense: "nova", tiny: "mira" },
+  },
+  { name: "techy", title: "Techy", note: "Square, monospaced", styles: { dense: "lyra" } },
+  { name: "formal", title: "Formal", note: "Like a magazine", styles: { roomy: "sera" } },
+];
+/** Too close to "Rounded, roomy" to tell apart by a word. `--preset maia` still works. */
+const leftOut = ["maia"];
+const placed = [...leftOut, ...feels.flatMap(({ styles }) => Object.values(styles))];
+const unplaced = shadcn.PRESET_STYLES.filter((style) => !placed.includes(style));
+if (unplaced.length > 0) throw new Error(`Give shadcn's new styles a place in site/data.ts: ${unplaced.join(", ")}`);
+
 /** Everything the page shows that Defect or shadcn decides, so that a change there reaches the page by itself. */
 export const data = {
   product: "Defect",
@@ -51,7 +73,7 @@ export const data = {
   packs: packsFor(!process.env.CI).map(({ name, title, summary }) => ({ name, title, summary })),
   startingPreset: STARTING_PRESET,
   starting: { ...starting, theme: greys.includes(starting.theme) ? ("grey" as const) : starting.theme },
-  styles: shadcn.PRESET_STYLES,
+  feels,
   fonts: shadcn.PRESET_FONTS,
   radii: shadcn.PRESET_RADII,
   // shadcn's package lists this one too, but its site refuses it, so the command would fail.
