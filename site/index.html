@@ -175,6 +175,7 @@
         cursor: not-allowed;
       }
       .steps [hidden],
+      .seg [hidden],
       .nav [hidden],
       fieldset[hidden],
       small[hidden] {
@@ -236,8 +237,36 @@
       .sw input:checked + span {
         box-shadow: 0 0 0 3px var(--ink);
       }
+      .feel span {
+        padding: 6px 8px;
+        text-align: center;
+        align-content: center;
+        line-height: 1.25;
+      }
+      .feel small {
+        color: inherit;
+        opacity: 0.75;
+        font-size: 13px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .row[hidden] {
+        display: none;
+      }
+      .row .lab {
+        margin: 0;
+      }
+      .row .seg {
+        flex: 1;
+      }
       .chips.wide {
         grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      }
+      .chips.feel {
+        grid-template-columns: repeat(2, 1fr);
       }
       .two {
         display: grid;
@@ -535,19 +564,39 @@
         fill: var(--soft);
         font-weight: 400;
       }
+      .box {
+        display: flex;
+        align-items: end;
+        gap: 8px;
+        background: #111;
+        color: #fff;
+        border: 1px solid #333a45;
+        border-radius: 8px;
+        padding: 6px 6px 6px 14px;
+      }
+      .box button {
+        flex: none;
+        min-width: 76px;
+        border: 0;
+        border-radius: 6px;
+        background: #fff;
+        color: #111;
+      }
+      .box button:disabled {
+        background: #444b57;
+        color: #b9bec8;
+        cursor: not-allowed;
+      }
       code {
-        display: block;
+        flex: 1;
+        align-self: center;
+        padding-block: 6px;
         font:
           14px/1.5 ui-monospace,
           SFMono-Regular,
           Menlo,
           Consolas,
           monospace;
-        background: #111;
-        color: #fff;
-        border: 1px solid #333a45;
-        border-radius: 8px;
-        padding: 12px 14px;
         user-select: all;
       }
       /* Broken between the parts of the command, and within one only when it is too long. */
@@ -766,9 +815,13 @@
           <div class="chips wide" id="pack"></div>
           <small id="about"></small>
           <fieldset id="styles">
-            <legend>Start from</legend>
-            <div class="chips" id="style"></div>
+            <legend>Feel</legend>
+            <div class="chips wide feel" id="feel"></div>
           </fieldset>
+          <div class="row" id="ask-room" role="group" aria-labelledby="room">
+            <span class="lab" id="room">Spacing</span>
+            <div class="seg" id="rooms"></div>
+          </div>
           <small id="extra"></small>
         </div>
         <div class="page" id="page-colour" role="tabpanel" aria-labelledby="tab-colour">
@@ -785,18 +838,22 @@
         <div class="page" id="page-finish" role="tabpanel" aria-labelledby="tab-finish">
           <div>
             <span class="lab">Run this in a terminal</span>
-            <code id="cmd"></code>
+            <div class="box">
+              <code id="cmd"></code><button type="button" data-copy="cmd" aria-label="Copy the command">Copy</button>
+            </div>
           </div>
           <div>
             <span class="lab">Then start it</span>
-            <code id="then"></code>
+            <div class="box">
+              <code id="then"></code
+              ><button type="button" data-copy="then" aria-label="Copy what starts it">Copy</button>
+            </div>
           </div>
           <small id="needs"></small>
         </div>
         <div class="nav">
           <button type="button" id="back">Back</button>
           <button type="button" id="next" class="main">Next</button>
-          <button type="button" id="copy" class="main">Copy command</button>
         </div>
       </form>
     </main>
@@ -916,6 +973,15 @@
               })[v] || words(v),
           ],
         ];
+        const feelOf = (style) =>
+          data.feels.find(({ styles }) => Object.values(styles).includes(style)) || data.feels[0];
+        const roomOf = (style) => Object.entries(feelOf(style).styles).find(([, name]) => name === style)?.[0];
+        const rooms = { roomy: "Roomy", dense: "Dense", tiny: "Very dense" };
+        /** A style of shadcn in plain words, such as "Rounded, dense". */
+        const feelWords = (style) => {
+          const { title, styles } = feelOf(style);
+          return Object.keys(styles).length > 1 ? `${title}, ${rooms[roomOf(style)].toLowerCase()}` : title;
+        };
         const usual = data.features.filter((f) => f.onByDefault).map((f) => f.name);
         const every = data.features.map((f) => f.name);
         const order = (name) => Object.keys(plain).indexOf(name);
@@ -1015,7 +1081,7 @@
                 beside(
                   W,
                   "Web app",
-                  `${web}, ${packed() ? pack().title : words(lookNow().style)}${has("assistant") ? ", assistant" : has("shell") ? ", app shell" : ""}`,
+                  `${web}, ${packed() ? pack().title : feelWords(lookNow().style).toLowerCase()}${has("assistant") ? ", assistant" : has("shell") ? ", app shell" : ""}`,
                 )
               : "") +
             stop(36, S) +
@@ -1074,11 +1140,17 @@
           $("map").toggleAttribute("hidden", looking);
           $(packed() ? `pack-${state.style}` : state.own ? "pack-own" : "pack-usual").checked = true;
           $("styles").hidden = !customised();
+          const { name: feel, styles } = feelOf(look.style);
+          $("ask-room").hidden = !customised() || Object.keys(styles).length === 1;
+          $(`feel-${feel}`).checked = true;
+          for (const room of Object.keys(rooms)) {
+            $(`room-${room}`).checked = styles[room] === look.style;
+            $(`room-${room}`).parentElement.hidden = !styles[room];
+          }
           $("about").hidden = customised();
           $("about").textContent = packed()
             ? `${pack().summary}.`
-            : `Neutral greys and the ${words(data.starting.font)} font. Pick "Your own" for any other shadcn look.`;
-          $(`style-${look.style}`).checked = true;
+            : `${feelWords(data.starting.style).replace(", ", " and ")}, in neutral greys, with the ${words(data.starting.font)} font.`;
           $(`theme-${look.theme}`).checked = true;
           for (const [, key] of selects) $(key).value = look[key];
           $("lucide").hidden = look.iconLibrary === "lucide";
@@ -1089,7 +1161,7 @@
           $("extra").hidden = missing.length === 0;
           $("extra").textContent =
             `The preview also has the ${missing.map(([, title]) => title).join(" and the ")}, from Features.`;
-          $("shown").textContent = packed() ? pack().title : words(lookNow().style);
+          $("shown").textContent = packed() ? pack().title : feelWords(lookNow().style);
           if (looking) preview();
         }
 
@@ -1195,9 +1267,7 @@
           $("back").hidden = at === 0;
           $("next").hidden = state.step === "finish";
           $("next").disabled = !valid();
-          $("copy").hidden = state.step !== "finish";
-          $("copy").disabled = !valid();
-          $("copy").textContent = "Copy command";
+          for (const button of document.querySelectorAll("[data-copy]")) button.disabled = !valid();
           drawLook();
           $("map").innerHTML = map();
           $("cmd").replaceChildren(
@@ -1249,7 +1319,7 @@
 
         // The ready-made looks come first. "Your own" opens shadcn's settings.
         $("pack").innerHTML = [
-          ["usual", `Neutral ${words(data.starting.style)}`],
+          ["usual", "Neutral"],
           ...data.packs.slice(1).map(({ name, title }) => [name, title]),
           ["own", "Your own"],
         ]
@@ -1258,10 +1328,16 @@
               `<label><input type="radio" name="pack" id="pack-${name}" value="${name}"><span>${title}</span></label>`,
           )
           .join("");
-        $("style").innerHTML = data.styles
+        $("feel").innerHTML = data.feels
           .map(
-            (v) =>
-              `<label><input type="radio" name="style" id="style-${v}" value="${v}"><span>${words(v)}</span></label>`,
+            ({ name, title, note }) =>
+              `<label><input type="radio" name="feel" id="feel-${name}" value="${name}"><span>${title}<small>${note}</small></span></label>`,
+          )
+          .join("");
+        $("rooms").innerHTML = Object.entries(rooms)
+          .map(
+            ([name, title]) =>
+              `<label><input type="radio" name="room" id="room-${name}" value="${name}"><span>${title}</span></label>`,
           )
           .join("");
         $("theme").innerHTML = ["grey", ...Object.keys(data.colours)]
@@ -1295,9 +1371,10 @@
 
         /** From the enlarged preview: the next of shadcn's styles, and then the packs. */
         function step(by) {
-          const all = [...data.styles, ...data.packs.slice(1).map((p) => p.name)];
+          const styles = data.feels.flatMap((f) => Object.values(f.styles));
+          const all = [...styles, ...data.packs.slice(1).map((p) => p.name)];
           const next = all[(all.indexOf(packed() ? state.style : lookNow().style) + by + all.length) % all.length];
-          if (data.styles.includes(next)) {
+          if (styles.includes(next)) {
             setPack("own");
             setStyle(next);
             if (presetOf(state.look) === data.startingPreset) setPack("usual");
@@ -1309,7 +1386,11 @@
         $("form").addEventListener("input", ({ target: t }) => {
           if (t.id === "name") state.name = t.value.trim();
           else if (t.name === "pack") setPack(t.value);
-          else if (t.name === "style") setStyle(t.value);
+          else if (t.name === "feel") {
+            // As dense as before, if this one can be.
+            const { styles } = data.feels.find((f) => f.name === t.value);
+            setStyle(styles[roomOf(state.look.style)] || Object.values(styles)[0]);
+          } else if (t.name === "room") setStyle(feelOf(state.look.style).styles[t.value]);
           else if (t.name === "theme") state.look.theme = t.value;
           else if (t.tagName === "SELECT") state.look[t.id] = t.value;
           else if (t.type === "radio") state[t.name] = t.value;
@@ -1338,15 +1419,19 @@
         addEventListener("keydown", ({ key }) => {
           if (key === "Escape" && $("look").classList.contains("big")) enlarge(false);
         });
-        $("copy").addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(command().join(" "));
-            $("copy").textContent = "Copied";
-          } catch {
-            getSelection().selectAllChildren($("cmd"));
-            $("copy").textContent = "Press Ctrl or ⌘ C";
-          }
-        });
+        for (const button of document.querySelectorAll("[data-copy]")) {
+          const code = $(button.dataset.copy);
+          button.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(code.textContent);
+              button.textContent = "Copied";
+            } catch {
+              getSelection().selectAllChildren(code);
+              button.textContent = "Ctrl/⌘ C";
+            }
+            setTimeout(() => (button.textContent = "Copy"), 2000);
+          });
+        }
         draw();
       }
     </script>
