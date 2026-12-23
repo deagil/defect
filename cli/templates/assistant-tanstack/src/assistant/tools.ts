@@ -2,20 +2,22 @@ import { agentTools, createAgent } from "@ui-sdk/react/agent";
 import { createHistory } from "@ui-sdk/react/history";
 import { elementOf } from "@ui-sdk/react/observe";
 import { findCommand, listCommandsForAgent, runCommand } from "@/shell/commands";
-import { type Call, type PageTool, runAction } from "./protocol";
+import type { Call, PageTool } from "./protocol";
 import { askPerson } from "./question";
 
 /**
  * What the assistant can do, and who has to agree. It reads freely and fills things in, which can be
- * undone. It asks before it presses a button that is marked `data-agent-confirm` or submits a form,
- * runs a command with `confirm`, or runs an action that writes.
+ * undone. It asks before it presses a button that is marked `data-agent-confirm` or submits a form, or
+ * runs a command with `confirm`. The app's actions run on the server, which asks before those that write.
  */
 
 const LONGEST_READ = 20_000;
 
 const text = (description: string) => ({ type: "string", description });
 
-const ownTools: PageTool[] = [
+type Described = Omit<PageTool, "__toolSide">;
+
+const ownTools: Described[] = [
   {
     name: "read_page",
     description: "The text of the page that is open, as the person sees it. For what can be worked, use snapshot.",
@@ -40,10 +42,13 @@ const ownTools: PageTool[] = [
   },
 ];
 
-export const pageTools: PageTool[] = [
-  ...agentTools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
-  ...ownTools,
-];
+/** Described here and to the server, but run by `runCall`: TanStack AI would run them on every device at once. */
+export const pageTools: PageTool[] = [...agentTools, ...ownTools].map(({ name, description, inputSchema }) => ({
+  __toolSide: "client",
+  name,
+  description,
+  inputSchema,
+}));
 
 const submits = (element: Element | null | undefined): boolean =>
   element instanceof HTMLButtonElement && element.type === "submit" && element.form !== null;
@@ -86,7 +91,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 function describeWork(input: unknown): string {
   const [first]: unknown[] = isObject(input) && Array.isArray(input.steps) ? input.steps : [];
   if (!isObject(first)) return "Work the page";
-  const named = agent.snapshot().find((each) => each.ref === first.ref)?.label ?? String(first.ref);
+  const named = agent.snapshot().find((each) => each.ref === first.ref)?.label;
+  // A step from before, on a page that is no longer open.
+  if (named === undefined) return "Work the page";
   if (first.action === "press") return `Press ${named}`;
   return first.action === "setValue" ? `Fill in ${named}` : `Use ${named}`;
 }
@@ -113,13 +120,6 @@ async function command(input: Record<string, unknown>, signal: AbortSignal): Pro
 /** Does what the model asks. What goes wrong is told to the model, which can try something else. */
 export async function runCall(call: Call, signal: AbortSignal): Promise<Outcome> {
   const input = isObject(call.input) ? call.input : {};
-  if (call.action) {
-    const { name, description, writes } = call.action;
-    if (writes && !(await askPerson(description, signal, JSON.stringify(input, null, 2)))) {
-      return { ok: false, value: "The person said no" };
-    }
-    return await runAction(name, input, signal);
-  }
   if (call.name === "read_page") return { ok: true, value: readPage() };
   if (call.name === "list_commands") return { ok: true, value: listCommandsForAgent() };
   if (call.name === "run_command") return await command(input, signal);

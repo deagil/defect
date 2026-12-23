@@ -98,6 +98,17 @@ function editServerPackages(app: string, context: Context, feature: Feature, add
   });
 }
 
+function editWebPackages(app: string, context: Context, feature: Feature, add: boolean): void {
+  const packages = feature.webPackages?.(context);
+  const path = join(app, "apps/web/package.json");
+  // A new app has the server's part of every feature before it has a web app.
+  if (!packages || !existsSync(path)) return;
+  editPackage(path, (pkg) => {
+    const others = Object.entries(pkg.dependencies ?? {}).filter(([name]) => !(name in packages));
+    pkg.dependencies = sorted({ ...Object.fromEntries(others), ...(add ? packages : {}) });
+  });
+}
+
 function editScripts(app: string, context: Context, feature: Feature, add: boolean): void {
   const scripts = feature.scripts?.(context);
   if (!scripts) return;
@@ -199,6 +210,7 @@ function addOne(app: string, manifest: AppManifest, feature: Feature, options: F
   copyFiles(feature, context, missing);
   fillRegions(feature, context, missing);
   editServerPackages(app, context, feature, true);
+  editWebPackages(app, context, feature, true);
   editScripts(app, context, feature, true);
   for (const skill of feature.skills ?? []) {
     cpSync(join(repoRoot, ".agents/skills", skill), join(app, ".agents/skills", skill), { recursive: true });
@@ -255,6 +267,7 @@ export function removeFeature(app: string, name: string): Change {
 
   takeOut(feature, context);
   editServerPackages(app, context, feature, false);
+  editWebPackages(app, context, feature, false);
   editScripts(app, context, feature, false);
   for (const skill of feature.skills ?? [])
     rmSync(join(app, ".agents/skills", skill), { recursive: true, force: true });
