@@ -10,7 +10,7 @@ import { writeLock } from "../src/checks-lock.js";
 import type { NewOptions } from "../src/index.js";
 import { rebasePackage } from "../src/merge-package.js";
 import { scaffold } from "../src/scaffold.js";
-import { applyStyle, styleProblem } from "../src/style.js";
+import { applyStyle, presetProblem } from "../src/style.js";
 import { mergeUpdate, report, requireCurrent, type Updated } from "../src/update.js";
 
 const folder = mkdtempSync(join(tmpdir(), "defect-update-test-"));
@@ -76,6 +76,7 @@ const KINDS: Record<string, Partial<NewOptions>> = {
   "single-tenant": { web: "tanstack", runtime: "bun" },
   "multi-tenant": { multiTenant: true, features: ["workflows", "docs"] },
   next: { web: "next" },
+  styled: { web: "tanstack", features: ["docs", "shell"], style: "factory" },
 };
 
 for (const [name, more] of Object.entries(KINDS)) {
@@ -184,8 +185,8 @@ void describe("updating an app with a style", () => {
   let result: Updated;
   beforeAll(() => {
     const options: NewOptions = {
-      name: "styled",
-      dir: join(folder, "styled"),
+      name: "preset",
+      dir: join(folder, "preset"),
       web: "tanstack",
       runtime: "node",
       features: [],
@@ -216,9 +217,9 @@ void describe("updating an app with a style", () => {
   });
 
   void it("takes only a code or a name, and only for a web app", () => {
-    assert.equal(styleProblem("b4rK7dhwMC", "next"), undefined);
-    assert.match(styleProblem("nova", "none") ?? "", /--web none/);
-    assert.match(styleProblem("--yes") ?? "", /takes a code/);
+    assert.equal(presetProblem("b4rK7dhwMC", "next"), undefined);
+    assert.match(presetProblem("nova", "none") ?? "", /--web none/);
+    assert.match(presetProblem("--yes") ?? "", /takes a code/);
   });
 });
 

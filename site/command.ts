@@ -14,6 +14,8 @@ export type Data = {
     /** Whether switching it makes a new app write its generated files again, by who the app is for. */
     regenerates: { one: boolean; many: boolean };
   }[];
+  /** The style packs. The first is shadcn, whose look `Choices.look` changes. */
+  packs: { name: string; title: string; summary: string }[];
   /** The code of the look an app has without --preset. */
   startingPreset: string;
 };
@@ -29,6 +31,8 @@ export type Choices = {
   runtime: string;
   tenants: "one" | "many";
   features: string[];
+  /** The style pack. */
+  style: string;
   look: Look;
 };
 
@@ -39,9 +43,13 @@ export function presetOf(look: Look): string {
   return encodePreset({ ...rest, theme: colour, chartColor: colour, menuAccent: "subtle" });
 }
 
-/** Whether the web app has another look than the one every app starts with. */
+/** Whether the web app has a style pack with a look of its own, which shadcn's settings do not change. */
+export const hasPack = ({ web, style }: Choices, data: Data): boolean =>
+  web !== "none" && style !== data.packs[0]?.name;
+
+/** Whether shadcn has to change the look that every app starts with. */
 export const hasLook = (choices: Choices, data: Data): boolean =>
-  choices.web !== "none" && presetOf(choices.look) !== data.startingPreset;
+  choices.web !== "none" && !hasPack(choices, data) && presetOf(choices.look) !== data.startingPreset;
 
 /** Whether `spec:generate` has to run in the new app. The same as `specIsStale` in cli/src/ask.ts. */
 export const needsGenerate = ({ features, tenants }: Choices, data: Data): boolean =>
@@ -63,6 +71,7 @@ export function commandFor(choices: Choices, data: Data): string[] {
     added.length > 0 ? `--with ${added.join(",")}` : "",
     left.length > 0 ? `--without ${left.join(",")}` : "",
     choices.tenants === "many" ? "--multi-tenant" : "",
+    hasPack(choices, data) ? `--style ${choices.style}` : "",
     hasLook(choices, data) ? `--preset ${presetOf(choices.look)}` : "",
   ].filter(Boolean);
 }

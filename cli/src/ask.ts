@@ -5,6 +5,7 @@ import { needsGenerate } from "./change-feature.js";
 import { findFeature, optionalFeatures, withRequired, worksWith } from "./features/index.js";
 import { COMMAND, INSIDE_DEFECT, isInDefect, usualPlace } from "./place.js";
 import type { NewOptions, Runtime, Web } from "./index.js";
+import { offeredPacks, type Style } from "./packs.js";
 
 /** What the flags already said. The rest is asked. */
 export type Given = {
@@ -15,6 +16,7 @@ export type Given = {
   features?: string[] | undefined;
   multiTenant?: boolean | undefined;
   preset?: string;
+  style?: Style | undefined;
 };
 /** Where to ask. The terminal, except in tests. */
 export type Terminal = { input?: Readable; output?: Writable };
@@ -22,6 +24,10 @@ export type Terminal = { input?: Readable; output?: Writable };
 export const usualFeatures: string[] = optionalFeatures()
   .filter((each) => each.onByDefault)
   .map((each) => each.name);
+
+/** The style pack as an option of a new app. shadcn's look is what the template has, so it is left out. */
+export const styleOption = (style: Style | undefined): { style?: Style } =>
+  style === undefined || style === "shadcn" ? {} : { style };
 
 /** What is wrong with a name, if anything. It becomes a package name and usually a folder. */
 export function nameProblem(name: string): string | undefined {
@@ -40,6 +46,7 @@ export function asCommand(options: NewOptions): string {
     added.length > 0 ? `--with ${added.join(",")}` : "",
     left.length > 0 ? `--without ${left.join(",")}` : "",
     options.multiTenant ? "--multi-tenant" : "",
+    options.style === undefined ? "" : `--style ${options.style}`,
     options.preset === undefined ? "" : `--preset ${options.preset}`,
   ]
     .filter(Boolean)
@@ -57,7 +64,7 @@ function webChoices(given: Given): { value: Web; label: string; hint?: string }[
   return (
     all
       // A style is for a web app.
-      .filter(({ value }) => value !== "none" || given.preset === undefined)
+      .filter(({ value }) => value !== "none" || (given.preset === undefined && given.style === undefined))
       .filter(({ value }) => chosen.every((feature) => worksWith(feature, value)))
   );
 }
@@ -112,6 +119,15 @@ export async function ask(
                 options: webChoices(given),
               })
             : known(given.web),
+        // A preset is a look of shadcn's, and without a web app there is nothing to style.
+        style: ({ results: { web } }: { results: { web?: Web } }) =>
+          given.style === undefined && given.preset === undefined && web !== "none" && offeredPacks.length > 1
+            ? select<Style>({
+                ...terminal,
+                message: "Which look?",
+                options: offeredPacks.map(({ name, title, summary }) => ({ value: name, label: title, hint: summary })),
+              })
+            : known(given.style ?? "shadcn"),
         runtime: () =>
           given.runtime === undefined
             ? select<Runtime>({
@@ -161,8 +177,15 @@ export async function ask(
     if (isCancel(install)) stop();
     const chosen = withRequired(answers.features).filter((name) => name !== "web");
     const dir = given.dir ?? usualPlace(answers.name);
+    const { style, ...others } = answers;
     return {
-      options: { ...answers, features: chosen, dir, ...(given.preset === undefined ? {} : { preset: given.preset }) },
+      options: {
+        ...others,
+        features: chosen,
+        dir,
+        ...(given.preset === undefined ? {} : { preset: given.preset }),
+        ...styleOption(style),
+      },
       install,
     };
   } catch (error) {
