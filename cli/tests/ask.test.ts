@@ -88,7 +88,7 @@ void describe("defect new, step by step", () => {
       [/web app/, DOWN, ENTER],
       [/runs it/, DOWN, ENTER],
       [/for\?/, DOWN, ENTER],
-      // Past the docs and email, off with MCP, past traces, passkeys and storage, on with workflows.
+      // Next.js has no shell. Past the docs and email, off with MCP, past traces, passkeys and storage, on with workflows.
       [/should it have/, DOWN, DOWN, SPACE, DOWN, DOWN, DOWN, DOWN, SPACE, ENTER],
       [/Install.*pnpm/, "n"],
     ]);
@@ -99,6 +99,22 @@ void describe("defect new, step by step", () => {
       asCommand(result.options),
       `${COMMAND} new --name shop --web next --runtime node --with workflows --without mcp --multi-tenant`,
     );
+  });
+
+  void it("offers the shell with TanStack Start, and no other web app once it is asked for", async () => {
+    const given = { name: "shop", runtime: "bun", multiTenant: false } as const;
+    const { result } = await answer({ ...given, web: "tanstack" }, [
+      // Past the assistant, docs, email, MCP, traces and passkeys.
+      [/should it have/, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, SPACE, ENTER],
+      [/Install/, ENTER],
+    ]);
+    assert.deepEqual(result?.options.features.toSorted(), ["docs", "mcp", "shell"]);
+    assert.match(asCommand(result.options), /--web tanstack --runtime bun --with shell$/);
+    const { result: only } = await answer({ ...given, features: ["shell"] }, [
+      [/web app/, DOWN, ENTER],
+      [/Install/, ENTER],
+    ]);
+    assert.equal(only?.options.web, "tanstack");
   });
 
   void it("asks only for what the flags left out", async () => {

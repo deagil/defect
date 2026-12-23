@@ -16,6 +16,7 @@
           "unstableApiUsage": "error"
         },
         "allowedUnstableApis": [
+          "effect/ai",
           "effect/ByteSize",
           "effect/cluster",
           "effect/crypto",
@@ -25,6 +26,7 @@
           "effect/rpc",
           "effect/sql",
           "effect/workflow",
+          "@effect/ai-anthropic",
           "@effect/opentelemetry",
           "@effect/platform-bun",
           "@effect/platform-node",

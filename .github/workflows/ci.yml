@@ -78,7 +78,7 @@ jobs:
               runtime: node,
               extra: "--with workflows,otel,passkeys,email,storage --round-trip mcp,docs,email,storage,workflows,otel,passkeys",
             }
-          - { web: tanstack, runtime: bun, extra: "--without mcp --with email --docker --shadcn" }
+          - { web: tanstack, runtime: bun, extra: "--without mcp --with email,shell --docker --shadcn" }
           - { web: next, runtime: bun, extra: "--without docs --with otel --docker --shadcn" }
           - {
               web: none,
@@ -86,7 +86,12 @@ jobs:
               tenancy: ", multi-tenant",
               extra: "--multi-tenant --with workflows,passkeys,otel,email,storage --round-trip mcp,email,storage,workflows",
             }
-          - { web: tanstack, runtime: bun, tenancy: ", multi-tenant", extra: "--multi-tenant --with storage" }
+          - {
+              web: tanstack,
+              runtime: bun,
+              tenancy: ", multi-tenant",
+              extra: "--multi-tenant --with storage,assistant --round-trip assistant,shell",
+            }
           # The first version called Defect. Older ones cannot be updated from.
           - { web: tanstack, runtime: bun, tenancy: ", updated", extra: "--with workflows --update-from 7e587c0" }
     services:
@@ -131,7 +136,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { web: tanstack, runtime: bun, style: "--preset b4rK7dhwMC" }
+          - { web: tanstack, runtime: bun, style: "--with shell --preset b4rK7dhwMC" }
           - { web: next, runtime: node, style: "--preset maia" }
     services:
       postgres:

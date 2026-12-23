@@ -25,6 +25,7 @@ const NOT_MERGED = [
   // The app's own once it is made.
   "README.md",
   "apps/web/src/routes/index.tsx",
+  "apps/web/src/routes/_app/index.tsx",
   "apps/web/app/page.tsx",
   // Written again from the app's actions and pages.
   "apps/server/src/generated",

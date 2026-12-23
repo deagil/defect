@@ -3,9 +3,11 @@
 // With --check it changes nothing and fails if anything differs.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { appFiles } from "../cli/src/app-files.js";
+import { appFiles, ENV_FILE } from "../cli/src/app-files.js";
 import { LOCK_FILE, lockText } from "../cli/src/checks-lock.js";
-import { features as allFeatures } from "../cli/src/features/index.js";
+import type { Context } from "../cli/src/features/feature.js";
+import { serverFeatures, sharedFeatures } from "../cli/src/features/index.js";
+import { switchOff } from "../cli/src/regions.js";
 import { MULTI_TENANT_FILES, resolveTenancy } from "../cli/src/tenancy.js";
 
 const root = join(import.meta.dirname, "..");
@@ -28,10 +30,20 @@ function put(path: string, contents: Buffer): void {
   writeFileSync(path, contents);
 }
 
+/** The example has no web app, so it leaves out the features that need one. */
+const context: Context = {
+  app: "",
+  manifest: { name: "defect-effect", runtime: "node", features: {} },
+  options: {},
+};
+const leftOut = sharedFeatures(context);
+const leftOutFiles = new Set(leftOut.flatMap((feature) => feature.files(context)).map(({ to }) => to));
+
 /** What a file is in an example. The example is single-tenant, as most apps are. */
 function inExample(path: string, contents: Buffer): Buffer {
   if (!/\.(ts|tsx|sql|md)$/.test(path)) return contents;
-  return Buffer.from(resolveTenancy(contents.toString(), false, relative(root, path)));
+  const text = resolveTenancy(contents.toString(), false, relative(root, path));
+  return Buffer.from(leftOut.reduce((all, { name }) => switchOff(all, name, relative(root, path)), text));
 }
 
 /** Makes `to` match `from`, removing extra files. Paths starting with an `owned` prefix are left alone. */
@@ -42,7 +54,10 @@ function mirror(from: string, to: string, owned: string[] = []): void {
   const example = to.startsWith("examples/") ? join(root, ...to.split("/").slice(0, 2)) : undefined;
   const wanted = files(source)
     .map((file) => ({ file, path: join(target, relative(source, file)) }))
-    .filter(({ path }) => !example || !MULTI_TENANT_FILES.includes(relative(example, path)));
+    .filter(({ path }) => {
+      const inApp = example && relative(example, path);
+      return inApp === undefined || !(MULTI_TENANT_FILES.includes(inApp) || leftOutFiles.has(inApp));
+    });
   for (const { file, path } of wanted) {
     if (isOwned(path)) continue;
     const contents = readFileSync(file);
@@ -83,7 +98,7 @@ const invoiceFiles = [
 
 function syncExample(example: string, name: string): void {
   // The example keeps every server feature, so it tests all of the backend's code.
-  const features = allFeatures.map((feature) => feature.name).filter((feature) => feature !== "web");
+  const features = serverFeatures().map((feature) => feature.name);
   const owned = invoiceFiles.map((path) => `${example}/apps/server/${path}`);
   for (const path of ["src", "tests", "drizzle.config.ts", "tsconfig.json", "vitest.config.ts"]) {
     mirror(`backends/effect/${path}`, `${example}/apps/server/${path}`, owned);
@@ -104,7 +119,10 @@ function syncExample(example: string, name: string): void {
   const rendered = appFiles({ name, dir: example, web: "none", runtime: "node", features });
   for (const [path, contents] of Object.entries(rendered)) {
     // Examples are installed as part of this repository, so they have no workspace file of their own.
-    if (path !== "pnpm-workspace.yaml" && path !== "README.md") put(join(root, example, path), Buffer.from(contents));
+    if (path === "pnpm-workspace.yaml" || path === "README.md") continue;
+    const text =
+      path === ENV_FILE ? leftOut.reduce((all, each) => switchOff(all, each.name, path), contents) : contents;
+    put(join(root, example, path), Buffer.from(text));
   }
 }
 

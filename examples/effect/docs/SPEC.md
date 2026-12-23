@@ -414,16 +414,18 @@ No surface contains a business rule.
 
 `defect.json` at the app root records the runtime, which is fixed, and the features the app has. `defect` here is short for `npx --allow-git=root github:deagil/defect`, which runs from any folder. `defect features` lists them, and `defect add FEATURE` and `defect remove FEATURE` change them. `defect new --with` and `--without` choose them at creation, through the same code.
 
-| Feature     | Default | What it adds                                                                                                  |
-| ----------- | ------- | ------------------------------------------------------------------------------------------------------------- |
-| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it             |
-| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                                |
-| `email`     | off     | Email through Resend, with password reset, address verification and invitations: see §8. Requires `workflows` |
-| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                                 |
-| `storage`   | off     | Uploads and downloads with S3 or a service like it: see File storage below. Requires `workflows`              |
-| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                             |
-| `otel`      | off     | OpenTelemetry traces: see Observability below                                                                 |
-| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill               |
+| Feature     | Default | What it adds                                                                                                   |
+| ----------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `mcp`       | on      | `surfaces/mcp.ts` and `surfaces/mcp-auth.ts`, their packages, `/mcp`, and the OAuth routes for it              |
+| `passkeys`  | off     | Passkey sign-in (`@better-auth/passkey`) and `PASSKEY_ORIGINS`                                                 |
+| `email`     | off     | Email through Resend, with password reset, address verification and invitations: see §8. Requires `workflows`  |
+| `docs`      | on      | `surfaces/docs-page.ts` and the `/docs` route                                                                  |
+| `storage`   | off     | Uploads and downloads with S3 or a service like it: see File storage below. Requires `workflows`               |
+| `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                              |
+| `otel`      | off     | OpenTelemetry traces: see Observability below                                                                  |
+| `assistant` | off     | A chat beside every page of the app shell that reads and works the page, with Claude: see §9. Requires `shell` |
+| `shell`     | off     | A frame for the TanStack Start web app, with its first pages: see §9. Requires `web`                           |
+| `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill                |
 
 A feature owns whole files, plus regions of shared files marked like this:
 
@@ -567,6 +569,27 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - `authClient` in `lib/auth.ts` is better-auth's client: signing out, and who is signed in.
 - `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started.
 - The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. Route them the same way in production, and set `BETTER_AUTH_URL` to the address people open, or signing in is refused.
+
+### The app shell
+
+With the `shell` feature (`defect new --web tanstack --with shell`), the web app starts with a frame and its first pages in place of one empty page. It works with TanStack Start only.
+
+- **Navigation** comes from one list, `src/shell/app.ts`: a sidebar that can be resized and folded, tabs at the bottom of a phone, search with Ctrl or ⌘ K, and breadcrumbs from the routes. Page titles, a page's buttons, dialogs and details panels have one component each, which suits itself to the screen.
+- **Pages** in `src/routes/_app/` are for people who are signed in. It comes with home, settings, account and commands. `/sign-in` is outside the frame.
+
+- **The look** is the theme in `src/styles.css`, as everywhere in the web app, and `--preset` changes it. The person chooses light, dark or their device's.
+- **Commands** (`src/shell/commands.ts`) are what the app can be told to do, by name: open a page, change the theme, open a form filled in. Clicks, search and agents run the same ones, and Settings, Commands lists each run. An agent in the browser gets them as the WebMCP tools `list_commands` and `run_command`, beside the tools of `@ui-sdk/react`. A command with `confirm` waits for the person when an agent runs it. Commands grant nothing: the API's access rules hold as before.
+- The `app-shell` skill says how to add pages, places and commands. Adding the feature to an app that has changed its home page moves that page into the frame.
+
+### The assistant
+
+With the `assistant` feature (`--with assistant`, which brings the shell), a chat stands beside every page. Ctrl or ⌘ J opens it. It answers from the page and the app's data, and does what the person asks: opens pages, fills in forms, runs commands and actions.
+
+- **It acts as the person.** All its tools run in their browser, with their session, so it can do nothing they cannot. It has the page tools of `@ui-sdk/react`, the shell's commands, and the actions that are tools (§3), run through `POST /api/assistant/run`.
+- **It asks first** before it runs an action that writes, runs a command with `confirm`, submits a form, or presses a button marked `data-agent-confirm`. Mark each button outside a form that saves, sends or removes: any other is pressed without asking. Values it filled in can be undone together.
+- **The model** is behind one file, `src/integrations/assistant-model.ts`, and is Claude to start with. To use another, give `AssistantModel` a layer of another Effect AI provider. `ANTHROPIC_API_KEY` is set on the server and never reaches the browser. Without it the assistant says so, and the rest of the app works. The model gets what the person writes, the text of the pages it reads and the results of actions.
+- **`POST /api/assistant`** is one step of the model: the conversation in, lines of JSON out. It needs a session and allows each person 300 steps an hour. The browser holds the conversation, for as long as the tab is open, and the server stores none of it.
+- `data-agent-hidden` keeps part of a page from it. The `assistant` skill has the rest.
 
 The web package does not import backend internals.
 

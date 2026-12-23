@@ -10,7 +10,7 @@ import { writeLock } from "./checks-lock.js";
 import { bunProblem } from "./bun-version.js";
 import { addFeature, MANIFEST, readManifest, refuseOldApp, removeFeature } from "./change-feature.js";
 import type { WebTemplate } from "./features/feature.js";
-import { choose, features, findFeature } from "./features/index.js";
+import { choose, features, findFeature, worksWith } from "./features/index.js";
 import { COMMAND, usualPlace } from "./place.js";
 import { scaffold } from "./scaffold.js";
 import { applyStyle, styleProblem } from "./style.js";
@@ -69,6 +69,9 @@ function readGiven(args: string[]): Given {
   if (problem) throw new Error(`--name: ${problem}`);
   const web = readChoice(args, "--web", webs);
   const preset = args.includes("--preset") ? (readFlag(args, "--preset") ?? "") : undefined;
+  const chosen = readFeatures(args);
+  const unfit = (chosen ?? []).map(findFeature).find((feature) => web !== undefined && !worksWith(feature, web));
+  if (unfit) throw new Error(`--with ${unfit.name} needs --web ${unfit.template}`);
   const wrong = preset === undefined ? undefined : styleProblem(preset, web);
   if (wrong) throw new Error(wrong);
   return {
@@ -77,7 +80,7 @@ function readGiven(args: string[]): Given {
     dir: readFlag(args, "--dir"),
     web,
     runtime: readChoice(args, "--runtime", runtimes),
-    features: readFeatures(args),
+    features: chosen,
     multiTenant: args.includes("--multi-tenant") ? true : undefined,
   };
 }

@@ -36,12 +36,14 @@ export const data = {
   command: COMMAND,
   features: features
     .filter((feature) => feature.name !== "web")
-    .map(({ name, title, summary, onByDefault, requires = [] }) => ({
+    .map(({ name, title, summary, onByDefault, template, requires = [] }) => ({
       name,
       title,
       summary,
       onByDefault,
-      requires,
+      requires: requires.filter((each) => each !== "web"),
+      // Null works with every web app, and with none.
+      template: template ?? null,
       regenerates: { one: regenerates(name, false), many: regenerates(name, true) },
     })),
   startingPreset: STARTING_PRESET,
