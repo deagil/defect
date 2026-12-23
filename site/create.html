@@ -8,10 +8,9 @@
       name="description"
       content="Pick a stack, features and a look for a new app, and copy the command that makes it."
     />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 0v32' stroke='%23e6261f' stroke-width='9'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23fff' stroke='%23111' stroke-width='4'/%3E%3C/svg%3E"
-    />
+    <link rel="icon" href="../favicon.ico" sizes="48x48" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap" />
     <style>
       :root {
@@ -620,10 +619,13 @@
       }
       .top {
         display: flex;
-        flex-wrap: wrap;
-        gap: 8px 20px;
+        gap: 14px;
         align-items: center;
-        justify-content: space-between;
+      }
+      .home img {
+        display: block;
+        width: clamp(26px, 4vw, 40px);
+        height: auto;
       }
       .top {
         grid-column: 1/-1;
@@ -772,6 +774,9 @@
   <body>
     <main>
       <div class="top">
+        <a class="home" href="../" aria-label="Defect home page"
+          ><img src="../favicon.svg" alt="" width="40" height="40"
+        /></a>
         <h1 id="title">Create an app</h1>
       </div>
       <div class="view">
@@ -1207,7 +1212,7 @@
           coming.className = "coming";
           coming.title = "Preview of the app";
           const isDark = view?.dark ?? dark.matches;
-          coming.src = `preview/index.html#${new URLSearchParams({ ...look, pointer: 1, dark: isDark ? 1 : 0 })}`;
+          coming.src = `../preview/index.html#${new URLSearchParams({ ...look, pointer: 1, dark: isDark ? 1 : 0 })}`;
           $("stage").append(coming);
           const mine = coming;
           setTimeout(() => {
