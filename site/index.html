@@ -564,40 +564,42 @@
         fill: var(--soft);
         font-weight: 400;
       }
-      .box {
-        display: flex;
-        align-items: end;
-        gap: 8px;
-        background: #111;
-        color: #fff;
-        border: 1px solid #333a45;
-        border-radius: 8px;
-        padding: 6px 6px 6px 14px;
-      }
-      .box button {
-        flex: none;
-        min-width: 76px;
-        border: 0;
-        border-radius: 6px;
-        background: #fff;
-        color: #111;
-      }
-      .box button:disabled {
-        background: #444b57;
-        color: #b9bec8;
-        cursor: not-allowed;
-      }
       code {
-        flex: 1;
-        align-self: center;
-        padding-block: 6px;
+        display: block;
         font:
           14px/1.5 ui-monospace,
           SFMono-Regular,
           Menlo,
           Consolas,
           monospace;
+        background: #111;
+        color: #fff;
+        border: 1px solid #333a45;
+        border-radius: 8px;
+        padding: 10px 14px;
         user-select: all;
+      }
+      /* Under the right end of a command. */
+      .copy {
+        display: flex;
+        align-items: start;
+        justify-content: end;
+        gap: 14px;
+        margin-top: 8px;
+      }
+      .copy small {
+        flex: 1;
+      }
+      .copy button {
+        min-width: 84px;
+        border: 0;
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .copy button:disabled {
+        background: var(--off);
+        color: var(--soft);
+        cursor: not-allowed;
       }
       /* Broken between the parts of the command, and within one only when it is too long. */
       code i {
@@ -703,8 +705,11 @@
         #name {
           height: 44px;
         }
-        .chips:not(.wide) {
-          grid-template-columns: repeat(4, 1fr);
+        .copy {
+          margin-top: 6px;
+        }
+        .copy button {
+          min-height: 40px;
         }
         .sw {
           display: grid;
@@ -838,18 +843,19 @@
         <div class="page" id="page-finish" role="tabpanel" aria-labelledby="tab-finish">
           <div>
             <span class="lab">Run this in a terminal</span>
-            <div class="box">
-              <code id="cmd"></code><button type="button" data-copy="cmd" aria-label="Copy the command">Copy</button>
+            <code id="cmd"></code>
+            <div class="copy">
+              <small id="needs"></small>
+              <button type="button" data-copy="cmd" aria-label="Copy the command">Copy</button>
             </div>
           </div>
           <div>
             <span class="lab">Then start it</span>
-            <div class="box">
-              <code id="then"></code
-              ><button type="button" data-copy="then" aria-label="Copy what starts it">Copy</button>
+            <code id="then"></code>
+            <div class="copy">
+              <button type="button" data-copy="then" aria-label="Copy what starts it">Copy</button>
             </div>
           </div>
-          <small id="needs"></small>
         </div>
         <div class="nav">
           <button type="button" id="back">Back</button>
@@ -1078,11 +1084,7 @@
             at(22, top, web ? "People" : "Your client", web ? "in a browser" : "calls the API") +
             (web
               ? stop(36, W, `fill:${mainColour()}`) +
-                beside(
-                  W,
-                  "Web app",
-                  `${web}, ${packed() ? pack().title : feelWords(lookNow().style).toLowerCase()}${has("assistant") ? ", assistant" : has("shell") ? ", app shell" : ""}`,
-                )
+                beside(W, has("assistant") ? "Web app + AI" : has("shell") ? "Web app + menus" : "Web app", web)
               : "") +
             stop(36, S) +
             beside(S, "Sign-in", has("passkeys") ? "Password or passkey" : "Password") +
@@ -1273,7 +1275,10 @@
           $("cmd").replaceChildren(
             ...command().flatMap((part, i) => {
               const el = document.createElement("i");
-              el.textContent = part;
+              // A long list may be broken after its commas.
+              el.append(
+                ...part.split(/(?<=,)/).flatMap((text, at) => (at ? [document.createElement("wbr"), text] : text)),
+              );
               if (i < 2) el.className = "d";
               return i ? [" ", el] : [el];
             }),
