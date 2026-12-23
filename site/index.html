@@ -760,6 +760,12 @@
         /** The same for the style packs, with the second button's shadow and edge. Each is drawn in its own font. */
         const packFeel = {
           factory: { font: "inter", feel: [16, 32, 18, 14] },
+          godu: {
+            font: "inter",
+            feel: [16, 32, 18, 14],
+            lift: "0 2px 8px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.1)",
+            edge: "light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 18%))",
+          },
         };
         const words = (v) =>
           v

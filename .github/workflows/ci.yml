@@ -139,6 +139,7 @@ jobs:
           - { web: tanstack, runtime: bun, style: "--with shell --preset b4rK7dhwMC" }
           - { web: next, runtime: node, style: "--preset maia" }
           - { web: tanstack, runtime: node, style: "--with shell --style factory" }
+          - { web: next, runtime: bun, style: "--style godu" }
     services:
       postgres:
         image: postgres:16
