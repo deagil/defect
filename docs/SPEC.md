@@ -479,6 +479,7 @@ Each file belongs to one organisation, and the permissions reach no further. In 
 - **A look from `--preset`** is yours too: `components.json`, the stylesheet, `lib/utils.ts` and `components/ui/`. Bring in newer versions of those with shadcn.
 - **`package.json`** is merged entry by entry, so only the same entry can clash.
 - **`generated/`** is left alone. Run `spec:generate` after.
+- **`routeTree.gen.ts`**, the page list of a TanStack app, is left alone too. If pages came or went, the summary tells you to build the web app, which writes it again.
 - **`checks/`** is merged, and the lock written again. A check that was changed without `defect lock` still fails.
 - **`.env`** is left alone. The summary names new settings.
 - **Migrations** from Defect arrive in `migrations/defect/` and the features' folders, and run when the server next starts.
@@ -572,10 +573,11 @@ Roles, direct grants, idempotency keys and all four logs are kept per organisati
 
 The `email` feature sends email through Resend, and turns on what needs it. Asking for each goes to better-auth's own routes:
 
-| What                 | Asked for with                                          | The link opens                                                 |
-| -------------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
-| Password reset       | `POST /api/auth/request-password-reset`                 | The web app's `/reset-password#token=…`                        |
-| Address verification | Signing up, or `POST /api/auth/send-verification-email` | `/api/auth/verify-email`, which sends the person on to the app |
+| What                 | Asked for with                                          | The link opens                                                   |
+| -------------------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
+| Sign-in code         | `POST /api/auth/email-otp/send-verification-otp`        | No link: the six digits go to `POST /api/auth/sign-in/email-otp` |
+| Password reset       | `POST /api/auth/request-password-reset`                 | The web app's `/reset-password#token=…`                          |
+| Address verification | Signing up, or `POST /api/auth/send-verification-email` | `/api/auth/verify-email`, which sends the person on to the app   |
 
 <!-- defect:multi-tenant -->
 
@@ -585,7 +587,9 @@ An invitation is sent by the `org.invite` action, and its link opens the web app
 
 - **The app makes the pages that links open.** `/reset-password` reads `token` from `location.hash` and posts it with `newPassword` to `/api/auth/reset-password`. The paths are in `emails/templates.ts`, and `redirectTo` is not used. What is after the `#` is never sent to a server, so it is in no log on the way.
 - **A reset signs the person out everywhere**, and its link works once, for an hour.
-- **One address gets at most five of each in an hour**, whoever asks (`auth-email.ts`). Past that nothing is sent, and the answer is the same.
+- **One address gets at most five of each in an hour**, and ten sign-in codes, whoever asks (`auth-email.ts`). Past that nothing is sent, and the answer is the same.
+- **A sign-in code** works once, for five minutes, and can be tried three times. It proves the address, so a new one gets an account, and a password that was set before the address was verified stops working. To let in only people who have an account, set `disableSignUp` in `auth.ts`.
+- **Someone who only uses codes has no password**, so they cannot use the plain page at `/oauth/sign-in`. If they sign in to the web app first, an MCP client goes straight to asking for consent.
 - **Verifying is not required to sign in.** Add `requireEmailVerification: true` in `auth.ts` to change that. People who signed up before then have to verify too.
 - **How emails look** is in `emails/layout.ts`, and what they say in `emails/templates.ts`.
 
@@ -617,6 +621,9 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - `defect new --preset CODE` gives it another look from [shadcn/create](https://ui.shadcn.com/create): style, colours, fonts, icons and corners. `CODE` is a preset code from that page, or the name of a style, such as `nova`. It installs the app's packages, because shadcn needs them, and `defect.json` records the code.
 - `@ui-sdk/react` registers WebMCP tools in the browser.
 - TanStack Query calls the generated typed client, `@<app>/api/client`.
+- Anything done in steps, such as signing in, onboarding or a long form, is a `Flow`. See below.
+- `/sign-in` signs people in and up, in `components/sign-in.tsx`. `/sign-in?next=/invoices` goes on to that page afterwards, and never to another site. Put what is in `next` through `encodeURIComponent`.
+- `authClient` in `lib/auth.ts` is better-auth's client: signing out, and who is signed in.
 - `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started.
 - The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. Route them the same way in production, and set `BETTER_AUTH_URL` to the address people open, or signing in is refused.
 
@@ -648,6 +655,31 @@ With the `assistant` feature (`--with assistant`, which brings the shell), a cha
 - `data-agent-hidden` keeps part of a page from it. The `assistant` skill has the rest.
 
 The web package does not import backend internals.
+
+### Stepped flows
+
+`components/flow` asks questions one at a time. It is adapted from [onboarding-kit](https://github.com/addisonk/onboarding-kit), so questions are written the way they are there:
+
+```tsx
+const questions: QuestionConfig<Answers>[] = [
+  { id: "role", type: "radio", title: "What is your role?", options: [{ value: "engineer", label: "Engineer" }] },
+  { id: "team", type: "text", title: "Which team?", condition: (answers) => answers.role === "engineer" },
+];
+
+<Flow
+  label="Onboarding"
+  questions={questions}
+  attributes={answers}
+  onAttributeChange={setAnswers}
+  onComplete={(answers) => save(answers)}
+/>;
+```
+
+- **Types of question:** `text`, `email`, `password`, `otp` (a code that was sent), `number`, `textarea`, `radio`, `boolean`, `card-checkbox`, `slider`, `rating`, and `info`, which only shows its text. `types.ts` describes every setting. For a new type, add a control to `question.tsx`, and what code may answer to `readAnswer` in `steps.ts`.
+- **Work between steps** goes in a question's `onContinue`, such as sending a code or checking one. It returns a message to stay there and show it, or answers to add, which later questions can use in `condition`.
+- **`oneWay`** is for a question whose answer is used up, as a code is. Back does not return to it.
+- **In a dialog or on part of a page**, use `layout="inline"`.
+- **Code can drive it.** `ref` gives a `FlowHandle`, with `read`, `answer`, `next`, `skip` and `back`. Agents see the same steps through WebMCP. A password or a code reads `[redacted]`. To leave the whole flow to the person, put `data-agent-confirm` on an element around it.
 
 ## 10. Quality pipeline
 

@@ -63,8 +63,6 @@ export type Feature = {
   service?: (context: Context) => string;
   /** Packages of apps/server, by section. Versions come from the backend's own package.json. */
   serverPackages?: (context: Context) => { dependencies?: string[]; devDependencies?: string[] };
-  /** Packages of apps/web that the server uses too. Versions come from the backend's own package.json. */
-  webPackages?: string[];
   /** Scripts in the root package.json. `dev` runs every one whose name starts with `dev:`. */
   scripts?: (context: Context) => Record<string, string>;
   skills?: string[];

@@ -18,7 +18,11 @@ export const web: Feature = {
   title: "Web app",
   summary: "A web app in apps/web that calls the actions through the generated client (--web tanstack|next)",
   onByDefault: false,
-  files: ({ options }) => [{ from: `cli/templates/web-${options.template ?? "tanstack"}`, to: "apps/web" }],
+  files: ({ options: { template = "tanstack" } }) => [
+    { from: `cli/templates/web-${template}`, to: "apps/web" },
+    // The same in every web app: stepped flows, and signing in.
+    { from: "cli/templates/web-shared", to: template === "next" ? "apps/web" : "apps/web/src" },
+  ],
   env: () => `# The web app is on port 3000 and passes requests on to the server here. Without a web app, the
 # server has port 3000 itself.
 PORT=3001

@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { answerOf, authClient, useSession } from "@/lib/auth";
+import { authClient } from "@/lib/auth";
+import { answerOf, useSession } from "@/shell/session";
 import { Alone } from "@/shell/alone";
 import { FormError } from "@/shell/form";
 import { ToSignIn } from "@/shell/to-sign-in";

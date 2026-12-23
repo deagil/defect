@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { useSession } from "@/lib/auth";
+import { useSession } from "@/shell/session";
 import { cn } from "@/lib/utils";
 import { defineCommand, runCommand, useCommands } from "@/shell/commands";
 import { usePhone, useWide } from "@/shell/media";

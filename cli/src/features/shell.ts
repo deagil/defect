@@ -50,7 +50,6 @@ export const shell: Feature = {
       from: `${WEB_TEMPLATE}/${path}`,
       to: `apps/web/${path}`,
     })),
-  webPackages: ["better-auth"],
   skills: ["app-shell"],
   afterAdd: (context) => {
     const { app, manifest } = context;

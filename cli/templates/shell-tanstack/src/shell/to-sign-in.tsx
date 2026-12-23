@@ -10,7 +10,7 @@ export function ToSignIn() {
   useEffect(() => {
     const { href, pathname } = history.location;
     // This can run once more on the way there, when the address is the sign-in page's own.
-    if (pathname !== SIGN_IN) void navigate({ to: SIGN_IN, search: { next: href }, replace: true });
+    if (pathname !== SIGN_IN) void navigate({ href: `${SIGN_IN}?next=${encodeURIComponent(href)}`, replace: true });
   }, [history, navigate]);
   return null;
 }

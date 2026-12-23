@@ -98,21 +98,6 @@ function editServerPackages(app: string, context: Context, feature: Feature, add
   });
 }
 
-function editWebPackages(app: string, feature: Feature, add: boolean): void {
-  if (!feature.webPackages) return;
-  const source: PackageJson = JSON.parse(readFileSync(join(repoRoot, "backends/effect/package.json"), "utf8"));
-  editPackage(join(app, "apps/web/package.json"), (pkg) => {
-    const current = { ...pkg.dependencies };
-    for (const name of feature.webPackages ?? []) {
-      const version = source.dependencies?.[name];
-      if (!version) throw new Error(`backends/effect/package.json has no ${name} in dependencies`);
-      if (add) current[name] = version;
-      else delete current[name];
-    }
-    pkg.dependencies = sorted(current);
-  });
-}
-
 function editScripts(app: string, context: Context, feature: Feature, add: boolean): void {
   const scripts = feature.scripts?.(context);
   if (!scripts) return;
@@ -214,7 +199,6 @@ function addOne(app: string, manifest: AppManifest, feature: Feature, options: F
   copyFiles(feature, context, missing);
   fillRegions(feature, context, missing);
   editServerPackages(app, context, feature, true);
-  editWebPackages(app, feature, true);
   editScripts(app, context, feature, true);
   for (const skill of feature.skills ?? []) {
     cpSync(join(repoRoot, ".agents/skills", skill), join(app, ".agents/skills", skill), { recursive: true });
@@ -271,7 +255,6 @@ export function removeFeature(app: string, name: string): Change {
 
   takeOut(feature, context);
   editServerPackages(app, context, feature, false);
-  editWebPackages(app, feature, false);
   editScripts(app, context, feature, false);
   for (const skill of feature.skills ?? [])
     rmSync(join(app, ".agents/skills", skill), { recursive: true, force: true });

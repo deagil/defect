@@ -9,7 +9,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
-import { useSession } from "@/lib/auth";
+import { useSession } from "@/shell/session";
 import { initialsOf } from "@/shell/account-menu";
 import { defineCommand, useCommands } from "@/shell/commands";
 import { FormError, TextField, textOf } from "@/shell/form";

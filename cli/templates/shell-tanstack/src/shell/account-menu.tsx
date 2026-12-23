@@ -11,7 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { answerOf, authClient, sessionKey, useSession } from "@/lib/auth";
+import { authClient } from "@/lib/auth";
+import { answerOf, sessionKey, useSession } from "@/shell/session";
 import { runCommand } from "./commands";
 
 export const initialsOf = (name: string): string =>

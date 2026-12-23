@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { useSession } from "@/lib/auth";
+import { useSession } from "@/shell/session";
 import { Alone } from "@/shell/alone";
 // defect:multi-tenant
 import { FirstOrganisation, useOrganisation } from "@/shell/organisation";

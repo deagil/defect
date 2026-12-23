@@ -49,10 +49,13 @@ export type Updated = {
   settings: string[];
   /** Whether Defect or a feature brought a migration. */
   migrations: boolean;
+  /** Whether pages of a TanStack app came or went, which its route tree must then list. */
+  routes: boolean;
   /** Features that the app's own now require. */
   features: string[];
 };
 
+const isRoute = (path: string): boolean => path.startsWith("apps/web/src/routes/");
 const read = (path: string): string | undefined => (existsSync(path) ? readFileSync(path, "utf8") : undefined);
 const lines = (text: string): string[] => text.split("\0").filter(Boolean);
 
@@ -201,6 +204,7 @@ export function mergeUpdate(app: string, version: string, makeOld: (options: New
       conflicts,
       settings,
       migrations: theirs.some(({ path, status }) => status === "A" && /\/migrations\/.+\.sql$/.test(path)),
+      routes: theirs.some(({ path, was, status }) => status !== "M" && [path, was].some(isRoute)),
       features: Object.keys(features).filter((name) => !manifest.features[name]),
     };
   } finally {
@@ -224,6 +228,8 @@ export function report(app: string, from: string, to: string, result: Updated): 
     ...(checks ? ["defect lock"] : []),
     `${run} install`,
     `${run} spec:generate`,
+    // Building writes the route tree again. The type check fails on a page it does not list.
+    ...(result.routes ? [`${run} run ${run === "bun" ? "--cwd" : "--dir"} apps/web build`] : []),
     `${run} quality:full`,
   ];
   return [

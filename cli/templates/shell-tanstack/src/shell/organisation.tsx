@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { answerOf, authClient, sessionKey } from "@/lib/auth";
+import { authClient } from "@/lib/auth";
+import { answerOf, sessionKey } from "@/shell/session";
 import { Alone } from "./alone";
 import { FormError, TextField, textOf } from "./form";
 
