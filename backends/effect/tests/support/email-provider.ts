@@ -79,13 +79,19 @@ export async function waitUntil(condition: () => boolean): Promise<void> {
   }
 }
 
-/** Waits for an email to this address with these words in its subject, and gives the link in it. */
-export async function linkFor(address: string, subject: string): Promise<URL> {
-  let link: string | undefined;
+/** Waits for an email to this address with these words in its subject, and gives what matches in it. */
+async function findIn(address: string, subject: string, pattern: RegExp): Promise<string> {
+  let found: string | undefined;
   await waitUntil(() => {
     const email = inbox(address).findLast((each) => each.subject.includes(subject));
-    link = /https?:\/\/\S+/.exec(email?.text ?? "")?.[0];
-    return link !== undefined;
+    found = pattern.exec(email?.text ?? "")?.[0];
+    return found !== undefined;
   });
-  return new URL(link ?? "");
+  return found ?? "";
 }
+
+export const linkFor = async (address: string, subject: string): Promise<URL> =>
+  new URL(await findIn(address, subject, /https?:\/\/\S+/));
+
+/** The code in the last sign-in email to this address. */
+export const codeFor = (address: string): Promise<string> => findIn(address, "sign-in code", /^\d{6}$/m);

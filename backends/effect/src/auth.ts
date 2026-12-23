@@ -15,7 +15,8 @@ import { passkey } from "@better-auth/passkey";
 import { APP_NAME } from "./app-info.js";
 // defect:end passkeys
 // defect:feature email
-import type { AuthEmails } from "./auth-email.js";
+import { emailOTP } from "better-auth/plugins/email-otp";
+import { type AuthEmails, CLOSED_CODE_PATHS } from "./auth-email.js";
 // defect:end email
 import { drizzle } from "drizzle-orm/node-postgres";
 import type pg from "pg";
@@ -70,6 +71,7 @@ export function mcpOAuthOptions(baseURL: string) {
 const noSender: AuthEmails = {
   resetPassword: () => Promise.reject(new Error("createAuth was given no way to send email")),
   verifyAddress: () => Promise.reject(new Error("createAuth was given no way to send email")),
+  signInCode: () => Promise.reject(new Error("createAuth was given no way to send email")),
 };
 // defect:end email
 
@@ -133,9 +135,14 @@ export function createAuth(
     // Per address and route: 100 calls in 10 seconds, and 3 for signing in or up. Kept in the
     // database, so servers share it. `clientAddress` says which address a request is from.
     rateLimit: { enabled: true, storage: "database" },
-    // defect:multi-tenant
-    disabledPaths: CLOSED_AUTH_PATHS,
-    // defect:end multi-tenant
+    disabledPaths: [
+      // defect:multi-tenant
+      ...CLOSED_AUTH_PATHS,
+      // defect:end multi-tenant
+      // defect:feature email
+      ...CLOSED_CODE_PATHS,
+      // defect:end email
+    ],
     plugins: [
       // Lets scripts send the session token as "Authorization: Bearer".
       bearer(),
@@ -149,6 +156,22 @@ export function createAuth(
         // defect:end email
       }),
       // defect:end multi-tenant
+      // defect:feature email
+      // Signing in with a code sent to the address. A new address gets an account: to refuse those, add
+      // `disableSignUp: true`.
+      emailOTP({
+        // Six digits could be found from a hash, so a copy of the database gets them encrypted.
+        storeOTP: "encrypted",
+        // From one network, for each route. Each code can be tried three times.
+        rateLimit: { window: 60, max: 10 },
+        sendVerificationOTP: async ({ email, otp, type }, call) => {
+          if (type !== "sign-in" || (await emails.signInCode({ email }, otp))) return;
+          // A code that was not sent must not work. Otherwise someone could ask for code after code, from
+          // many places, and guess at each.
+          await call?.context.internalAdapter.deleteVerificationByIdentifier(`sign-in-otp-${email.toLowerCase()}`);
+        },
+      }),
+      // defect:end email
       // defect:feature mcp
       // MCP clients sign in with OAuth and call /mcp with an access token (surfaces/mcp-auth.ts).
       jwt(),

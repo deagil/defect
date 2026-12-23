@@ -19,6 +19,7 @@ This file is the operating manual for coding agents in a Defect repository or a 
 - New protocol: `apps/server/src/surfaces/`. Call the action runner. Put no business rule there.
 - New table: `apps/server/src/db/schema.ts` and the next numbered file in `db/migrations/`. A test compares the two. The folders in there belong to Defect and its features.
 - UI: `apps/web/`. Use the generated client and TanStack Query.
+- Anything done in steps, such as onboarding or a long form: `Flow` from `apps/web/`'s `components/flow`. See SPEC section 9.
 
 <!-- defect:multi-tenant -->
 

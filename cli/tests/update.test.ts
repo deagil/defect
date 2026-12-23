@@ -49,6 +49,8 @@ function makeOld(options: NewOptions): void {
   edit(app, "apps/server/package.json", '"effect": "', '"effect": "0.0.1-');
   edit(app, ".env.example", "BETTER_AUTH_SECRET=\n", "");
   writeFileSync(join(app, "docs/OLD.md"), "Gone since.\n");
+  // It had no sign-in page.
+  rmSync(join(app, "apps/web/src/routes/sign-in.tsx"), { force: true });
   // Its first migration was among the app's.
   const migrations = join(app, SERVER, "db/migrations");
   writeFileSync(join(migrations, "0001_init.sql"), read(app, `${SERVER}/db/migrations/defect/0001_init.sql`));
@@ -100,6 +102,11 @@ for (const [name, more] of Object.entries(KINDS)) {
         { conflicts, merged, settings, migrations },
         { conflicts: [], merged: [], settings: ["BETTER_AUTH_SECRET"], migrations: false },
       );
+    });
+
+    void it("says to build a TanStack app that got a page, because its route tree lists none of it", () => {
+      const text = report(app, "a".repeat(40), NEW, result);
+      assert.equal(text.includes("then bun run --cwd apps/web build"), name === "single-tenant");
     });
   });
 }
