@@ -407,6 +407,29 @@ describe("the assistant", () => {
     expect((await heard(await page.ask("Hello?"))).text).toBe("Back.");
   });
 
+  it("reaches Claude and other models through Vercel AI Gateway", async () => {
+    const gateway = { AI_GATEWAY_API_KEY: "gw-test", AI_GATEWAY_BASE_URL: provider.url, ANTHROPIC_API_KEY: "sk-test" };
+    const claude = serve(gateway);
+    provider.willSay([text("Claude.")]);
+    expect((await heard(await browser(claude, await newPerson()).ask("Who?"))).text).toBe("Claude.");
+    expect(provider.asked.at(-1)).toMatchObject({
+      model: "anthropic/claude-opus-5.6",
+      thinking: { type: "adaptive" },
+      providerOptions: { gateway: { order: ["anthropic"] } },
+    });
+
+    const another = serve({ ...gateway, ASSISTANT_MODEL: "openai/gpt-5" });
+    provider.willSay([calls("notes__list", {})], [text("Not Claude.")]);
+    expect((await heard(await browser(another, await newPerson()).ask("Who?"))).text).toBe("Not Claude.");
+    expect(provider.asked.at(-1)).toMatchObject({ model: "openai/gpt-5", max_tokens: 32_000 });
+    // These are Claude's alone.
+    for (const setting of ["thinking", "output_config", "cache_control", "providerOptions"]) {
+      expect(provider.asked.at(-1)).not.toHaveProperty(setting);
+    }
+    await claude.dispose();
+    await another.dispose();
+  });
+
   it("says what is wrong when the key is refused, or missing", async () => {
     const person = await newPerson();
     provider.willSay(401);

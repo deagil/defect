@@ -37,10 +37,14 @@ export const assistant: Feature = {
     dependencies: ["@tanstack/ai", "@tanstack/ai-anthropic", "@tanstack/ai-effect", "@tanstack/ai-persistence"],
   }),
   webPackages: () => ({ "@tanstack/ai-client": "1.6.0" }),
-  env: () => `# The assistant's model. Make a key at https://platform.claude.com. Until there is one, the assistant says
-# so and the rest of the app works. What people ask, and what is on their page, is sent to Anthropic.
+  env: () => `# The assistant's model. Set one of these keys. Until there is one, the assistant says so and the rest of
+# the app works. What people ask, and what is on their page, is sent to the model's provider.
+# Vercel AI Gateway, for models of many providers: https://vercel.com/docs/ai-gateway. Used if both are set.
+AI_GATEWAY_API_KEY=
+# Anthropic directly: https://platform.claude.com
 ANTHROPIC_API_KEY=
-# Another of Claude's models. Without it, the one in src/integrations/assistant-model.ts.
+# Another model than Claude Opus 5.6. At the gateway a name such as openai/gpt-5, from
+# https://vercel.com/ai-gateway/models. At Anthropic one such as claude-sonnet-5-5.
 # ASSISTANT_MODEL=
 `,
   skills: ["assistant"],

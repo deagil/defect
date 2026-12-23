@@ -13,7 +13,7 @@ Use this skill when working on the chat panel, or when making a page or an actio
 - `apps/server/src/surfaces/assistant.ts` has the instructions, the tools and the limits. `core/assistant-chats.ts` keeps the conversation, one for each person. `core/assistant-runs.ts` keeps an answer going and lets browsers follow it.
 - `apps/web/src/assistant/conversation.ts` follows the conversation and does the steps on the page. Only one tab does those: the one that asked, or the one where the person pressed "Continue here".
 - Actions run on the server, and page tools and commands in the browser. Everything runs as the person who is signed in. The assistant can do nothing that they cannot.
-- `apps/server/src/integrations/assistant-model.ts` is the only file that names a model or a provider. To swap it, use another of TanStack AI's adapters there.
+- `apps/server/src/integrations/assistant-model.ts` is the only file that names a model or a provider. With `AI_GATEWAY_API_KEY`, `ASSISTANT_MODEL` picks any model at Vercel AI Gateway. For another provider directly, use another of TanStack AI's adapters there.
 
 ## Making something it can use
 
