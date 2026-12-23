@@ -38,12 +38,13 @@ export function summaryOf(steps: Step[]): string {
   const done = steps.filter(({ state }) => state === "done");
   const undone = steps.length - done.length;
   if (done.length === 0) return `${undone} steps not done`;
-  return undone > 0 ? `${sumUp(done)}, ${undone} not done` : sumUp(done);
+  // The line is cut off where the panel ends, and what was not done must not be.
+  return undone > 0 ? `${sumUp(done, 1)}, ${undone} not done` : sumUp(done, NAMED);
 }
 
-function sumUp(steps: Step[]): string {
+function sumUp(steps: Step[], named: number): string {
   const titles = [...new Set(steps.map(({ title }) => title))];
-  if (titles.length > NAMED) return `Took ${steps.length} steps`;
+  if (titles.length > named) return `Took ${steps.length} steps`;
   return new Intl.ListFormat("en-GB").format(
     titles.map((title, index) => (index === 0 ? title : decapitalised(title))),
   );
