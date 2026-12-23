@@ -352,7 +352,7 @@ A call that times out may still have succeeded. Retries are safe only because th
 Checks keep vendor calls on this primitive:
 
 - Outside `integrations/`, `fetch` is a lint error and vendor SDKs (`stripe`, `openai`, `axios`, …) are import errors.
-- Inside `integrations/`, `check-primitives` fails on `fetch` or any value imported from a package other than `zod` or `effect` unless it is used inside `run` of a `method(...)`. Build SDK clients there too.
+- Inside `integrations/`, `check-primitives` fails on `fetch` or any value imported from a package other than `zod` or `effect` unless it is used inside `run` of a `method(...)`. Build SDK clients there too. TanStack AI's adapters are allowed, because the assistant calls the model for as long as an answer takes (§9).
 - HTTP routes live in `surfaces/`: `HttpRouter.add`, `route` or `prefixAll` anywhere else fail `check-primitives`.
 
 ## 6. Durable workflows
@@ -650,10 +650,13 @@ With the `shell` feature (`defect new --web tanstack --with shell`), the web app
 
 With the `assistant` feature (`--with assistant`, which brings the shell), a chat stands beside every page. Ctrl or ⌘ J opens it. It answers from the page and the app's data, and does what the person asks: opens pages, fills in forms, runs commands and actions.
 
-- **It acts as the person.** All its tools run in their browser, with their session, so it can do nothing they cannot. It has the page tools of `@ui-sdk/react`, the shell's commands, and the actions that are tools (§3), run through `POST /api/assistant/run`.
+- **It acts as the person**, so it can do nothing they cannot. The actions that are tools (§3) run on the server, as if the person had called them. The page tools of `@ui-sdk/react` and the shell's commands run in the person's browser.
+- **It goes on without the browser.** The server does the work and keeps the conversation, one for each person, so it goes on when the tab is closed and is the same on every device. Two things wait for the person: a yes or no, which any device can give, and a step on the page. Those are done by the tab that asked. When it is gone, another tab offers to continue there.
+- **It does not survive its server.** A deploy or a crash cuts off what it was doing, and the conversation says so. Nothing is done again by itself.
 - **It asks first** before it runs an action that writes, runs a command with `confirm`, submits a form, or presses a button marked `data-agent-confirm`. Mark each button outside a form that saves, sends or removes: any other is pressed without asking. Values it filled in can be undone together.
-- **The model** is behind one file, `src/integrations/assistant-model.ts`, and is Claude to start with. To use another, give `AssistantModel` a layer of another Effect AI provider. `ANTHROPIC_API_KEY` is set on the server and never reaches the browser. Without it the assistant says so, and the rest of the app works. The model gets what the person writes, the text of the pages it reads and the results of actions.
-- **`POST /api/assistant`** is one step of the model: the conversation in, lines of JSON out. It needs a session and allows each person 300 steps an hour. The browser holds the conversation, for as long as the tab is open, and the server stores none of it.
+- **It is built on [TanStack AI](https://tanstack.com/ai)** with its Effect package: `chat` runs the loop on the server and `ChatClient` follows it in the browser. `core/assistant-chats.ts` is where TanStack AI keeps its chats in Postgres, checked by TanStack AI's own tests. `core/assistant-runs.ts` keeps an answer going and logs it, so that any browser can follow it from any server.
+- **The model** is behind one file, `src/integrations/assistant-model.ts`, and is Claude to start with. With `AI_GATEWAY_API_KEY`, requests go through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway), and `ASSISTANT_MODEL` picks any of its models that can use tools. With `ANTHROPIC_API_KEY` they go to Anthropic. If both are set, the gateway is used. To use another provider directly, give `AssistantModel` a layer with another of TanStack AI's adapters. The keys stay on the server. Without one the assistant says so, and the rest of the app works. The model gets what the person writes, the text of the pages it reads and the results of actions. All of that stays in the app's database too, until the person starts a new conversation.
+- **`POST /api/assistant`** takes a message or an answer and streams what the assistant says, as TanStack AI's events. `GET` gives the conversation. Both need a session. Each person has 300 steps of the model an hour, and an answer has at most 40.
 - `data-agent-hidden` keeps part of a page from it. The `assistant` skill has the rest.
 
 The web package does not import backend internals.

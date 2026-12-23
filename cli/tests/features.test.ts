@@ -113,6 +113,7 @@ void describe("features", () => {
     const without = make("assistant-off", { web: "tanstack", features: ["shell"] });
     assert.ok(!existsSync(join(without, "apps/server/src/surfaces/assistant.ts")));
     assert.doesNotMatch(readFileSync(join(without, "apps/server/package.json"), "utf8"), /ai-anthropic/);
+    assert.doesNotMatch(readFileSync(join(without, "apps/web/package.json"), "utf8"), /ai-client/);
     assert.doesNotMatch(readFileSync(join(without, ".env.example"), "utf8"), /ANTHROPIC/);
     const app = make("assistant-on", { web: "tanstack", features: ["assistant"] });
     assert.deepEqual(Object.keys(readManifest(app).features), ["assistant", "shell", "web"]);

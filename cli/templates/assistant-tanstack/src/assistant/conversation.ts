@@ -1,12 +1,15 @@
-import { useSyncExternalStore } from "react";
-import { type Call, nextStep } from "./protocol";
+import { ChatClient, type ChatClientSnapshot, type ServerToolApprovalInterrupt } from "@tanstack/ai-client";
 import { elementOf } from "@ui-sdk/react/observe";
+import { useSyncExternalStore } from "react";
+import { type Action, type Call, type Chat, connection, readLatest, refusal, tell } from "./protocol";
+import type { Question } from "./question";
+import { thisTab } from "./tab";
 import { history, type Outcome, pageTools, runCall, titleOf, worksPage } from "./tools";
 
 /**
- * The conversation, and the loop that works through it: ask the model, do what it asks for, tell it
- * how that went, and ask again until it has nothing left to do. It lives outside React, so that it
- * goes on while the assistant moves between pages. A reload keeps it, and closing the tab ends it.
+ * The conversation, as this tab sees it. The server holds it and does the work, so it goes on when the
+ * tab is closed, and is the same on every device. Two things need a browser: a yes or no from the
+ * person, which any device can give, and steps on the page, which only one tab does.
  */
 
 export type Entry =
@@ -20,22 +23,24 @@ type State = {
   busy: boolean;
   /** It has started to work the page, and is not finished. The person should be able to see that. */
   onPage: boolean;
+  /** It waits for a step on the page, and the tab that has the page is not doing it. */
+  elsewhere: boolean;
+  /** A change that waits for a yes. */
+  approval: Question | undefined;
   /** Values the assistant changed since the last question, and that can be put back. */
   changes: number;
 };
 
-/** The model's side of it. It only ever grows, because Claude refuses a history that was edited. */
-type Messages = unknown[];
-
-const KEPT = "assistant-conversation";
-/** Enough for real work, and an end to a model that goes round in circles. */
-const MOST_STEPS = 40;
-const STOPPED: Outcome = { ok: false, value: "The person stopped you before this was done" };
-
-const nobody: State = { person: undefined, entries: [], busy: false, onPage: false, changes: 0 };
+const nobody: State = {
+  person: undefined,
+  entries: [],
+  busy: false,
+  onPage: false,
+  elsewhere: false,
+  approval: undefined,
+  changes: 0,
+};
 let state = nobody;
-let messages: Messages = [];
-let turn = new AbortController();
 const listeners = new Set<() => void>();
 
 function set(next: Partial<State>): void {
@@ -55,152 +60,316 @@ export const useConversation = (): State =>
     () => nobody,
   );
 
-function keep(): void {
-  try {
-    sessionStorage.setItem(KEPT, JSON.stringify({ person: state.person, entries: state.entries, messages }));
-  } catch {
-    // Too long to keep. It goes on until the page is reloaded.
-    sessionStorage.removeItem(KEPT);
+/** How often to ask whether another device changed something. */
+const LOOK_AGAIN = 3_000;
+/** How long the tab that has the page may take over a step before another offers to do it. */
+const PATIENCE = 6_000;
+
+let tab = "";
+let client: ChatClient | undefined;
+let unfollow: (() => void) | undefined;
+let actions: Record<string, Action> = {};
+/** What the server said when this tab last looked. Undefined means that it has to look again. */
+let since: string | undefined;
+let mayWorkPage = false;
+/** Aborted when the person stops the assistant, which also ends a step on the page. */
+let turn = new AbortController();
+/** Steps on the page that this tab has begun, so that none is done twice. */
+let begun = new Set<string>();
+let working = false;
+let chatId = "";
+/** What comes after the conversation, and only this tab knows. */
+let problem: string | undefined;
+let undone = false;
+/** Why the server did not take a message or an answer, while this tab finds out how things are. */
+let conflict: string | undefined;
+let note: string | undefined;
+let waitingSince: number | undefined;
+/** Titles of steps as they were when they ran. A button may be gone from the page afterwards. */
+const titles = new Map<string, string>();
+
+function title(call: Call): string {
+  const known = titles.get(call.id);
+  if (known !== undefined) return known;
+  const made = titleOf(call);
+  if (call.input !== undefined) titles.set(call.id, made);
+  return made;
+}
+
+function callOf(part: { id: string; name: string; input?: unknown }): Call {
+  const action = actions[part.name];
+  return { id: part.id, name: part.name, input: part.input, ...(action ? { action } : {}) };
+}
+
+/** What the server adds to a question for the model alone. */
+const isNote = (id: string): boolean => id.startsWith("note-");
+
+function entriesOf({ messages }: ChatClientSnapshot, busy: boolean): Entry[] {
+  const entries = messages.flatMap((message): Entry[] => {
+    if (isNote(message.id) || (message.role !== "user" && message.role !== "assistant")) return [];
+    const wentWrong = new Set(
+      message.parts.flatMap((part) => (part.type === "tool-result" && part.state === "error" ? [part.toolCallId] : [])),
+    );
+    const finished = new Set(message.parts.flatMap((part) => (part.type === "tool-result" ? [part.toolCallId] : [])));
+    return message.parts.flatMap((part, index): Entry[] => {
+      if (part.type === "text" && part.content.trim() !== "") {
+        const type = message.role === "user" ? "person" : "assistant";
+        return [{ id: `${message.id}-${index}`, type, text: part.content }];
+      }
+      if (part.type !== "tool-call") return [];
+      const done = finished.has(part.id) || part.state === "complete";
+      const unfinished = busy ? "running" : "failed";
+      const how = wentWrong.has(part.id) || part.state === "error" ? "failed" : done ? "done" : unfinished;
+      return [{ id: part.id, type: "step", title: title(callOf(part)), state: how }];
+    });
+  });
+  if (undone) entries.push({ id: "undone", type: "step", title: "Undone", state: "done" });
+  if (problem !== undefined) entries.push({ id: "problem", type: "problem", text: problem });
+  return entries;
+}
+
+/** The steps on the page that the assistant waits for, in the order it asked for them. */
+function pageSteps(): Call[] {
+  return (client?.getInterruptDescriptors() ?? []).flatMap((descriptor) => {
+    const { kind, toolName, input } = descriptor.metadata ?? {};
+    if (kind !== "client_tool" || typeof toolName !== "string" || !descriptor.toolCallId) return [];
+    return [{ id: descriptor.toolCallId, name: toolName, input }];
+  });
+}
+
+const isApproval = (each: { kind: string }): each is ServerToolApprovalInterrupt =>
+  each.kind === "server-tool-approval";
+
+function approval(snapshot: ChatClientSnapshot): Question | undefined {
+  const next = snapshot.interruptState.interrupts.find((each) => each.status === "pending" && isApproval(each));
+  if (!next || !isApproval(next)) return undefined;
+  return {
+    id: next.id,
+    text: actions[next.toolName]?.description ?? next.toolName,
+    detail: JSON.stringify(next.originalArgs, null, 2),
+    answer: (yes) => next.resolveInterrupt(yes),
+  };
+}
+
+/** Takes over what TanStack AI's client knows. Runs on every change of it. */
+function draw(): void {
+  if (!client) return;
+  const snapshot = client.getSnapshot();
+  const steps = pageSteps();
+  const busy = snapshot.isLoading || steps.length > 0 || snapshot.interruptState.hasPendingInterrupts;
+  const left = steps.filter((step) => !begun.has(step.id));
+  const waits = left.length > 0 && !mayWorkPage;
+  if (!waits) waitingSince = undefined;
+  else if (waitingSince === undefined) {
+    waitingSince = Date.now();
+    setTimeout(draw, PATIENCE);
   }
+  set({
+    entries: entriesOf(snapshot, busy),
+    busy,
+    approval: approval(snapshot),
+    elsewhere: waitingSince !== undefined && Date.now() - waitingSince >= PATIENCE,
+    ...(busy ? {} : { onPage: false, changes: countChanges() }),
+  });
+  if (left.length > 0 && mayWorkPage) void workPage();
 }
-
-type Kept = { person: string; entries: Entry[]; messages: Messages };
-const isKept = (value: unknown): value is Kept =>
-  typeof value === "object" && value !== null && "person" in value && "entries" in value && "messages" in value;
-
-function kept(person: string): Kept | undefined {
-  const found: unknown = JSON.parse(sessionStorage.getItem(KEPT) ?? "null");
-  return isKept(found) && found.person === person ? found : undefined;
-}
-
-/** Takes up this person's conversation. Someone else's, from before they signed in here, is dropped. */
-export function continueAs(person: string): void {
-  if (state.person === person) return;
-  turn.abort();
-  const found = kept(person);
-  messages = found?.messages ?? [];
-  // What was running when the page was reloaded did not finish.
-  const entries = (found?.entries ?? []).map((entry) =>
-    entry.type === "step" && entry.state === "running" ? { ...entry, state: "failed" as const } : entry,
-  );
-  set({ ...nobody, person, entries });
-}
-
-const newId = (): string => crypto.randomUUID();
-const add = (entry: Entry): void => set({ entries: [...state.entries, entry] });
-const change = (id: string, to: (entry: Entry) => Entry): void =>
-  set({ entries: state.entries.map((entry) => (entry.id === id ? to(entry) : entry)) });
 
 /** What can still be put back. A form that was sent and closed cannot. */
 const countChanges = (): number =>
   history.entries().filter((entry) => entry.source === "agent" && !entry.reverted && elementOf(entry.ref)?.isConnected)
     .length;
 
-async function perform(call: Call, signal: AbortSignal): Promise<Outcome> {
-  if (signal.aborted) return STOPPED;
-  const id = newId();
-  add({ id, type: "step", title: titleOf(call), state: "running" });
-  if (worksPage(call)) set({ onPage: true });
-  const outcome = await runCall(call, signal).catch((error: unknown): Outcome => ({
-    ok: false,
-    value: error instanceof Error ? error.message : String(error),
-  }));
-  change(id, (entry) => (entry.type === "step" ? { ...entry, state: outcome.ok ? "done" : "failed" } : entry));
-  set({ changes: countChanges() });
-  return outcome;
-}
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** One step of the model. Gives what it wants done, which is nothing once it is finished. */
-async function step(signal: AbortSignal): Promise<Call[]> {
-  const calls: Call[] = [];
-  let writing: string | undefined;
-  let finished = false;
-  for await (const line of nextStep({ messages, tools: pageTools }, signal)) {
-    if (line.type === "error") throw new Error(line.message);
-    if (line.type === "text") {
-      if (writing === undefined) {
-        writing = newId();
-        add({ id: writing, type: "assistant", text: "" });
-      }
-      change(writing, (entry) => (entry.type === "assistant" ? { ...entry, text: entry.text + line.text } : entry));
-    } else if (line.type === "call") {
-      calls.push(line);
-      writing = undefined;
-    } else {
-      finished = true;
-      if (line.reason === "content-filter") throw new Error("The assistant cannot help with that.");
-      if (line.reason === "length") throw new Error("The answer became too long. Ask for something smaller.");
-      messages = [...messages, ...line.messages];
-    }
-  }
-  if (!finished) throw new Error("The connection was lost. Try again.");
-  return calls;
-}
-
-async function work(signal: AbortSignal): Promise<void> {
-  for (let steps = 0; steps < MOST_STEPS; steps += 1) {
-    const calls = await step(signal);
-    if (calls.length === 0) return;
-    const content: object[] = [];
-    // One at a time and in order, because one may move to the page that the next one works.
-    for (const call of calls) {
-      const { ok, value } = await perform(call, signal);
-      content.push({ type: "tool-result", id: call.id, name: call.name, isFailure: !ok, result: value ?? null });
-    }
-    // Also after a stop, because every call needs an answer before the model can go on.
-    messages = [...messages, { role: "tool", content }];
-    keep();
-    if (signal.aborted) return;
-  }
-  throw new Error("That took more steps than expected, so the assistant stopped. Tell it to go on, or ask for less.");
-}
-
-async function run(): Promise<void> {
-  turn = new AbortController();
-  const { signal } = turn;
-  const from = messages.length;
-  set({ busy: true });
+/** Does the steps on the page, one at a time, because one may move to the page that the next one works. */
+async function workPage(): Promise<void> {
+  if (working) return;
+  working = true;
   try {
-    await work(signal);
-  } catch (error) {
-    // Without an answer, the model never saw the question. Asking again must not send it twice.
-    if (messages.length === from && !signal.aborted) messages = messages.slice(0, -1);
-    if (!signal.aborted) {
-      add({ id: newId(), type: "problem", text: error instanceof Error ? error.message : String(error) });
+    for (;;) {
+      const { signal } = turn;
+      const call = pageSteps().find((step) => !begun.has(step.id));
+      if (!call || !mayWorkPage || signal.aborted) return;
+      begun.add(call.id);
+      if (worksPage(call)) set({ onPage: true });
+      const outcome = await runCall(call, signal).catch((error: unknown): Outcome => ({
+        ok: false,
+        value: messageOf(error),
+      }));
+      if (signal.aborted) return;
+      set({ changes: countChanges() });
+      // The answer goes to the server by itself once every step that it waits for has one.
+      // Not awaited, because that would take until the assistant is done with all of it.
+      void client?.addToolResult({
+        tool: call.name,
+        toolCallId: call.id,
+        ...(outcome.ok
+          ? { output: JSON.parse(JSON.stringify(outcome.value ?? null)) }
+          : { output: null, state: "output-error", errorText: JSON.stringify(outcome.value) }),
+      });
     }
+  } finally {
+    working = false;
   }
-  // Someone else may have signed in while it was running.
-  if (signal !== turn.signal) return;
-  set({ busy: false, onPage: false, changes: countChanges() });
-  keep();
+}
+
+/** Shows this conversation from now on, and follows the answer that is being written in it, if any. */
+function show(chat: Chat | null): void {
+  unfollow?.();
+  client?.dispose();
+  turn.abort();
+  turn = new AbortController();
+  begun = new Set();
+  mayWorkPage = chat?.tab === tab;
+  chatId = chat?.id ?? crypto.randomUUID();
+  const runId = chat?.activeRun?.runId ?? chat?.interrupts?.runId;
+  const made = new ChatClient({
+    threadId: chatId,
+    connection,
+    tools: pageTools,
+    forwardedProps: { tab },
+    initialMessages: chat?.messages ?? [],
+    ...(runId === undefined
+      ? {}
+      : {
+          initialResumeSnapshot: {
+            resumeState: { threadId: chatId, runId },
+            ...(chat?.activeRun ? {} : { pendingInterrupts: chat?.interrupts?.pending ?? [] }),
+          },
+        }),
+    onError: (error) => void failed(error, made),
+    onChunk: (chunk) => {
+      stopped = "code" in chunk && chunk.code === "stopped";
+    },
+  });
+  client = made;
+  unfollow = made.subscribeSnapshot(draw);
+  made.attach();
+  draw();
+}
+
+/** Whether the answer ended because the person stopped it, here or on another device. */
+let stopped = false;
+
+async function failed(error: Error, from: ChatClient): Promise<void> {
+  if (from !== client || stopped) return;
+  // An error in the answer itself has the server's words. One of the connection is wrapped.
+  if (error.name === "Error") problem = error.message;
+  else {
+    const { status, message } = refusal(error);
+    problem = message;
+    // Another device was first, or nobody knows how far it got. The server does.
+    if (status === 409) conflict = message;
+    if (status === 409 || status === 0) since = undefined;
+  }
+  draw();
+}
+
+/** Whether this tab shows the conversation as the server has it. Taking it over again would lose a step's result. */
+function isShown(chat: Chat | null): boolean {
+  if (!client || chat?.id !== chatId || chat.activeRun || (chat.tab === tab) !== mayWorkPage) return false;
+  const waits = client.getInterruptDescriptors().map((each) => each.id);
+  const pending = chat.interrupts?.pending.map((each) => each.id) ?? [];
+  const last = client.getSnapshot().messages.at(-1)?.id;
+  return last === chat.messages.at(-1)?.id && waits.toSorted().join() === pending.toSorted().join();
+}
+
+let looking = false;
+const isAtWork = (): boolean => client?.getIsLoading() === true || working;
+
+/** Sees whether another device changed something, and shows that. */
+async function look(): Promise<void> {
+  const { person } = state;
+  // What this tab is doing itself, it hears of anyway.
+  if (looking || person === undefined || isAtWork()) return;
+  looking = true;
+  try {
+    const latest = await readLatest(since);
+    if (!latest || state.person !== person || isAtWork()) return;
+    ({ since, actions } = latest);
+    problem = latest.chat?.problem ?? conflict;
+    conflict = undefined;
+    if (isShown(latest.chat)) draw();
+    else show(latest.chat);
+  } catch {
+    // Not reachable just now. The next look may be.
+  } finally {
+    looking = false;
+  }
+}
+
+/** Takes up this person's conversation. Someone else's, from before they signed in here, is dropped. */
+export async function continueAs(person: string): Promise<void> {
+  if (state.person === person) return;
+  since = undefined;
+  problem = undefined;
+  undone = false;
+  set({ ...nobody, person });
+  tab = await thisTab();
+  show(null);
+  await look();
+}
+
+const seen = (): void => {
+  if (document.visibilityState === "visible") void look();
+};
+
+/** Keeps up with the person's other devices, for as long as the panel can be seen. */
+export function keepUp(): () => void {
+  seen();
+  const timer = setInterval(seen, LOOK_AGAIN);
+  document.addEventListener("visibilitychange", seen);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", seen);
+  };
 }
 
 /** Asks the assistant something. While it is still working, this does nothing. */
 export async function send(text: string): Promise<void> {
   const question = text.trim();
-  if (question === "" || state.busy) return;
+  if (question === "" || state.busy || !client) return;
   history.clear();
+  problem = undefined;
+  undone = false;
+  stopped = false;
+  mayWorkPage = true;
   set({ changes: 0 });
-  add({ id: newId(), type: "person", text: question });
   const place = `(The person is on “${document.title}”, at ${window.location.pathname}${window.location.search})`;
-  const content = [
-    { type: "text", text: place },
-    { type: "text", text: question },
-  ];
-  messages = [...messages, { role: "user", content }];
-  await run();
+  const about = [note, place].filter(Boolean).join("\n").slice(0, 2000);
+  note = undefined;
+  await client.sendMessage(question, { tab, note: about });
 }
 
-export const stop = (): void => turn.abort();
+const say = (what: "stop" | "restart" | "here"): Promise<void> => tell(what, { threadId: chatId, tab }).catch(() => {});
 
-export function startAgain(): void {
+/** Ends it, wherever it was started. */
+export async function stop(): Promise<void> {
   turn.abort();
-  // The one that was running sees that it is no longer the current turn, and adds nothing.
-  turn = new AbortController();
-  messages = [];
+  client?.stop();
+  draw();
+  await say("stop");
+  since = undefined;
+  await look();
+}
+
+/** From now on, the steps on the page are done in this tab, on the page that is open in it. */
+export async function continueHere(): Promise<void> {
+  await say("here");
+  since = undefined;
+  await look();
+}
+
+export async function startAgain(): Promise<void> {
   history.clear();
-  set({ entries: [], busy: false, onPage: false, changes: 0 });
-  sessionStorage.removeItem(KEPT);
+  problem = undefined;
+  undone = false;
+  set({ onPage: false, changes: 0 });
+  const forgotten = say("restart");
+  show(null);
+  await forgotten;
+  since = undefined;
+  await look();
 }
 
 /** Leaves the values as the assistant set them. */
@@ -214,12 +383,8 @@ export async function undoChanges(): Promise<void> {
   const left = await history.undoSource("agent");
   history.clear();
   set({ changes: 0 });
-  messages = [
-    ...messages,
-    { role: "user", content: [{ type: "text", text: "(The person undid the values you set)" }] },
-  ];
-  if (left.length > 0)
-    add({ id: newId(), type: "problem", text: "Some values are no longer on the page, so they stay." });
-  else add({ id: newId(), type: "step", title: "Undone", state: "done" });
-  keep();
+  note = "(The person undid the values you set)";
+  undone = left.length === 0;
+  if (left.length > 0) problem = "Some values are no longer on the page, so they stay.";
+  draw();
 }

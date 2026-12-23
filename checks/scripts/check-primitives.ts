@@ -132,8 +132,11 @@ function runBodies(masked: string): [number, number][] {
   return ranges;
 }
 
-/** Imports an integration may use anywhere: schema libraries and its own code. */
-const ALLOWED_PACKAGE = /^(node:|\.|zod$|effect$|effect\/|@effect\/)/;
+/**
+ * Imports an integration may use anywhere: schema libraries, its own code, and TanStack AI, whose
+ * adapters only describe a model. The assistant calls it, for as long as an answer takes.
+ */
+const ALLOWED_PACKAGE = /^(node:|\.|zod$|effect$|effect\/|@effect\/|@tanstack\/ai(-|$))/;
 
 const lineOf = (text: string, offset: number) => text.slice(0, offset).split("\n").length;
 
