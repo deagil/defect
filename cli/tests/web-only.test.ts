@@ -81,7 +81,7 @@ void describe("--web-only with anything about a server", () => {
     assert.equal(answers.length, 4);
     for (const { status, stderr } of answers) {
       assert.equal(status, 1);
-      assert.match(stderr, /--web-only/);
+      assert.match(stderr, /--web-only (makes only|leaves it out)/);
     }
     assert.equal(existsSync(join(folder, "none")), false);
   });
