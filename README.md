@@ -27,7 +27,7 @@ It is not published to npm yet, and has not run a real product. There is no Dock
 
 ## Start an app
 
-In the folder where you keep your projects:
+To pick what you want on a page and copy the finished command, open [deagil.github.io/defect](https://deagil.github.io/defect/). Or start in the terminal, in the folder where you keep your projects:
 
 ```sh
 npx --allow-git=root github:deagil/defect new
