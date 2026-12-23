@@ -1,6 +1,6 @@
 # Defect
 
-Defect takes the thought out of starting a backend. One command gives you a TypeScript server with the boring but important parts already done, the same way every time: sign-in, roles, organisations, logs, background work, a REST API, MCP tools and a typed client.
+Defect takes the thought out of starting a backend. One command gives you a TypeScript server with the boring but important parts already done, the same way every time: sign-in, roles, organisations, logs, background work, a REST API, MCP tools and a typed client. It can come with a web app too, with sign-in, navigation, account pages and an AI assistant ready to use.
 
 Think of it as `shadcn create` for backends. The code is copied into your project and is yours to change. It runs anywhere there is Postgres, with no other service needed to start.
 
@@ -14,20 +14,20 @@ Defect is a thin framework on top of [Effect](https://effect.website). You defin
 
 It is built for code that agents write and people do not read line by line. So the easy way has to be the right way, and mistakes should fail to compile, stop the server from starting, or fail a check.
 
-| Stage                                                              | What it gives                                                                           |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| [M1](https://github.com/deagil/defect/milestone/1) Core            | Done. Actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing    |
-| [M2](https://github.com/deagil/defect/milestone/2) On plain Effect | Nearly done. Services, declared errors, access rules and REST. Internal tidying is left |
-| [M3](https://github.com/deagil/defect/milestone/3) Batteries       | Email is done. Account screens, file storage, rate limiting, more ways to sign in       |
-| [M4](https://github.com/deagil/defect/milestone/4) First real app  | Build something real, deploy it, and update apps already made                           |
-| [M5](https://github.com/deagil/defect/milestone/5) More features   | Billing, AI chat, live updates                                                          |
-| [M6](https://github.com/deagil/defect/milestone/6) Later           | Deeper testing, and publishing                                                          |
+| Stage                                                              | What it gives                                                                                                                      |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| [M1](https://github.com/deagil/defect/milestone/1) Core            | Done. Actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing                                               |
+| [M2](https://github.com/deagil/defect/milestone/2) On plain Effect | Nearly done. Services, declared errors, access rules and REST. Internal tidying is left                                            |
+| [M3](https://github.com/deagil/defect/milestone/3) Batteries       | Nearly done. Email, file storage, rate limits and account pages. Social sign-in, two-factor and account pages for Next.js are left |
+| [M4](https://github.com/deagil/defect/milestone/4) First real app  | Started. `update` brings fixes to apps already made. A way to deploy, and a real product, are left                                 |
+| [M5](https://github.com/deagil/defect/milestone/5) More features   | Started. The AI assistant, paged lists and hints for MCP tools are done. Billing, events and live updates are left                 |
+| [M6](https://github.com/deagil/defect/milestone/6) Later           | Deeper testing, and publishing                                                                                                     |
 
-It is not published yet, and has not run a real product. Some of the Effect modules it uses are still marked unstable, so versions are pinned.
+It is not published to npm yet, and has not run a real product. There is no Dockerfile or deploy guide yet either: [`docs/SPEC.md`](docs/SPEC.md#9-web) says which paths production has to pass on to the server. Some of the Effect modules it uses are still marked unstable, so versions are pinned.
 
 ## Start an app
 
-In the folder where you keep your projects:
+To pick what you want on a page and copy the finished command, open [deagil.github.io/defect](https://deagil.github.io/defect/). Or start in the terminal, in the folder where you keep your projects:
 
 ```sh
 npx --allow-git=root github:deagil/defect new
@@ -60,11 +60,25 @@ npx --allow-git=root github:deagil/defect new --name my-app --web tanstack --run
 | `--web`          | `tanstack`, `next` or `none`                                                                                                               | `tanstack` |
 | `--runtime`      | `bun` or `node`. Fixed once the app exists                                                                                                 | `bun`      |
 | `--multi-tenant` | One database for many organisations. Fixed once the app exists                                                                             | off        |
-| `--with`         | Features to add: `email`, `workflows`, `passkeys`, `otel`, `storage`, and `shell` and `assistant` with `--web tanstack`                    |            |
+| `--with`         | Features to add, from the list below, separated by commas                                                                                  |            |
 | `--without`      | Features to leave out: `mcp`, `docs`                                                                                                       |            |
 | `--preset`       | A look for the web app, from [shadcn/create](https://ui.shadcn.com/create): its code, or a style such as `nova`. Installs the packages too |            |
 | `--dir`          | Where to put it                                                                                                                            | the name   |
 | `--yes`          | Take the defaults for the rest, and ask nothing                                                                                            | off        |
+
+These are the features. One that needs another brings it along.
+
+| Feature     | What it adds                                                                              | Needs            |
+| ----------- | ----------------------------------------------------------------------------------------- | ---------------- |
+| `mcp`       | An MCP endpoint at `/mcp`, with a tool for every action. On unless left out               |                  |
+| `docs`      | An API reference page at `/docs`. On unless left out                                      |                  |
+| `workflows` | Work that finishes even if the server stops                                               |                  |
+| `email`     | Email through Resend: sign-in codes, password reset, address verification and invitations | `workflows`      |
+| `storage`   | Uploads and downloads with S3 or any service like it, and a local folder in development   | `workflows`      |
+| `passkeys`  | Sign-in with passkeys                                                                     |                  |
+| `otel`      | OpenTelemetry traces of actions, SQL and vendor calls                                     |                  |
+| `shell`     | Navigation, search, account and settings pages, and commands that agents can run          | `--web tanstack` |
+| `assistant` | An AI chat beside every page, which reads the page and runs the app's actions             | `shell`          |
 
 Features can change later: run the same command in the app's folder with `add workflows`, `remove workflows`, or `features` for the list. `update` brings an app up to the latest Defect, and keeps what you changed.
 
@@ -221,6 +235,21 @@ Logic that several actions need goes in a plain Effect service, in `services/`. 
 
 Underneath: Effect 4.2 for HTTP, schemas and workflows, Drizzle on Postgres, and better-auth for sign-in. An earlier backend on Hono, Zod and DBOS is kept on the `classic` branch and gets no new work.
 
+## The web app
+
+Every web app starts with shadcn components, light and dark, and:
+
+- **A sign-in page** at `/sign-in`, with a code by email if the app has the `email` feature, and a password if not.
+- **Stepped flows.** `components/flow` asks questions one at a time, for onboarding or a long form.
+- **Tools for agents.** An agent in the browser can read and work the page through WebMCP.
+
+With TanStack Start, two features add more:
+
+- **`shell`** is the frame around your pages: a sidebar, tabs at the bottom on a phone, search, dialogs, and home, settings and account pages. Apps with organisations get a members page. In development, `/dev/gallery` shows every component and lets you tune the theme.
+- **`assistant`** is a chat that acts as the person using it, so it can do nothing they cannot, and it asks before it runs an action that writes. It needs a key for Anthropic or Vercel AI Gateway. Without one, the rest of the app still works.
+
+[`docs/SPEC.md`](docs/SPEC.md#9-web) describes each of these in full.
+
 ## Quality gates and CI
 
 `checks/scripts/quality.ts` is the gate. Hooks, CI and people all run that file, in generated apps too.
@@ -242,7 +271,7 @@ Underneath: Effect 4.2 for HTTP, schemas and workflows, Drizzle on Postgres, and
 | `cli/`             | `defect new`, `add`, `remove`, `features` and `update`, and the web templates                                                            |
 | `site/`            | The page that builds a `defect new` command. `pnpm site` makes it, with the preview in `site/preview/`, and main puts it on GitHub Pages |
 | `.agents/skills/`  | Instructions for agents: `defect-core`, `backend-effect`, and others                                                                     |
-| `plugins/`         | Written recipes for billing, AI chat and docs. Not installable yet                                                                       |
+| `plugins/`         | Written recipes for billing and docs, not installable yet. The one for AI chat is older than the `assistant` feature                     |
 
 Many files are copies. Change the source, never the copy:
 
