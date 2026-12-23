@@ -60,7 +60,7 @@ npx --allow-git=root github:deagil/defect new --name my-app --web tanstack --run
 | `--web`          | `tanstack`, `next` or `none`                                                                                                               | `tanstack` |
 | `--runtime`      | `bun` or `node`. Fixed once the app exists                                                                                                 | `bun`      |
 | `--multi-tenant` | One database for many organisations. Fixed once the app exists                                                                             | off        |
-| `--with`         | Features to add: `email`, `workflows`, `passkeys`, `otel`, `storage`                                                                       |            |
+| `--with`         | Features to add: `email`, `workflows`, `passkeys`, `otel`, `storage`, and `shell` with `--web tanstack`                                    |            |
 | `--without`      | Features to leave out: `mcp`, `docs`                                                                                                       |            |
 | `--preset`       | A look for the web app, from [shadcn/create](https://ui.shadcn.com/create): its code, or a style such as `nova`. Installs the packages too |            |
 | `--dir`          | Where to put it                                                                                                                            | the name   |

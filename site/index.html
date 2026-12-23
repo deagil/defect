@@ -721,6 +721,7 @@
           otel: "violet",
           storage: "teal",
           email: "pink",
+          shell: "red",
         };
 
         const $ = (id) => document.getElementById(id);
@@ -773,6 +774,8 @@
         const usual = data.features.filter((f) => f.onByDefault).map((f) => f.name);
         const every = data.features.map((f) => f.name);
         const requires = (name) => data.features.find((f) => f.name === name).requires;
+        /** Whether an app with this web app, or none, can have the feature. */
+        const fits = (name, web) => [null, web].includes(data.features.find((f) => f.name === name).template);
         const steps = ["stack", "features", "style", "details"];
         const start = () => ({
           name: "my-app",
@@ -797,6 +800,7 @@
             every.filter((o) => set.has(o) && requires(o).includes(n)).forEach(drop);
           };
           on ? add(name) : drop(name);
+          if (on && !fits(name, state.web)) state.web = data.features.find((f) => f.name === name).template;
           state.features = every.filter((n) => set.has(n));
         }
 
@@ -836,7 +840,8 @@
             stop(36, T) +
             at(22, top, web ? "People" : "Your client", web ? "in a browser" : "calls the API") +
             (web
-              ? stop(36, W, `fill:${colourOf(state.look)}`) + beside(W, "Web app", `${web}, ${words(state.look.style)}`)
+              ? stop(36, W, `fill:${colourOf(state.look)}`) +
+                beside(W, "Web app", `${web}, ${words(state.look.style)}${has("shell") ? ", app shell" : ""}`)
               : "") +
             stop(36, S) +
             beside(S, "Sign-in", has("passkeys") ? "Password or passkey" : "Password") +
@@ -927,6 +932,7 @@
         }
 
         function draw() {
+          state.features = state.features.filter((name) => fits(name, state.web));
           if (state.step === "details" && state.web === "none") state.step = "style";
           $("problem").textContent = valid()
             ? ""
@@ -970,7 +976,7 @@
         $("features").innerHTML = data.features
           .map(
             (f) =>
-              `<label class="f"><input type="checkbox" role="switch" id="f-${f.name}" style="--c:var(--${colours[f.name] || "ink"})"><span><b>${f.title}</b><small>${f.summary}${f.requires.length ? `. Also adds ${f.requires.join(" and ")}` : ""}</small></span></label>`,
+              `<label class="f"><input type="checkbox" role="switch" id="f-${f.name}" style="--c:var(--${colours[f.name] || "ink"})"><span><b>${f.title}</b><small>${f.summary}${f.requires.length ? `. Also adds ${f.requires.join(" and ")}` : ""}${f.template ? ". For TanStack Start" : ""}</small></span></label>`,
           )
           .join("");
 

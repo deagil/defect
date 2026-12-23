@@ -423,6 +423,7 @@ No surface contains a business rule.
 | `storage`   | off     | Uploads and downloads with S3 or a service like it: see File storage below. Requires `workflows`              |
 | `workflows` | off     | `workflows/`, the engine and its boot step, the replay check, and `startWorkflow`                             |
 | `otel`      | off     | OpenTelemetry traces: see Observability below                                                                 |
+| `shell`     | off     | A frame for the TanStack Start web app, with its first pages: see §9. Requires `web`                          |
 | `web`       | off     | `apps/web` from the TanStack or Next.js template (`--web`), the `dev:web` script, and its skill               |
 
 A feature owns whole files, plus regions of shared files marked like this:
@@ -560,6 +561,17 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - TanStack Query calls the generated typed client, `@<app>/api/client`.
 - `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started.
 - The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. Route them the same way in production, and set `BETTER_AUTH_URL` to the address people open, or signing in is refused.
+
+### The app shell
+
+With the `shell` feature (`defect new --web tanstack --with shell`), the web app starts with a frame and its first pages in place of one empty page. It works with TanStack Start only.
+
+- **Navigation** comes from one list, `src/shell/app.ts`: a sidebar that can be resized and folded, tabs at the bottom of a phone, search with Ctrl or ⌘ K, and breadcrumbs from the routes. Page titles, a page's buttons, dialogs and details panels have one component each, which suits itself to the screen.
+- **Pages** in `src/routes/_app/` are for people who are signed in. It comes with home, settings, account and commands. `/sign-in` is outside the frame.
+
+- **The look** is the theme in `src/styles.css`, as everywhere in the web app, and `--preset` changes it. The person chooses light, dark or their device's.
+- **Commands** (`src/shell/commands.ts`) are what the app can be told to do, by name: open a page, change the theme, open a form filled in. Clicks, search and agents run the same ones, and Settings, Commands lists each run. An agent in the browser gets them as the WebMCP tools `list_commands` and `run_command`, beside the tools of `@ui-sdk/react`. A command with `confirm` waits for the person when an agent runs it. Commands grant nothing: the API's access rules hold as before.
+- The `app-shell` skill says how to add pages, places and commands. Adding the feature to an app that has changed its home page moves that page into the frame.
 
 The web package does not import backend internals.
 

@@ -5,6 +5,14 @@ import { type Feature, inPackage } from "./feature.js";
 
 const TEMPLATE_NAME = "defect-app";
 
+/** Puts the app's name in files that came from a template. */
+export function nameAfterApp(folder: string, files: string[], name: string): void {
+  for (const file of files) {
+    const path = join(folder, file);
+    writeFileSync(path, readFileSync(path, "utf8").replaceAll(TEMPLATE_NAME, name));
+  }
+}
+
 export const web: Feature = {
   name: "web",
   title: "Web app",
@@ -32,9 +40,6 @@ PORT=3001
     const sources = readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((file) =>
       /\.(ts|tsx|css|json)$/.test(file),
     );
-    for (const file of sources) {
-      const path = join(folder, file);
-      writeFileSync(path, readFileSync(path, "utf8").replaceAll(TEMPLATE_NAME, manifest.name));
-    }
+    nameAfterApp(folder, sources, manifest.name);
   },
 };

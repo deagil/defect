@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readManifest, writeManifest } from "./change-feature.js";
 import type { NewOptions } from "./index.js";
@@ -36,6 +36,14 @@ function removePackages(app: string, names: string[]): void {
   });
 }
 
+/** Whether the app's own pages use the package. The parts in components/ui are shadcn's, and have the new icons. */
+function usesInPages(web: string, name: string): boolean {
+  const files = readdirSync(web, { recursive: true, encoding: "utf8" }).filter(
+    (file) => /\.tsx?$/.test(file) && !/node_modules|components[\\/]ui[\\/]/.test(file),
+  );
+  return files.some((file) => readFileSync(join(web, file), "utf8").includes(`"${name}"`));
+}
+
 /** Takes out the font and icons that the app started with, if its new look has others. */
 function removeUnused(app: string): void {
   const web = join(app, "apps/web");
@@ -46,7 +54,7 @@ function removeUnused(app: string): void {
     removePackages(app, [FONT]);
   }
   const { iconLibrary }: { iconLibrary?: string } = JSON.parse(readFileSync(join(web, "components.json"), "utf8"));
-  if (iconLibrary !== "lucide") removePackages(app, [ICONS]);
+  if (iconLibrary !== "lucide" && !usesInPages(web, ICONS)) removePackages(app, [ICONS]);
 }
 
 /** Leaves out of a remade app what the look of the real one took out, so that an update does not miss it. */

@@ -48,6 +48,8 @@ export type Feature = {
   onByDefault: boolean;
   /** Features it does not work without. Adding it adds them, and they cannot be removed before it. */
   requires?: string[];
+  /** The only web app it works in. Such a feature lives in apps/web, and needs `requires: ["web"]`. */
+  template?: WebTemplate;
   /** Files and folders the feature owns outright: repository path, app path. */
   files: (context: Context) => Copy[];
   /** App files holding `// defect:feature <name>` (or `#`) regions, and where the regions come from. */
@@ -61,11 +63,15 @@ export type Feature = {
   service?: (context: Context) => string;
   /** Packages of apps/server, by section. Versions come from the backend's own package.json. */
   serverPackages?: (context: Context) => { dependencies?: string[]; devDependencies?: string[] };
+  /** Packages of apps/web that the server uses too. Versions come from the backend's own package.json. */
+  webPackages?: string[];
   /** Scripts in the root package.json. `dev` runs every one whose name starts with `dev:`. */
   scripts?: (context: Context) => Record<string, string>;
   skills?: string[];
   /** Work after the files are copied, such as naming a template's package after the app. */
   afterAdd?: (context: Context) => void;
+  /** Work after the files are gone, such as putting back a page that the feature took the place of. */
+  afterRemove?: (context: Context) => void;
 };
 
 /** A file that has the same path in the backend and in an app's server. */

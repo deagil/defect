@@ -73,12 +73,18 @@ void describe("regions", () => {
 });
 
 void describe("features", () => {
-  for (const feature of ["mcp", "docs", "workflows", "otel", "email", "storage", "web"]) {
+  for (const feature of ["mcp", "docs", "workflows", "otel", "email", "storage", "web", "shell"]) {
     void it(`returns the app to the same files after removing and adding ${feature}, or adding and removing it`, () => {
       const app = make(`with-${feature}`, {
-        web: feature === "web" ? "tanstack" : "none",
+        web: ["web", "shell"].includes(feature) ? "tanstack" : "none",
         // With either of these, workflows could not be removed.
-        features: ["mcp", "docs", "workflows", "otel", ...["email", "storage"].filter((name) => name === feature)],
+        features: [
+          "mcp",
+          "docs",
+          "workflows",
+          "otel",
+          ...["email", "storage", "shell"].filter((name) => name === feature),
+        ],
       });
       const before = snapshot(app);
       removeFeature(app, feature);
@@ -90,6 +96,54 @@ void describe("features", () => {
       assert.deepEqual(snapshot(app), removed);
     });
   }
+
+  void it("puts the shell only in a TanStack web app, and makes one if there is none", () => {
+    const next = make("shell-next", { web: "next" });
+    const before = snapshot(next);
+    assert.throws(() => addFeature(next, "shell"), /shell works only in a web app made with --web tanstack/);
+    assert.deepEqual(snapshot(next), before);
+    const app = make("shell-alone");
+    addFeature(app, "shell");
+    assert.deepEqual(Object.keys(readManifest(app).features), ["docs", "mcp", "shell", "web"]);
+    assert.throws(() => removeFeature(app, "web"), /web is required by shell/);
+  });
+
+  void it("moves a home page that the app has changed into the shell, and leaves its list of routes", () => {
+    const app = make("shell-late", { web: "tanstack" });
+    const home = join(app, "apps/web/src/routes/index.tsx");
+    const routes = join(app, "apps/web/src/routeTree.gen.ts");
+    writeFileSync(home, readFileSync(home, "utf8").replace("<ApiStatus />", "<p>Ours</p>"));
+    writeFileSync(routes, "// With a page of our own\n");
+    addFeature(app, "shell");
+    assert.ok(!existsSync(home));
+    const moved = readFileSync(join(app, "apps/web/src/routes/_app/index.tsx"), "utf8");
+    assert.match(moved, /createFileRoute\("\/_app\/"\)[\s\S]*Ours/);
+    assert.equal(readFileSync(routes, "utf8"), "// With a page of our own\n");
+  });
+
+  void it("gives the pages about an organisation's people to multi-tenant apps only", () => {
+    for (const multiTenant of [false, true]) {
+      const app = make(`shell-${multiTenant}`, { web: "tanstack", features: ["shell"], multiTenant });
+      const web = (path: string) => join(app, "apps/web/src", path);
+      assert.equal(existsSync(web("routes/_app/members.tsx")), multiTenant);
+      assert.equal(readFileSync(web("shell/app.ts"), "utf8").includes("/members"), multiTenant);
+      // Every page has its place in the list of routes, and no other does.
+      const listed = [...readFileSync(web("routeTree.gen.ts"), "utf8").matchAll(/from '\.\/(routes\/.+)'/g)];
+      const pages = readdirSync(web("routes"), { recursive: true, encoding: "utf8" }).filter((each) =>
+        each.endsWith(".tsx"),
+      );
+      assert.deepEqual(
+        listed.map((match) => `${match[1]}.tsx`).toSorted(),
+        pages.map((each) => `routes/${each}`).toSorted(),
+      );
+    }
+  });
+
+  void it("refuses to remove the shell while a page of the app uses it", () => {
+    const app = make("shell-used", { web: "tanstack", features: ["shell"] });
+    writeFileSync(join(app, "apps/web/src/routes/_app/projects.tsx"), 'export { Page } from "@/shell/page";\n');
+    assert.throws(() => removeFeature(app, "shell"), /projects\.tsx imports @\/shell\/page/);
+  });
 
   void it("does nothing when a feature is added twice or removed twice", () => {
     const app = make("twice");

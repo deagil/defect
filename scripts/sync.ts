@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { dirname, join, relative } from "node:path";
 import { appFiles } from "../cli/src/app-files.js";
 import { LOCK_FILE, lockText } from "../cli/src/checks-lock.js";
-import { features as allFeatures } from "../cli/src/features/index.js";
+import { serverFeatures } from "../cli/src/features/index.js";
 import { MULTI_TENANT_FILES, resolveTenancy } from "../cli/src/tenancy.js";
 
 const root = join(import.meta.dirname, "..");
@@ -83,7 +83,7 @@ const invoiceFiles = [
 
 function syncExample(example: string, name: string): void {
   // The example keeps every server feature, so it tests all of the backend's code.
-  const features = allFeatures.map((feature) => feature.name).filter((feature) => feature !== "web");
+  const features = serverFeatures().map((feature) => feature.name);
   const owned = invoiceFiles.map((path) => `${example}/apps/server/${path}`);
   for (const path of ["src", "tests", "drizzle.config.ts", "tsconfig.json", "vitest.config.ts"]) {
     mirror(`backends/effect/${path}`, `${example}/apps/server/${path}`, owned);
