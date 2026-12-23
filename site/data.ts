@@ -6,7 +6,6 @@ import { features } from "../cli/src/features/index.js";
 import { packsFor } from "../cli/src/packs.js";
 import { COMMAND } from "../cli/src/place.js";
 import { STARTING_PRESET } from "../cli/src/style.js";
-import type { Data } from "./command.js";
 
 const css = readFileSync(createRequire(import.meta.url).resolve("tailwindcss/theme.css"), "utf8");
 
@@ -32,20 +31,6 @@ function regenerates(name: string, multiTenant: boolean): boolean {
   return specIsStale({ name: "app", dir: "app", web: "none", runtime: "bun", multiTenant, features: switched });
 }
 
-/**
- * For the page's rough sample of a style pack: its font, its corner, control height, padding and gap, and the second
- * button's shadow and edge. Here and not in the page, so that the public page does not name the packs it leaves out.
- */
-const samples: Partial<Record<string, NonNullable<Data["packs"][number]["sample"]>>> = {
-  factory: { font: "inter", feel: [16, 32, 18, 14] },
-  godu: {
-    font: "inter",
-    feel: [16, 32, 18, 14],
-    lift: "0 2px 8px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.1)",
-    edge: "light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 18%))",
-  },
-};
-
 /** Everything the page shows that Defect or shadcn decides, so that a change there reaches the page by itself. */
 export const data = {
   product: "Defect",
@@ -63,7 +48,7 @@ export const data = {
       regenerates: { one: regenerates(name, false), many: regenerates(name, true) },
     })),
   // GitHub builds the public page. Built on your own computer, it has every pack.
-  packs: packsFor(!process.env.CI).map(({ name, title, summary }) => ({ name, title, summary, sample: samples[name] })),
+  packs: packsFor(!process.env.CI).map(({ name, title, summary }) => ({ name, title, summary })),
   startingPreset: STARTING_PRESET,
   starting: { ...starting, theme: greys.includes(starting.theme) ? ("grey" as const) : starting.theme },
   styles: shadcn.PRESET_STYLES,

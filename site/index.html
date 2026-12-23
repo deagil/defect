@@ -231,56 +231,101 @@
         border-radius: 8px;
         padding: 0 10px;
       }
-      #sample {
+      #look {
         display: grid;
-        gap: 10px;
-        align-content: center;
-      }
-      svg[hidden],
-      #sample[hidden],
-      #colour[hidden] {
-        display: none;
-      }
-      .demo {
-        border: 1px solid var(--rule);
-        border-radius: var(--r2);
-        padding: var(--p);
-        display: grid;
-        gap: var(--g);
-        font-family: var(--font);
-        background: light-dark(#fff, #17191e);
-      }
-      .demo h2 {
-        font: 600 19px/1.2 var(--head);
-        margin: 0;
-      }
-      .demo p {
-        margin: 0;
-        font-size: 14px;
-        color: var(--soft);
-      }
-      .demo div {
-        display: flex;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        justify-items: start;
         gap: 8px;
-        flex-wrap: wrap;
       }
-      .demo i {
-        font: 500 14px/1 var(--font);
+      #stage {
+        grid-row: 2;
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        border: 1px solid var(--rule);
+        border-radius: 12px;
+      }
+      #stage iframe {
+        position: absolute;
+        inset: 0 auto auto 0;
+        border: 0;
+        width: var(--w);
         height: var(--h);
-        padding: 0 14px;
+        transform: scale(var(--k));
+        transform-origin: 0 0;
+        color-scheme: normal;
+      }
+      /* Not display: none, because a page that is not laid out cannot be scrolled to the same place. */
+      #stage iframe.coming {
+        visibility: hidden;
+      }
+      #wait {
+        margin: 0;
+        height: 100%;
         display: grid;
         place-items: center;
-        border-radius: var(--r);
-        border: 1px solid var(--rule);
+        text-align: center;
+        padding: 16px;
+        color: var(--soft);
       }
-      .demo i:last-child {
-        box-shadow: var(--lift);
-        border-color: var(--edge);
+      #enlarge {
+        grid-row: 3;
+        border: 2px solid var(--ink);
+        background: var(--bg);
+        color: inherit;
+        padding: 0 14px;
       }
-      .demo i:first-child {
-        background: var(--pc);
-        color: #fff;
-        border-color: transparent;
+      #strip {
+        display: none;
+      }
+      #look.big {
+        position: fixed;
+        inset: 0;
+        z-index: 2;
+        gap: 0;
+        background: var(--bg);
+      }
+      .big #strip {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--rule);
+      }
+      #strip button {
+        background: none;
+        border: 0;
+        color: inherit;
+        padding: 0 12px;
+      }
+      #strip svg {
+        width: 20px;
+        height: 20px;
+      }
+      #strip path {
+        stroke: currentColor;
+        stroke-width: 2;
+      }
+      #strip b {
+        min-width: 5em;
+        text-align: center;
+      }
+      #strip #close {
+        margin-left: auto;
+      }
+      .big #stage {
+        border: 0;
+        border-radius: 0;
+      }
+      .big #enlarge {
+        display: none;
+      }
+      svg[hidden],
+      #look[hidden],
+      #colour[hidden] {
+        display: none;
       }
       a {
         color: inherit;
@@ -559,6 +604,12 @@
         main {
           grid-template: auto minmax(0, 1fr)/minmax(0, 1fr) minmax(0, 1.1fr);
         }
+        #look {
+          padding-bottom: 16px;
+        }
+        #look.big {
+          padding: 0;
+        }
         .map {
           order: 3;
         }
@@ -656,8 +707,28 @@
           grid-column: 1;
           grid-row: 2;
         }
-        .demo p {
-          display: none;
+        #look {
+          gap: 0;
+        }
+        #look:not(.big) #enlarge {
+          /* On the heading's line, where it covers nothing. */
+          position: absolute;
+          grid-row: auto;
+          right: 0;
+          bottom: calc(100% + 4px);
+          min-height: 32px;
+          padding: 0 12px;
+          font-size: 14px;
+        }
+      }
+      /* An app needs more width than the map. */
+      @media (min-width: 1000px) {
+        body:has(#look:not([hidden])) :is(main, .bar > div) {
+          max-width: 1500px;
+        }
+        main:has(#look:not([hidden])) {
+          grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+          column-gap: 40px;
         }
       }
       /* A phone on its side. */
@@ -706,16 +777,17 @@
       </div>
       <div class="view">
         <svg id="map" role="img" aria-label="Map of the app these choices make"></svg>
-        <div id="sample">
-          <div class="demo" id="demo" aria-hidden="true">
-            <h2>Invite your team</h2>
-            <p>They can sign in as soon as you add them.</p>
-            <div><i>Send invites</i><i>Not now</i></div>
+        <div id="look" hidden>
+          <div id="strip">
+            <button type="button" data-by="-1" aria-label="Previous style">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6" /></svg></button
+            ><b id="shown" role="status"></b
+            ><button type="button" data-by="1" aria-label="Next style">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4l6 6-6 6" /></svg></button
+            ><button type="button" id="close">Close</button>
           </div>
-          <small
-            >A rough idea only. <span id="gallery">The app shell's gallery shows the real one, at /dev/gallery.</span
-            ><a id="real" target="_blank" rel="noopener">See it on real components at shadcn</a></small
-          >
+          <div id="stage"><p id="wait">Loading the preview…</p></div>
+          <button type="button" id="enlarge">Enlarge</button>
         </div>
       </div>
       <form id="form" autocomplete="off">
@@ -779,6 +851,7 @@
             <legend>Colour</legend>
             <div class="sw" id="theme"></div>
           </fieldset>
+          <small id="extra"></small>
           <div class="nav">
             <button type="button" data-step="features">Back</button
             ><button type="button" class="next" id="more" data-step="details">Next: details</button>
@@ -786,6 +859,7 @@
         </div>
         <div class="page" id="page-details" role="tabpanel" aria-labelledby="tab-details">
           <div class="two" id="selects"></div>
+          <small id="lucide">The preview always shows Lucide's icons. Your app gets the ones you choose.</small>
           <div class="nav"><button type="button" data-step="style">Back</button></div>
         </div>
       </form>
@@ -861,17 +935,6 @@
           luma: ["lucide", "inter"],
           sera: ["lucide", "noto-sans", "playfair-display"],
           rhea: ["lucide", "inter"],
-        };
-        /** For the rough preview only: corner, control height, padding, gap. */
-        const feel = {
-          nova: [8, 32, 16, 12],
-          vega: [8, 36, 22, 16],
-          maia: [18, 36, 24, 18],
-          lyra: [0, 32, 16, 12],
-          mira: [6, 28, 14, 10],
-          luma: [18, 36, 24, 18],
-          sera: [0, 40, 26, 18],
-          rhea: [14, 32, 16, 12],
         };
         const words = (v) =>
           v
@@ -1028,54 +1091,104 @@
 
         function drawLook() {
           const { look } = state,
-            none = state.web === "none",
-            corner = { none: 0, small: 6, medium: 8, large: 12 };
+            none = state.web === "none";
           $("noweb").hidden = !none;
           const own = packed();
           $("packs").hidden = none || data.packs.length === 1;
-          // The look takes the map's place while it is being chosen.
+          // The preview takes the map's place while the look is being chosen.
           const looking = !none && ["style", "details"].includes(state.step);
-          $("sample").hidden = !looking;
+          $("look").hidden = !looking;
           $("map").toggleAttribute("hidden", looking);
           // These change shadcn's look only.
-          for (const id of ["styles", "colour", "more", "real"]) $(id).hidden = none || own;
+          for (const id of ["styles", "colour", "more"]) $(id).hidden = none || own;
           $("tab-details").disabled = none || own;
-          $("gallery").hidden = !own;
           $("about").textContent = `${pack().summary}.`;
           $(`pack-${state.style}`).checked = true;
           $(`style-${look.style}`).checked = true;
           $(`theme-${look.theme}`).checked = true;
           for (const [key] of selects) $(key).value = look[key];
-          if (none) return;
-          const mine = own ? pack().sample || {} : {};
-          const font = own ? mine.font || "inter" : look.font,
-            heading = own || look.fontHeading === "inherit" ? font : look.fontHeading;
-          const [r, h, p, g] = (own ? mine.feel : feel[look.style]) || [8, 34, 18, 14],
-            round = own ? r : (corner[look.radius] ?? r);
-          const family = (v) => `"${words(v)}", system-ui, sans-serif`;
-          const vars = {
-            "--r": `${round}px`,
-            "--r2": `${round && round + 4}px`,
-            "--h": `${h}px`,
-            "--p": `${p}px`,
-            "--g": `${g}px`,
-            "--pc": mainColour(),
-            "--lift": mine.lift || "none",
-            "--edge": mine.edge || "var(--rule)",
-            "--font": family(font),
-            "--head": family(heading),
-          };
-          for (const [k, v] of Object.entries(vars)) $("demo").style.setProperty(k, v);
-          for (const v of [font, heading]) {
-            if ($(`gf-${v}`)) continue;
-            const link = Object.assign(document.createElement("link"), {
-              id: `gf-${v}`,
-              rel: "stylesheet",
-              href: `https://fonts.googleapis.com/css2?family=${words(v).replaceAll(" ", "+")}&display=swap`,
-            });
-            document.head.append(link);
+          $("lucide").hidden = look.iconLibrary === "lucide";
+          const missing = [
+            ["shell", "app shell"],
+            ["assistant", "assistant"],
+          ].filter(([name]) => every.includes(name) && !state.features.includes(name));
+          $("extra").hidden = none || missing.length === 0;
+          $("extra").textContent =
+            `The preview also has the ${missing.map(([, title]) => title).join(" and the ")}, which you can add under Features.`;
+          $("shown").textContent = own ? pack().title : words(look.style);
+          if (looking) preview();
+        }
+
+        // The preview: a made-up app in the chosen look, from site/preview. Its README has the messages.
+        let shown = null, // The frame on screen, and the one that takes its place once it is ready.
+          coming = null,
+          view = null; // Where the person is in it, which the next frame opens at.
+        const dark = matchMedia("(prefers-color-scheme: dark)");
+
+        /** Each style is an app of its own, so it gets a frame of its own. The rest of the look changes in place. */
+        function preview() {
+          const name = packed() ? state.style : state.look.style;
+          const look = { preset: presetOf(state.look), pack: packed() ? state.style : "" };
+          const tell = (frame) => frame.contentWindow.postMessage({ type: "look", ...look }, "*");
+          if (coming && coming.dataset.name !== name) {
+            coming.remove();
+            coming = null;
           }
-          $("real").href = `https://ui.shadcn.com/create?preset=${presetOf(look)}&base=ui-sdk`;
+          if (coming) return; // It is told when it is ready.
+          if (shown?.dataset.name === name) return tell(shown);
+          coming = document.createElement("iframe");
+          coming.dataset.name = name;
+          coming.className = "coming";
+          coming.title = "Preview of the app";
+          const isDark = view?.dark ?? dark.matches;
+          coming.src = `preview/index.html#${new URLSearchParams({ ...look, pointer: 1, dark: isDark ? 1 : 0 })}`;
+          $("stage").append(coming);
+          const mine = coming;
+          setTimeout(() => {
+            if (coming === mine && !shown) $("wait").textContent = "The preview did not load. The command still works.";
+          }, 15000);
+        }
+
+        addEventListener("message", ({ source, data: said }) => {
+          if (shown && source === shown.contentWindow && said?.type === "view") view = said.view;
+          if (!coming || source !== coming.contentWindow || said?.type !== "ready") return;
+          const next = coming;
+          if (view) next.contentWindow.postMessage({ type: "view", view }, "*");
+          // It needs a moment to get to the same place.
+          setTimeout(
+            () => {
+              if (coming !== next) return;
+              shown?.remove();
+              shown = next;
+              coming = null;
+              next.className = "";
+              preview(); // For what changed while it loaded.
+            },
+            view ? 120 : 0,
+          );
+        });
+        dark.addEventListener("change", () => {
+          view = view && { ...view, dark: dark.matches };
+          shown?.contentWindow.postMessage({ type: "look", dark: dark.matches }, "*");
+        });
+
+        /** The app is laid out at a real width, and scaled to fit. Enlarged, it has its real size. */
+        function fit() {
+          const { clientWidth, clientHeight } = $("stage");
+          if (!clientWidth) return;
+          const width = $("look").classList.contains("big") ? clientWidth : clientWidth < 500 ? 600 : 1280;
+          const scale = clientWidth / width;
+          $("stage").style.setProperty("--w", `${width}px`);
+          $("stage").style.setProperty("--h", `${clientHeight / scale}px`);
+          $("stage").style.setProperty("--k", scale);
+        }
+        new ResizeObserver(fit).observe($("stage"));
+
+        function enlarge(on) {
+          $("look").classList.toggle("big", on);
+          for (const behind of [document.querySelector(".top"), $("form"), $("bar")]) behind.inert = on;
+          fit();
+          $(on ? "close" : "enlarge").focus();
         }
 
         function draw() {
@@ -1158,20 +1271,31 @@
           )
           .join("");
 
+        function setStyle(style) {
+          const [iconLibrary, font, fontHeading = "inherit"] = styleStart[style] || ["lucide", "inter"];
+          const { theme, baseColor, radius } = state.look;
+          // Defect's own version of its starting style, and shadcn's of the others.
+          const own =
+            style === data.starting.style ? data.starting : { iconLibrary, font, fontHeading, menuColor: "default" };
+          state.look = { ...state.look, ...own, style, theme, baseColor, radius };
+        }
+
+        /** The next of what the Style step lists: shadcn's styles, and then the packs. */
+        function step(by) {
+          const all = [...data.styles, ...data.packs.slice(1).map((p) => p.name)];
+          const next = all[(all.indexOf(packed() ? state.style : state.look.style) + by + all.length) % all.length];
+          const isPack = !data.styles.includes(next);
+          state.style = isPack ? next : data.packs[0].name;
+          if (!isPack) setStyle(next);
+          draw();
+        }
+
         $("form").addEventListener("submit", (e) => e.preventDefault());
         $("form").addEventListener("input", ({ target: t }) => {
           if (t.id === "name") state.name = t.value.trim();
           else if (t.name === "pack") state.style = t.value;
-          else if (t.name === "style") {
-            const [iconLibrary, font, fontHeading = "inherit"] = styleStart[t.value] || ["lucide", "inter"];
-            const { theme, baseColor, radius } = state.look;
-            // Defect's own version of its starting style, and shadcn's of the others.
-            const own =
-              t.value === data.starting.style
-                ? data.starting
-                : { iconLibrary, font, fontHeading, menuColor: "default" };
-            state.look = { ...state.look, ...own, style: t.value, theme, baseColor, radius };
-          } else if (t.name === "theme") state.look.theme = t.value;
+          else if (t.name === "style") setStyle(t.value);
+          else if (t.name === "theme") state.look.theme = t.value;
           else if (t.tagName === "SELECT") state.look[t.id] = t.value;
           else if (t.type === "radio") state[t.name] = t.value;
           else toggle(t.id.slice(2), t.checked);
@@ -1212,6 +1336,14 @@
             draw();
           },
         );
+        $("enlarge").addEventListener("click", () => enlarge(true));
+        $("close").addEventListener("click", () => enlarge(false));
+        for (const button of document.querySelectorAll("[data-by]")) {
+          button.addEventListener("click", () => step(Number(button.dataset.by)));
+        }
+        addEventListener("keydown", ({ key }) => {
+          if (key === "Escape" && $("look").classList.contains("big")) enlarge(false);
+        });
         $("full").addEventListener("click", () => open($("full").ariaExpanded !== "true"));
         $("copy").addEventListener("click", async () => {
           try {
