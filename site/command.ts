@@ -15,7 +15,12 @@ export type Data = {
     regenerates: { one: boolean; many: boolean };
   }[];
   /** The style packs. The first is shadcn, whose look `Choices.look` changes. */
-  packs: { name: string; title: string; summary: string }[];
+  packs: {
+    name: string;
+    title: string;
+    summary: string;
+    sample?: { font: string; feel: number[]; lift?: string; edge?: string } | undefined;
+  }[];
   /** The code of the look an app has without --preset. */
   startingPreset: string;
 };
