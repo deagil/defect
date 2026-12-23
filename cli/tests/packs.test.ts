@@ -23,7 +23,7 @@ const filesIn = (path: string) =>
 const partsOf = (source: string) =>
   (/^export \{([^}]*)\}/m.exec(source)?.[1] ?? "").split(",").flatMap((part) => part.trim() || []);
 
-void it("offers other packs than shadcn only in a copy of Defect's repository", () => {
+void it("offers Factory and Godu only in a copy of Defect's repository", () => {
   assert.deepEqual(
     packsFor(false).map((pack) => pack.name),
     ["shadcn"],

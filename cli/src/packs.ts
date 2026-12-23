@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { editPackage, sorted } from "./package-json.js";
 import { repoRoot } from "./place.js";
@@ -11,13 +11,15 @@ import { repoRoot } from "./place.js";
  * Nothing runs to put one on, so the packages need not be installed, and `defect update` merges what changed
  * in a pack like everything else.
  */
-export type Style = "shadcn" | "factory";
+export type Style = "shadcn" | "factory" | "godu";
 type Pack = {
   name: Style;
   title: string;
   summary: string;
   /** Packages the look needs, with their versions. */
   packages?: Record<string, string>;
+  /** The menus in components.json, for what `shadcn add` brings later. The template has see-through ones. */
+  menuColor?: "default";
   /** Offered only by a copy of Defect's repository, not by npx or the public customiser page. */
   localOnly?: boolean;
 };
@@ -31,6 +33,14 @@ export const packs: Pack[] = [
     localOnly: true,
     summary: "Fields, tabs and switches set into the page, with an inner shadow",
     packages: { "@fontsource-variable/inter": "5.3.2" },
+  },
+  {
+    name: "godu",
+    title: "Godu",
+    localOnly: true,
+    summary: "Glass buttons, and tall round fields and tabs",
+    packages: { "@fontsource-variable/inter": "5.3.2" },
+    menuColor: "default",
   },
 ];
 
@@ -51,9 +61,13 @@ export function packFile(style: Style | undefined, path: string): string | undef
   return existsSync(file) ? file : undefined;
 }
 
-/** Gives the web app what a pack needs besides its files: its packages instead of the template's. */
+/** Gives the web app what a pack needs besides its files: its packages instead of the template's, and its settings. */
 export function addPack(web: string, style: Style | undefined): void {
-  const packages = packs.find((pack) => pack.name === style)?.packages;
+  const { packages, menuColor } = packs.find((pack) => pack.name === style) ?? {};
+  if (menuColor !== undefined) {
+    const path = join(web, "components.json");
+    writeFileSync(path, readFileSync(path, "utf8").replace(/"menuColor": "[^"]*"/, `"menuColor": "${menuColor}"`));
+  }
   if (packages === undefined) return;
   editPackage(join(web, "package.json"), (pkg) => {
     const { [FONT]: _font, ...others } = pkg.dependencies ?? {};
