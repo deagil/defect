@@ -92,6 +92,9 @@ async function signInThroughTheWebApp(): Promise<void> {
     }
     const page = await send("/");
     if (!page.ok || !(await page.text()).includes("<html")) throw new Error("the web app does not answer on port 3000");
+    // It draws its steps on the server too, so the first is there before any script runs.
+    const signInPage = await send("/sign-in");
+    if (!(await signInPage.text()).includes('type="email"')) throw new Error("/sign-in does not ask for an email");
     const person = JSON.stringify({ email: "a@example.com", password: "a-long-password", name: "A" });
     for (const path of ["/api/auth/sign-up/email", "/api/auth/sign-in/email"]) {
       const answer = await send(path, { body: person });

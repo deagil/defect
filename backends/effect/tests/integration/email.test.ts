@@ -4,13 +4,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 // defect:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
-import { attemptsFor, inbox, linkFor, scriptReplies, waitUntil } from "../support/email-provider.js";
+import { attemptsFor, codeFor, inbox, linkFor, scriptReplies, waitUntil } from "../support/email-provider.js";
 // defect:multi-tenant
 import { callAction } from "../support/server.js";
 // defect:end multi-tenant
 import { bootServer, fromNewAddress, post, type RunningServer, signUp } from "../support/server.js";
 
 const NEW_PASSWORD = "another-long-password";
+
+/** Six digits that are not these. */
+const notThis = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, "0");
 
 describe("email", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
@@ -107,6 +110,66 @@ describe("email", () => {
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("/");
     expect(await verified(email)).toBe(true);
+  });
+
+  const askForCode = async (email: string) => {
+    expect((await auth("email-otp/send-verification-otp", { email, type: "sign-in" })).status).toBe(200);
+    return codeFor(email);
+  };
+  const useCode = async (email: string, otp: string) => (await auth("sign-in/email-otp", { email, otp })).status;
+
+  it("signs someone new in with a code, once, and knows the address is theirs", async () => {
+    const email = `${crypto.randomUUID()}@example.com`;
+    const code = await askForCode(email);
+    expect(inbox(email)[0]?.subject).not.toContain(code);
+    const { rows } = await pool.query<{ value: string }>(
+      "SELECT value FROM auth.verification WHERE identifier LIKE $1",
+      [`%${email}`],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.value).not.toContain(code);
+
+    expect(await useCode(email, notThis(code))).toBe(400);
+    expect(await useCode(email, code)).toBe(200);
+    expect(await verified(email)).toBe(true);
+    expect(await useCode(email, code)).toBe(400);
+  });
+
+  it("takes three wrong codes, and then not the right one", async () => {
+    const email = `${crypto.randomUUID()}@example.com`;
+    const code = await askForCode(email);
+    for (let attempt = 0; attempt < 3; attempt += 1) expect(await useCode(email, notThis(code))).toBe(400);
+    expect(await useCode(email, code)).not.toBe(200);
+  });
+
+  it("sends one address ten codes in an hour, and makes none that it does not send", async () => {
+    const email = `${crypto.randomUUID()}@example.com`;
+    const ask = () => auth("email-otp/send-verification-otp", { email, type: "sign-in" });
+    const stored = async () =>
+      (await pool.query("SELECT 1 FROM auth.verification WHERE identifier LIKE $1", [`%${email}`])).rowCount;
+    for (let time = 0; time < 10; time += 1) expect((await ask()).status).toBe(200);
+    expect(await stored()).toBe(1);
+    expect((await ask()).status).toBe(200);
+    expect(await stored()).toBe(0);
+    await waitUntil(() => attemptsFor(email) === 10);
+  });
+
+  it("throws out a password that someone else may have set for the address", async () => {
+    const before = await signUp(server.url);
+    expect(await useCode(before.email, await askForCode(before.email))).toBe(200);
+    expect(await signIn(before.email, "a-long-password")).toBe(401);
+    expect(await session(before.authorization)).not.toContain(before.email);
+  });
+
+  it("uses codes for signing in only", async () => {
+    const { email } = await signUp(server.url);
+    for (const path of ["request-password-reset", "reset-password", "verify-email", "check-verification-otp"]) {
+      expect((await fetch(`${server.url}/api/auth/email-otp/${path}`, { method: "POST" })).status).toBe(404);
+    }
+    await linkFor(email, "Confirm your email");
+    await auth("email-otp/send-verification-otp", { email, type: "forget-password" });
+    expect(await askForCode(email)).toMatch(/^\d{6}$/);
+    expect(attemptsFor(email)).toBe(2);
   });
   // defect:multi-tenant
 

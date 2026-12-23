@@ -108,4 +108,11 @@ describe("the layout", () => {
     expect(html).toContain("https://example.com/?a=1&amp;b=2");
     expect(text).toBe('<script>"hi"</script>\n\nGo: https://example.com/?a=1&b=2\n\nBye');
   });
+
+  it("shows a code on a line of its own", () => {
+    const { html, text } = render({ subject: "S", paragraphs: ["Hi"], code: "012345", note: "Bye" });
+    expect(html).toContain("012345");
+    expect(html).not.toContain("<a ");
+    expect(text).toBe("Hi\n\n012345\n\nBye");
+  });
 });
