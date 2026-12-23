@@ -84,11 +84,11 @@ function Members() {
     >
       <ul aria-label="Members" className="divide-y rounded-xl border">
         {members.map((member) => (
-          <li key={member.userId}>
+          <li key={member.userId} className="group">
             <button
               type="button"
               aria-pressed={member.userId === selectedId}
-              className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/50 aria-pressed:bg-muted"
+              className="flex w-full items-center gap-3 px-4 py-2.5 text-left group-first:rounded-t-xl group-last:rounded-b-xl hover:bg-muted/50 aria-pressed:bg-muted"
               onClick={() => void navigate({ search: { member: member.userId } })}
             >
               <Row name={member.user.name} email={member.user.email}>
