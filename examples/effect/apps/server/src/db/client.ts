@@ -14,7 +14,7 @@ export function createPool(databaseUrl: string): pg.Pool {
   return pool;
 }
 
-export class AppDb extends Context.Service<AppDb, EffectPgDatabase>()("dstack/AppDb") {}
+export class AppDb extends Context.Service<AppDb, EffectPgDatabase>()("defect/AppDb") {}
 
 /** The database for actions, and the SQL client that the workflow engine stores its state with. */
 export function databaseLayer(databaseUrl: string) {

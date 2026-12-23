@@ -35,18 +35,18 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: dstack
-          POSTGRES_PASSWORD: dstack
-          POSTGRES_DB: dstack
+          POSTGRES_USER: defect
+          POSTGRES_PASSWORD: defect
+          POSTGRES_DB: defect
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U dstack"
+          --health-cmd "pg_isready -U defect"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgres://dstack:dstack@127.0.0.1:5432/dstack
+      DATABASE_URL: postgres://defect:defect@127.0.0.1:5432/defect
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

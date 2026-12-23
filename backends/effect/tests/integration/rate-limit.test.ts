@@ -35,7 +35,7 @@ describe("two servers on one database", () => {
 
   /** As if this caller had just made every call they may. */
   const useUp = (who: string) =>
-    pool.query("INSERT INTO dstack.rate_limits (key, calls, created_at) VALUES ($1, $2, now())", [
+    pool.query("INSERT INTO defect.rate_limits (key, calls, created_at) VALUES ($1, $2, now())", [
       `* ${who}`,
       rateLimit.calls,
     ]);
@@ -175,9 +175,9 @@ describe("limits of actions", () => {
         {},
         {
           actorId: null,
-          // dstack:multi-tenant
+          // defect:multi-tenant
           orgId: null,
-          // dstack:end multi-tenant
+          // defect:end multi-tenant
           requestId: id,
           idempotencyKey: id,
           via,
@@ -214,7 +214,7 @@ describe("limits of actions", () => {
   it("start again once the time is over", async () => {
     const ip = "192.0.2.11";
     expect([await call("c.own", ip), await call("c.own", ip)]).toEqual(["ok", "rate_limited"]);
-    await pool.query("UPDATE dstack.rate_limits SET created_at = now() - interval '61 seconds'");
+    await pool.query("UPDATE defect.rate_limits SET created_at = now() - interval '61 seconds'");
     expect([await call("c.own", ip), await call("c.own", ip)]).toEqual(["ok", "rate_limited"]);
   });
 
@@ -226,24 +226,24 @@ describe("limits of actions", () => {
   it("keep refused calls out of the action log, so that a flood does not fill it", async () => {
     const ip = "192.0.2.13";
     expect([await call("e.write", ip), await call("e.write", ip)]).toEqual(["ok", "rate_limited"]);
-    const { rows } = await pool.query("SELECT ok FROM dstack.action_log WHERE ip = $1", [ip]);
+    const { rows } = await pool.query("SELECT ok FROM defect.action_log WHERE ip = $1", [ip]);
     expect(rows).toEqual([{ ok: true }]);
   });
 
   it("are cleaned up after a day", async () => {
-    await pool.query("DELETE FROM dstack.rate_limits");
+    await pool.query("DELETE FROM defect.rate_limits");
     await call("c.own", "192.0.2.14");
     await pool.query(
-      "INSERT INTO dstack.rate_limits (key, calls, created_at) VALUES ('old', 1, now() - interval '25 hours')",
+      "INSERT INTO defect.rate_limits (key, calls, created_at) VALUES ('old', 1, now() - interval '25 hours')",
     );
     await runtime.runPromise(applyRetention(retention));
-    const { rows } = await pool.query("SELECT key FROM dstack.rate_limits");
+    const { rows } = await pool.query("SELECT key FROM defect.rate_limits");
     expect(rows).toEqual([{ key: "c.own address:192.0.2.14" }]);
   });
 
   // Last, because it takes the table away.
   it("let calls through when they cannot be counted", async () => {
-    await pool.query("DROP TABLE dstack.rate_limits");
+    await pool.query("DROP TABLE defect.rate_limits");
     expect(await call("c.own", "192.0.2.15")).toBe("ok");
   });
 

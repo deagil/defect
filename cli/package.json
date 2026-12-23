@@ -1,9 +1,9 @@
 {
-  "name": "dstack",
+  "name": "defect",
   "version": "0.1.0",
   "private": true,
   "bin": {
-    "dstack": "./dist/index.js"
+    "defect": "./dist/index.js"
   },
   "type": "module",
   "scripts": {

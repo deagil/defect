@@ -1,8 +1,8 @@
 CREATE SCHEMA IF NOT EXISTS auth;
-CREATE SCHEMA IF NOT EXISTS dstack;
+CREATE SCHEMA IF NOT EXISTS defect;
 
 -- App tables live in public. The default search path starts with "$user", so a role named
--- dstack would otherwise create and read them in the dstack schema.
+-- defect would otherwise create and read them in the defect schema.
 DO $$ BEGIN
   EXECUTE format('ALTER DATABASE %I SET search_path = public', current_database());
 END $$;
@@ -25,15 +25,15 @@ CREATE TABLE auth.session (
   updated_at timestamptz NOT NULL,
   ip_address text,
   user_agent text,
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   -- The organisation the person last switched to.
   active_org_id text,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   user_id text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE
 );
--- dstack:multi-tenant
+-- defect:multi-tenant
 
--- Tenants, who belongs to them, and invitations. What a member may do comes from dstack.user_role.
+-- Tenants, who belongs to them, and invitations. What a member may do comes from defect.user_role.
 CREATE TABLE auth.organisation (
   id text PRIMARY KEY,
   name text NOT NULL,
@@ -65,7 +65,7 @@ CREATE TABLE auth.invitation (
 );
 CREATE INDEX invitation_org_id_idx ON auth.invitation (org_id);
 CREATE INDEX invitation_email_idx ON auth.invitation (email);
--- dstack:end multi-tenant
+-- defect:end multi-tenant
 
 CREATE TABLE auth.account (
   id text PRIMARY KEY,
@@ -246,11 +246,11 @@ CREATE TABLE auth.oauth_client_assertion (
   expires_at timestamptz NOT NULL
 );
 
-CREATE TABLE dstack.action_log (
+CREATE TABLE defect.action_log (
   id uuid PRIMARY KEY,
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   org_id text REFERENCES auth.organisation(id) ON DELETE SET NULL,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   created_at timestamptz NOT NULL,
   action text NOT NULL,
   kind text NOT NULL CONSTRAINT action_log_kind_check CHECK (kind IN ('read', 'write')),
@@ -268,49 +268,49 @@ CREATE TABLE dstack.action_log (
   idempotency_key text,
   request_id text NOT NULL
 );
-CREATE INDEX action_log_created_at_idx ON dstack.action_log (created_at);
--- dstack:multi-tenant
-CREATE INDEX action_log_org_idx ON dstack.action_log (org_id, created_at);
--- dstack:end multi-tenant
-CREATE INDEX action_log_actor_idx ON dstack.action_log (actor_id, created_at);
-CREATE INDEX action_log_request_idx ON dstack.action_log (request_id);
-CREATE INDEX action_log_via_ref_idx ON dstack.action_log (via_ref);
+CREATE INDEX action_log_created_at_idx ON defect.action_log (created_at);
+-- defect:multi-tenant
+CREATE INDEX action_log_org_idx ON defect.action_log (org_id, created_at);
+-- defect:end multi-tenant
+CREATE INDEX action_log_actor_idx ON defect.action_log (actor_id, created_at);
+CREATE INDEX action_log_request_idx ON defect.action_log (request_id);
+CREATE INDEX action_log_via_ref_idx ON defect.action_log (via_ref);
 
-CREATE TABLE dstack.change_log (
+CREATE TABLE defect.change_log (
   id uuid PRIMARY KEY,
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   org_id text REFERENCES auth.organisation(id) ON DELETE SET NULL,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   created_at timestamptz NOT NULL,
-  action_log_id uuid REFERENCES dstack.action_log(id) ON DELETE SET NULL,
+  action_log_id uuid REFERENCES defect.action_log(id) ON DELETE SET NULL,
   record_table text NOT NULL,
   record_id text NOT NULL,
   op text NOT NULL CONSTRAINT change_log_op_check CHECK (op IN ('insert', 'update', 'delete')),
   before jsonb,
   after jsonb
 );
-CREATE INDEX change_log_record_idx ON dstack.change_log (record_table, record_id);
-CREATE INDEX change_log_action_log_idx ON dstack.change_log (action_log_id);
+CREATE INDEX change_log_record_idx ON defect.change_log (record_table, record_id);
+CREATE INDEX change_log_action_log_idx ON defect.change_log (action_log_id);
 
-CREATE TABLE dstack.event_log (
+CREATE TABLE defect.event_log (
   id uuid PRIMARY KEY,
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   org_id text REFERENCES auth.organisation(id) ON DELETE SET NULL,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   seq bigint GENERATED ALWAYS AS IDENTITY NOT NULL UNIQUE,
   created_at timestamptz NOT NULL,
-  action_log_id uuid REFERENCES dstack.action_log(id) ON DELETE SET NULL,
+  action_log_id uuid REFERENCES defect.action_log(id) ON DELETE SET NULL,
   name text NOT NULL,
   payload jsonb
 );
-CREATE INDEX event_log_action_log_idx ON dstack.event_log (action_log_id);
-CREATE INDEX event_log_name_idx ON dstack.event_log (name);
+CREATE INDEX event_log_action_log_idx ON defect.event_log (action_log_id);
+CREATE INDEX event_log_name_idx ON defect.event_log (name);
 
-CREATE TABLE dstack.error_log (
+CREATE TABLE defect.error_log (
   id uuid PRIMARY KEY,
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   org_id text REFERENCES auth.organisation(id) ON DELETE SET NULL,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   created_at timestamptz NOT NULL,
   source text NOT NULL CONSTRAINT error_log_source_check
     CHECK (source IN ('action', 'workflow_step', 'integration', 'webhook', 'schedule', 'process')),
@@ -323,139 +323,139 @@ CREATE TABLE dstack.error_log (
   stack text,
   context jsonb
 );
-CREATE INDEX error_log_created_at_idx ON dstack.error_log (created_at);
-CREATE INDEX error_log_fingerprint_idx ON dstack.error_log (fingerprint, created_at);
-CREATE INDEX error_log_request_idx ON dstack.error_log (request_id);
+CREATE INDEX error_log_created_at_idx ON defect.error_log (created_at);
+CREATE INDEX error_log_fingerprint_idx ON defect.error_log (fingerprint, created_at);
+CREATE INDEX error_log_request_idx ON defect.error_log (request_id);
 
 -- Each kind of error once: the same type thrown from the same place.
-CREATE VIEW dstack.error_groups AS
+CREATE VIEW defect.error_groups AS
 SELECT fingerprint,
-       -- dstack:multi-tenant
+       -- defect:multi-tenant
        org_id,
-       -- dstack:end multi-tenant
+       -- defect:end multi-tenant
        (array_agg(error_type ORDER BY created_at DESC))[1] AS error_type,
        (array_agg(source ORDER BY created_at DESC))[1] AS source,
        (array_agg(message ORDER BY created_at DESC))[1] AS last_message,
        count(*)::integer AS count,
        min(created_at) AS first_seen,
        max(created_at) AS last_seen
-  FROM dstack.error_log
--- dstack:multi-tenant
+  FROM defect.error_log
+-- defect:multi-tenant
  GROUP BY fingerprint, org_id;
--- dstack:end multi-tenant
--- dstack:single-tenant
+-- defect:end multi-tenant
+-- defect:single-tenant
 --  GROUP BY fingerprint;
--- dstack:end single-tenant
+-- defect:end single-tenant
 
-CREATE TABLE dstack.workflow_runs (
+CREATE TABLE defect.workflow_runs (
   run_id text PRIMARY KEY,
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   org_id text REFERENCES auth.organisation(id) ON DELETE SET NULL,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   workflow text NOT NULL,
   actor_id text REFERENCES auth."user"(id) ON DELETE SET NULL,
-  action_log_id uuid REFERENCES dstack.action_log(id) ON DELETE SET NULL,
+  action_log_id uuid REFERENCES defect.action_log(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL
 );
-CREATE INDEX workflow_runs_created_at_idx ON dstack.workflow_runs (created_at);
+CREATE INDEX workflow_runs_created_at_idx ON defect.workflow_runs (created_at);
 
-CREATE TABLE dstack.idempotency_keys (
-  -- dstack:multi-tenant
+CREATE TABLE defect.idempotency_keys (
+  -- defect:multi-tenant
   -- Empty for calls made outside any organisation.
   org_id text NOT NULL,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   actor_id text NOT NULL,
   action text NOT NULL,
   key text NOT NULL,
   input_hash text NOT NULL,
   response jsonb,
   created_at timestamptz NOT NULL,
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   PRIMARY KEY (org_id, actor_id, action, key)
-  -- dstack:end multi-tenant
-  -- dstack:single-tenant
+  -- defect:end multi-tenant
+  -- defect:single-tenant
   -- PRIMARY KEY (actor_id, action, key)
-  -- dstack:end single-tenant
+  -- defect:end single-tenant
 );
-CREATE INDEX idempotency_keys_created_at_idx ON dstack.idempotency_keys (created_at);
+CREATE INDEX idempotency_keys_created_at_idx ON defect.idempotency_keys (created_at);
 
 -- Every permission the actions declare. The server refreshes this list when it starts.
-CREATE TABLE dstack.permission (
+CREATE TABLE defect.permission (
   name text PRIMARY KEY
 );
 
 -- Roles hold permissions, and people hold roles. A managed role's permissions follow the code.
-CREATE TABLE dstack.role (
+CREATE TABLE defect.role (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   org_id text NOT NULL REFERENCES auth.organisation(id) ON DELETE CASCADE,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   name text NOT NULL,
   description text NOT NULL DEFAULT '',
   managed boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   CONSTRAINT role_org_name_key UNIQUE (org_id, name),
   -- Lets other tables check that a role belongs to the same organisation.
   CONSTRAINT role_id_org_key UNIQUE (id, org_id)
-  -- dstack:end multi-tenant
-  -- dstack:single-tenant
+  -- defect:end multi-tenant
+  -- defect:single-tenant
   -- CONSTRAINT role_name_key UNIQUE (name)
-  -- dstack:end single-tenant
+  -- defect:end single-tenant
 );
 
-CREATE TABLE dstack.role_permission (
-  -- dstack:multi-tenant
+CREATE TABLE defect.role_permission (
+  -- defect:multi-tenant
   org_id text NOT NULL,
-  -- dstack:end multi-tenant
-  role_id uuid NOT NULL REFERENCES dstack.role(id) ON DELETE CASCADE,
+  -- defect:end multi-tenant
+  role_id uuid NOT NULL REFERENCES defect.role(id) ON DELETE CASCADE,
   -- A permission still held by a role cannot be dropped from the list.
-  permission text NOT NULL REFERENCES dstack.permission(name),
-  -- dstack:multi-tenant
-  FOREIGN KEY (role_id, org_id) REFERENCES dstack.role(id, org_id) ON DELETE CASCADE,
-  -- dstack:end multi-tenant
+  permission text NOT NULL REFERENCES defect.permission(name),
+  -- defect:multi-tenant
+  FOREIGN KEY (role_id, org_id) REFERENCES defect.role(id, org_id) ON DELETE CASCADE,
+  -- defect:end multi-tenant
   PRIMARY KEY (role_id, permission)
 );
-CREATE INDEX role_permission_permission_idx ON dstack.role_permission (permission);
+CREATE INDEX role_permission_permission_idx ON defect.role_permission (permission);
 
-CREATE TABLE dstack.user_role (
-  -- dstack:multi-tenant
+CREATE TABLE defect.user_role (
+  -- defect:multi-tenant
   org_id text NOT NULL,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   user_id text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE,
-  role_id uuid NOT NULL REFERENCES dstack.role(id) ON DELETE CASCADE,
+  role_id uuid NOT NULL REFERENCES defect.role(id) ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now(),
-  -- dstack:multi-tenant
-  FOREIGN KEY (role_id, org_id) REFERENCES dstack.role(id, org_id) ON DELETE CASCADE,
+  -- defect:multi-tenant
+  FOREIGN KEY (role_id, org_id) REFERENCES defect.role(id, org_id) ON DELETE CASCADE,
   -- Only members hold roles, and leaving takes them away.
   FOREIGN KEY (org_id, user_id) REFERENCES auth.member(org_id, user_id) ON DELETE CASCADE,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   PRIMARY KEY (user_id, role_id)
 );
-CREATE INDEX user_role_role_id_idx ON dstack.user_role (role_id);
+CREATE INDEX user_role_role_id_idx ON defect.user_role (role_id);
 
 -- A permission given to one person directly, for exceptions. Roles are the usual way.
-CREATE TABLE dstack.permission_grants (
-  -- dstack:multi-tenant
+CREATE TABLE defect.permission_grants (
+  -- defect:multi-tenant
   org_id text NOT NULL,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   actor_id text NOT NULL REFERENCES auth."user"(id) ON DELETE CASCADE,
-  permission text NOT NULL REFERENCES dstack.permission(name),
-  -- dstack:multi-tenant
+  permission text NOT NULL REFERENCES defect.permission(name),
+  -- defect:multi-tenant
   FOREIGN KEY (org_id, actor_id) REFERENCES auth.member(org_id, user_id) ON DELETE CASCADE,
   PRIMARY KEY (org_id, actor_id, permission)
-  -- dstack:end multi-tenant
-  -- dstack:single-tenant
+  -- defect:end multi-tenant
+  -- defect:single-tenant
   -- PRIMARY KEY (actor_id, permission)
-  -- dstack:end single-tenant
+  -- defect:end single-tenant
 );
-CREATE INDEX permission_grants_permission_idx ON dstack.permission_grants (permission);
--- dstack:multi-tenant
+CREATE INDEX permission_grants_permission_idx ON defect.permission_grants (permission);
+-- defect:multi-tenant
 
 -- Every action's transaction starts with this. core/org-guard.ts replaces it, when the server starts,
 -- with one that also turns on the row policies.
-CREATE FUNCTION dstack.enter_org(org text) RETURNS void LANGUAGE plpgsql AS $$
+CREATE FUNCTION defect.enter_org(org text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
-  PERFORM set_config('dstack.org_id', coalesce(org, ''), true);
+  PERFORM set_config('defect.org_id', coalesce(org, ''), true);
 END $$;
--- dstack:end multi-tenant
+-- defect:end multi-tenant

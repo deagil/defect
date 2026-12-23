@@ -3,9 +3,9 @@ import { ClusterCron, type Sharding } from "effect/cluster";
 import { Activity, Workflow, WorkflowEngine } from "effect/workflow";
 import { eq } from "drizzle-orm";
 import { AppDb } from "../db/client.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { organisation } from "../db/platform-schema.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { workflowRuns } from "../db/platform-schema.js";
 import { type ActionDef, type ActionRegistry } from "./action.js";
 import type { WorkflowRef } from "./context.js";
@@ -17,7 +17,7 @@ import { runAction } from "./runner.js";
  * The app's actions, for workflow steps. A service, so that workflows need not import actions.
  * `appActions` makes it, with the services those actions use.
  */
-export class AppActions extends Context.Service<AppActions, ActionRegistry<never>>()("dstack/AppActions") {}
+export class AppActions extends Context.Service<AppActions, ActionRegistry<never>>()("defect/AppActions") {}
 
 /** The same actions, needing nothing more from whoever runs them. */
 function provideServices<R>(actions: ActionRegistry<R>, services: Context.Context<R>): ActionRegistry<never> {
@@ -41,12 +41,12 @@ export const appActions = <R>(actions: ActionRegistry<R>): Layer.Layer<AppAction
 
 /** The permissions the running workflow grants to the actions it runs. */
 class WorkflowGrants extends Context.Service<WorkflowGrants, { permissions: readonly string[] }>()(
-  "dstack/WorkflowGrants",
+  "defect/WorkflowGrants",
 ) {}
 
 /** How often each step name has been used in this pass over the workflow's body, and by which fiber. */
 class StepNames extends Context.Service<StepNames, Map<string, { uses: number; fiber: number }>>()(
-  "dstack/StepNames",
+  "defect/StepNames",
 ) {}
 
 /**
@@ -152,20 +152,20 @@ export function defineWorkflow<I extends PlainStruct, Y extends Effect.Effect<un
   const { schedule } = spec;
   return {
     name: spec.name,
-    // dstack:single-tenant
+    // defect:single-tenant
     // start: Effect.fnUntraced(function* (input) {
-    // dstack:end single-tenant
-    // dstack:multi-tenant
+    // defect:end single-tenant
+    // defect:multi-tenant
     start: Effect.fnUntraced(function* (input, orgId) {
-      // dstack:end multi-tenant
+      // defect:end multi-tenant
       const engine = yield* WorkflowEngine.WorkflowEngine;
-      // dstack:multi-tenant
+      // defect:multi-tenant
       // With the organisation, so that two with the same key each get their own run.
       const executionId = `${orgId ?? ""}:${yield* workflow.executionId(input)}`;
-      // dstack:end multi-tenant
-      // dstack:single-tenant
+      // defect:end multi-tenant
+      // defect:single-tenant
       // const executionId = yield* workflow.executionId(input);
-      // dstack:end single-tenant
+      // defect:end single-tenant
       yield* engine
         .execute(workflow, { executionId, payload: input, discard: true, detached: true })
         .pipe(Effect.orDie);
@@ -294,10 +294,10 @@ type ActionStepOptions = {
   /** The step's own name, if it is not `action:<name>`. Needed when one action runs several times in parallel. */
   step?: string;
   input: unknown;
-  // dstack:multi-tenant
+  // defect:multi-tenant
   /** For a scheduled run, which acts for no organisation until it names one. */
   orgId?: string;
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 };
 
 function makeActionStep<S extends Schema.Constraint>(
@@ -314,9 +314,9 @@ function makeActionStep<S extends Schema.Constraint>(
     const [started] = yield* db
       .select({
         actorId: workflowRuns.actorId,
-        // dstack:multi-tenant
+        // defect:multi-tenant
         orgId: workflowRuns.orgId,
-        // dstack:end multi-tenant
+        // defect:end multi-tenant
       })
       .from(workflowRuns)
       .where(eq(workflowRuns.runId, executionId))
@@ -330,10 +330,10 @@ function makeActionStep<S extends Schema.Constraint>(
       via: started ? "workflow" : "schedule",
       viaRef: executionId,
       onBehalfOf: started?.actorId ?? null,
-      // dstack:multi-tenant
+      // defect:multi-tenant
       // A run started in an organisation stays in it.
       orgId: started ? started.orgId : (options.orgId ?? null),
-      // dstack:end multi-tenant
+      // defect:end multi-tenant
     });
     if (result.ok) return result.value;
     const { code, message } = result.error;
@@ -369,16 +369,16 @@ export function actionStep<S extends Schema.Constraint>(options: ActionStepOptio
 export function actionStep(options: ActionStepOptions & { success?: Schema.Constraint }): unknown {
   return Effect.gen(function* () {
     const grants = yield* WorkflowGrants;
-    // dstack:multi-tenant
+    // defect:multi-tenant
     const name = yield* uniqueName(options.step ?? `action:${options.name}${options.orgId ? `:${options.orgId}` : ""}`);
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // const name = yield* uniqueName(options.step ?? `action:${options.name}`);
-    // dstack:end single-tenant
+    // defect:end single-tenant
     return yield* makeActionStep(options, name, options.success ?? Schema.Unknown, grants);
   });
 }
-// dstack:multi-tenant
+// defect:multi-tenant
 
 /**
  * Every organisation's id, read once per run, for scheduled workflows: `for (const orgId of yield* orgIds)`.
@@ -393,4 +393,4 @@ export const orgIds = step({
     return rows.map((row) => row.id);
   }).pipe(Effect.mapError((error) => new StepFault({ message: error.message }))),
 }).pipe(Effect.orDie);
-// dstack:end multi-tenant
+// defect:end multi-tenant

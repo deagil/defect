@@ -2,12 +2,12 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { join, relative } from "node:path";
 
 /**
- * Multi-tenancy is chosen once, by `dstack new --multi-tenant`, and cannot be added or removed later.
+ * Multi-tenancy is chosen once, by `defect new --multi-tenant`, and cannot be added or removed later.
  * The backends are written multi-tenant. Where the choice matters, they mark the code:
  *
- *   // dstack:multi-tenant         // dstack:single-tenant
+ *   // defect:multi-tenant         // defect:single-tenant
  *   const scoped = byOrg(tx);      // const scoped = tx;
- *   // dstack:end multi-tenant     // dstack:end single-tenant
+ *   // defect:end multi-tenant     // defect:end single-tenant
  *
  * The single-tenant lines are comments, so that the file is valid as it stands. Making an app keeps
  * the lines for its choice, uncommented, and drops the other lines and every marker, so the app reads
@@ -30,7 +30,7 @@ export const MULTI_TENANT_FILES = [
 ];
 
 function marker(line: string): { kind: Kind; end: boolean } | undefined {
-  const text = /^\s*(?:\/\/|#|--|<!--) dstack:(end )?([a-z-]+)(?: -->)?$/.exec(line);
+  const text = /^\s*(?:\/\/|#|--|<!--) defect:(end )?([a-z-]+)(?: -->)?$/.exec(line);
   const kind = KINDS.find((candidate) => candidate === text?.[2]);
   return kind && { kind, end: Boolean(text?.[1]) };
 }
@@ -44,7 +44,7 @@ function uncomment(line: string, where: string): string {
 
 /** Keeps the lines for one choice, drops the other's, and removes every marker. */
 export function resolveTenancy(text: string, multiTenant: boolean, file: string): string {
-  if (!KINDS.some((kind) => text.includes(`dstack:${kind}`))) return text;
+  if (!KINDS.some((kind) => text.includes(`defect:${kind}`))) return text;
   const keep: Kind = multiTenant ? "multi-tenant" : "single-tenant";
   const out: string[] = [];
   let open: Kind | undefined;
@@ -68,14 +68,14 @@ export function resolveTenancy(text: string, multiTenant: boolean, file: string)
     }
     afterMarker = true;
     if (found.end) {
-      if (open !== found.kind) throw new Error(`${where}: dstack:end ${found.kind} without its start`);
+      if (open !== found.kind) throw new Error(`${where}: defect:end ${found.kind} without its start`);
       open = undefined;
     } else {
-      if (open !== undefined) throw new Error(`${where}: dstack:${found.kind} inside dstack:${open}`);
+      if (open !== undefined) throw new Error(`${where}: defect:${found.kind} inside defect:${open}`);
       open = found.kind;
     }
   }
-  if (open !== undefined) throw new Error(`${file}: dstack:${open} is never closed`);
+  if (open !== undefined) throw new Error(`${file}: defect:${open} is never closed`);
   return out.join("\n");
 }
 

@@ -109,9 +109,9 @@ describe("tracing", () => {
     const spans = exporter.getFinishedSpans();
     const action = spans.find((candidate) => candidate.name === "action items.bump");
     expect(action?.attributes).toMatchObject({
-      "dstack.action": "items.bump",
-      "dstack.via": "http",
-      "dstack.ok": true,
+      "defect.action": "items.bump",
+      "defect.via": "http",
+      "defect.ok": true,
     });
     const below = descendants(spans, action ?? spans[0]!);
     expect(below.map((span) => span.name)).toContain("items.bump");

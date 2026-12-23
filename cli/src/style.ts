@@ -6,11 +6,11 @@ import type { NewOptions } from "./index.js";
 import { editPackage, type PackageJson } from "./package-json.js";
 
 /**
- * `dstack new --preset` gives the web app a look from shadcn/create. shadcn does the work, in the app
- * dstack made, so its codes mean here what they mean on its own page.
+ * `defect new --preset` gives the web app a look from shadcn/create. shadcn does the work, in the app
+ * Defect made, so its codes mean here what they mean on its own page.
  */
 
-/** What shadcn writes in the web app. From then on these are the app's own, and `dstack update` leaves them. */
+/** What shadcn writes in the web app. From then on these are the app's own, and `defect update` leaves them. */
 export const STYLED_FILES = [
   "components.json",
   "src/styles.css",

@@ -18,11 +18,11 @@ import { runAction } from "../../src/core/runner.js";
 import { sensitive } from "../../src/core/sensitive.js";
 import { JsonLogs } from "../../src/core/trace.js";
 import { recordTableName } from "../../src/core/tracked-db.js";
-// dstack:feature workflows
+// defect:feature workflows
 import { Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { actionStep, appActions, defineWorkflow, step, StepFault } from "../../src/core/workflow.js";
-// dstack:end workflows
+// defect:end workflows
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import {
@@ -337,7 +337,7 @@ describe("runAction", () => {
   beforeEach(async () => {
     handlerRuns = 0;
     await pool.query(
-      "TRUNCATE items, vault, dstack.error_log, dstack.action_log, dstack.change_log, dstack.event_log, dstack.workflow_runs, dstack.idempotency_keys, dstack.permission_grants, dstack.user_role",
+      "TRUNCATE items, vault, defect.error_log, defect.action_log, defect.change_log, defect.event_log, defect.workflow_runs, defect.idempotency_keys, defect.permission_grants, defect.user_role",
     );
     await db.insert(items).values([
       { id: "one", amount: 1 },
@@ -345,8 +345,8 @@ describe("runAction", () => {
     ]);
     // Alice and Bob may write items through a role, as people do in an app.
     await pool.query(
-      `INSERT INTO dstack.user_role (user_id, role_id)
-       SELECT id, (SELECT id FROM dstack.role WHERE name = 'writer') FROM unnest(ARRAY['alice', 'bob']) AS id`,
+      `INSERT INTO defect.user_role (user_id, role_id)
+       SELECT id, (SELECT id FROM defect.role WHERE name = 'writer') FROM unnest(ARRAY['alice', 'bob']) AS id`,
     );
   });
   afterAll(async () => {
@@ -506,7 +506,7 @@ describe("runAction", () => {
   });
 
   it("also honours a permission given directly, for exceptions", async () => {
-    await pool.query("INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('mallory', 'items.write')");
+    await pool.query("INSERT INTO defect.permission_grants (actor_id, permission) VALUES ('mallory', 'items.write')");
     expect(await run("items.add", { id: "one" }, "k", "mallory")).toMatchObject({ ok: true });
   });
 
@@ -589,7 +589,7 @@ describe("runAction", () => {
     expect(groups.map(({ count }) => count).toSorted((a, b) => a - b)).toEqual([1, 2]);
   });
 
-  it("refuses writes to dstack's own tables from an action", async () => {
+  it("refuses writes to Defect's own tables from an action", async () => {
     expect(await run("items.writesLog", { id: "one" })).toMatchObject({ error: { code: "internal" } });
     expect(await db.select().from(eventLog)).toHaveLength(0);
   });
@@ -617,7 +617,7 @@ describe("runAction", () => {
   });
 
   it("names a table in the history as the change log does", () => {
-    expect([recordTableName(items), recordTableName(eventLog)]).toEqual(["items", "dstack.event_log"]);
+    expect([recordTableName(items), recordTableName(eventLog)]).toEqual(["items", "defect.event_log"]);
   });
 
   it("scrubs one person's data from the logs", async () => {
@@ -636,8 +636,8 @@ describe("runAction", () => {
 
   it("deletes log rows older than the retention settings", async () => {
     await run("items.add", { id: "one" }, "a");
-    await pool.query("UPDATE dstack.action_log SET created_at = now() - interval '10 days'");
-    await pool.query("UPDATE dstack.change_log SET created_at = now() - interval '10 days'");
+    await pool.query("UPDATE defect.action_log SET created_at = now() - interval '10 days'");
+    await pool.query("UPDATE defect.change_log SET created_at = now() - interval '10 days'");
     await run("items.add", { id: "two" }, "b");
     const days = {
       actionLogDays: 5,
@@ -654,7 +654,7 @@ describe("runAction", () => {
 
   it("leaves cleanup to the instance that holds the lock", async () => {
     const other = await pool.connect();
-    await other.query("SELECT pg_advisory_lock(hashtextextended('dstack_cleanup', 0))");
+    await other.query("SELECT pg_advisory_lock(hashtextextended('defect_cleanup', 0))");
     const days = {
       actionLogDays: 0,
       changeLogDays: 0,
@@ -676,7 +676,7 @@ const addUsers = (pool: ReturnType<typeof createPool>) =>
      SELECT id, id, id || '@example.com', true, now(), now() FROM unnest(ARRAY['alice', 'bob', 'mallory']) AS id`,
   );
 
-// dstack:feature workflows
+// defect:feature workflows
 const returned: number[] = [];
 const addInWorkflow = defineWorkflow({
   name: "add-in-workflow",
@@ -880,7 +880,7 @@ describe("actionStep", () => {
     );
     const runId = await runtime.runPromise(flaky.workflow.executionId({ id: "f" }));
     await runtime.runPromise(flaky.workflow.execute({ id: "f" }));
-    const { rows } = await pool.query("SELECT source, source_ref, request_id, message FROM dstack.error_log");
+    const { rows } = await pool.query("SELECT source, source_ref, request_id, message FROM defect.error_log");
     expect(rows).toEqual([
       { source: "workflow_step", source_ref: `${runId}:call-vendor`, request_id: runId, message: "first try fails" },
     ]);
@@ -898,12 +898,12 @@ describe("actionStep", () => {
     const runId = await runtime.runPromise(addInWorkflow.workflow.executionId({ id: "two" }));
     // What the runner saves when an action starts the run.
     await pool.query(
-      "INSERT INTO dstack.workflow_runs (run_id, workflow, actor_id, created_at) VALUES ($1, 'add-in-workflow', 'bob', now())",
+      "INSERT INTO defect.workflow_runs (run_id, workflow, actor_id, created_at) VALUES ($1, 'add-in-workflow', 'bob', now())",
       [runId],
     );
     await runtime.runPromise(addInWorkflow.workflow.execute({ id: "two" }));
     const { rows } = await pool.query<{ via: string; actor_id: string; via_ref: string }>(
-      "SELECT via, actor_id, via_ref FROM dstack.action_log WHERE input->>'id' IN ('one', 'two') ORDER BY created_at",
+      "SELECT via, actor_id, via_ref FROM defect.action_log WHERE input->>'id' IN ('one', 'two') ORDER BY created_at",
     );
     expect(rows).toEqual([
       { via: "schedule", actor_id: null, via_ref: expect.any(String) },
@@ -912,4 +912,4 @@ describe("actionStep", () => {
     await runtime.dispose();
   });
 });
-// dstack:end workflows
+// defect:end workflows

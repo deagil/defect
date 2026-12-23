@@ -19,7 +19,7 @@ import { errorStatus } from "./result.js";
 const actionList = Object.values(actions).toSorted((a, b) => (a.name < b.name ? -1 : 1));
 
 const here = dirname(fileURLToPath(import.meta.url));
-const outDir = process.env.DSTACK_GENERATED_DIR ?? join(here, "../generated");
+const outDir = process.env.DEFECT_GENERATED_DIR ?? join(here, "../generated");
 
 type OwnError = { code: string; status: number; details: JsonSchema | null };
 
@@ -56,7 +56,7 @@ function describeApi(): unknown {
       securitySchemes: {
         session: { type: "apiKey", in: "cookie", name: "better-auth.session_token" },
         bearer: { type: "http", scheme: "bearer" },
-        link: { type: "apiKey", in: "header", name: "x-dstack-link" },
+        link: { type: "apiKey", in: "header", name: "x-defect-link" },
       },
     },
   };

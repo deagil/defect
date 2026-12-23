@@ -51,14 +51,14 @@ function asRows(rows: unknown): Row[] {
   return rows;
 }
 
-/** Only the runner writes dstack's tables, and only better-auth writes its own. */
-const PROTECTED_SCHEMAS = new Set(["dstack", "auth"]);
+/** Only the runner writes Defect's tables, and only better-auth writes its own. */
+const PROTECTED_SCHEMAS = new Set(["defect", "auth"]);
 /** Except who holds what, which the roles actions change so that every change is logged. */
 const ACTION_WRITABLE = new Set([
-  "dstack.role",
-  "dstack.role_permission",
-  "dstack.user_role",
-  "dstack.permission_grants",
+  "defect.role",
+  "defect.role_permission",
+  "defect.user_role",
+  "defect.permission_grants",
 ]);
 
 /** What the change log calls a table: with its schema, unless that is the app's own. */

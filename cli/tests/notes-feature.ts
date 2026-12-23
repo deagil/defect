@@ -6,27 +6,27 @@ import { repoRoot } from "../src/place.js";
 /** Its files, as the backend would have them, by path in apps/server. */
 const FILES = {
   "src/db/notes-schema.ts": `import { pgTable, text } from "drizzle-orm/pg-core";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { organisation } from "./platform-schema.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 
 export const notes = pgTable("feature_notes", {
   id: text("id")
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
-  // dstack:multi-tenant
+  // defect:multi-tenant
   orgId: text("org_id")
     .notNull()
     .references(() => organisation.id, { onDelete: "cascade" }),
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
   body: text("body").notNull(),
 });
 `,
   "src/db/migrations/notes/0001_notes.sql": `CREATE TABLE feature_notes (
   id text PRIMARY KEY,
-  -- dstack:multi-tenant
+  -- defect:multi-tenant
   org_id text NOT NULL REFERENCES auth.organisation(id) ON DELETE CASCADE,
-  -- dstack:end multi-tenant
+  -- defect:end multi-tenant
   body text NOT NULL
 );
 `,
@@ -54,7 +54,7 @@ export const notesAdd = defineAction({
 };
 
 const wrap = (indent: string, ...lines: string[]) =>
-  [`// dstack:feature notes`, ...lines, `// dstack:end notes`].map((line) => `${indent}${line}`).join("\n");
+  [`// defect:feature notes`, ...lines, `// defect:end notes`].map((line) => `${indent}${line}`).join("\n");
 
 /** Its part of the files it shares, with the line of an app that each region goes before. */
 const REGIONS = [
@@ -128,7 +128,7 @@ export function markNotes(app: string): void {
     for (const { before, text: region } of regions) {
       if (!text.includes(`\n${before}`) && !text.startsWith(before)) throw new Error(`${file} has no ${before}`);
       const indent = /^ */.exec(region)?.[0] ?? "";
-      text = text.replace(before, `${indent}// dstack:feature notes (off)\n${before}`);
+      text = text.replace(before, `${indent}// defect:feature notes (off)\n${before}`);
     }
     writeFileSync(path, text);
   }

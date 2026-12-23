@@ -275,10 +275,10 @@ export type RunRequest = {
    * the id of `CurrentActor`.
    */
   actorId: string | null;
-  // dstack:multi-tenant
+  // defect:multi-tenant
   /** The organisation the call acts in. Session actions need one. Checked by the surface, not the runner. */
   orgId: string | null;
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
   /** How the person proved who they are: by signing in to the app, or with a token given to another program. */
   credential?: "session" | "token";
   /** The secret from a link. Only for actions run by one. */

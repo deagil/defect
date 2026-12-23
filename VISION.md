@@ -1,8 +1,8 @@
 # Vision
 
-dstack takes the thought out of starting a backend. One command gives a new project everything that is boring but important, already done, done well, and done the same way every time.
+Defect takes the thought out of starting a backend. One command gives a new project everything that is boring but important, already done, done well, and done the same way every time.
 
-It is to backends what `shadcn create` is to a web app's shell. It does the job Supabase does on day one, without tying the app to a vendor: every dstack app runs anywhere there is Postgres.
+It is to backends what `shadcn create` is to a web app's shell. It does the job Supabase does on day one, without tying the app to a vendor: every Defect app runs anywhere there is Postgres.
 
 This document says why, and what belongs here. `docs/SPEC.md` says what a conforming app must guarantee. `AGENTS.md` is the operating manual.
 
@@ -12,7 +12,7 @@ Every serious project needs sign-in, roles and permissions, logging, background 
 
 ## The promise
 
-1. **Batteries included.** A new app starts with the parts every serious app needs. Common extras are one `dstack add` away. A part is not finished until a person can use it from start to finish: sign-in without a password reset is not sign-in.
+1. **Batteries included.** A new app starts with the parts every serious app needs. Common extras are one `defect add` away. A part is not finished until a person can use it from start to finish: sign-in without a password reset is not sign-in.
 2. **Define once.** A capability is one action. It becomes a typed HTTP API, an MCP tool, documentation and a typed client, with the same permission check and audit trail behind each.
 3. **Yours, on plain Postgres.** The code is copied into your project. No host, queue or object store is needed to start the API, and a feature that only works on one platform does not belong in the starter.
 4. **Safe for agents to change.** The owner does not read every line, so the repository has to earn that trust. The easy path is the correct one, and mistakes fail a check.
@@ -21,7 +21,7 @@ The fourth makes the first three last. It is not the goal by itself.
 
 ## What belongs
 
-Ask of any piece of work: **would the next project otherwise build this again, slightly differently?** If so, it belongs here. If only one kind of project needs it, it is a feature to add, or not dstack's job.
+Ask of any piece of work: **would the next project otherwise build this again, slightly differently?** If so, it belongs here. If only one kind of project needs it, it is a feature to add, or not Defect's job.
 
 When choosing what to do next, a missing battery comes before a better guardrail, and a guardrail that would have caught a real mistake comes before one that might.
 
@@ -46,7 +46,7 @@ Not planned: a hosted service, a visual database editor, or support for database
 
 ## How it is built
 
-**A thin framework of our own.** dstack owns the parts that were being rebuilt each time: the action definition, the runner that applies permissions, logging and safe repeats, and the step that turns actions into HTTP and MCP. Inside a handler, code is ordinary Effect and Drizzle. There is no private language to learn.
+**A thin framework of our own.** Defect owns the parts that were being rebuilt each time: the action definition, the runner that applies permissions, logging and safe repeats, and the step that turns actions into HTTP and MCP. Inside a handler, code is ordinary Effect and Drizzle. There is no private language to learn.
 
 **One backend, on Effect.** Effect puts a function's failures and needs in its type, so the compiler can tell an agent what it forgot. It also covers retries, timeouts, scheduling, tracing and workflows in one toolkit. The price is that some of its modules are still marked unstable, so versions are pinned and upgrades are deliberate. An earlier backend is kept on the `classic` branch.
 
@@ -72,7 +72,7 @@ This is how the fourth promise is kept.
 
 Lauren Tan (@poteto) ranks the places a correction can live. Layers 1–6 fail on their own. Layer 7 is prose, and it does nothing when an agent skips it. A rule belongs in the highest layer that can hold it.
 
-| Layer              | What dstack puts there                                                                                                            |
+| Layer              | What Defect puts there                                                                                                            |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Codebase shape  | One folder per job. Illegal imports fail. Dead paths are deleted so agents cannot copy them.                                      |
 | 2. Static analysis | Strict types, typed Oxlint, `no-floating-promises`, landmine rules, dependency-cruiser, knip, and Effect diagnostics.             |

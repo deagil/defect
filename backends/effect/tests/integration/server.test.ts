@@ -1,7 +1,7 @@
 import { request as httpRequest } from "node:http";
-// dstack:feature mcp
+// defect:feature mcp
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-// dstack:end mcp
+// defect:end mcp
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -90,22 +90,22 @@ describe("the running server", () => {
       const reader = await signUp(server.url);
       ({ authorization } = reader);
       await grantPermission(pool, reader.userId, "errors.read");
-      // dstack:single-tenant
+      // defect:single-tenant
       // await pool.query(
-      //   `INSERT INTO dstack.error_log (id, created_at, source, fingerprint, error_type, message)
+      //   `INSERT INTO defect.error_log (id, created_at, source, fingerprint, error_type, message)
       //    SELECT gen_random_uuid(), now(), 'action', 'paged-' || n, 'E', 'x' FROM generate_series(1, 3) AS n`,
       // );
-      // dstack:end single-tenant
-      // dstack:multi-tenant
+      // defect:end single-tenant
+      // defect:multi-tenant
       await pool.query(
-        `INSERT INTO dstack.error_log (id, org_id, created_at, source, fingerprint, error_type, message)
+        `INSERT INTO defect.error_log (id, org_id, created_at, source, fingerprint, error_type, message)
          SELECT gen_random_uuid(), $1, now(), 'action', 'paged-' || n, 'E', 'x' FROM generate_series(1, 3) AS n`,
         [`org-of-${reader.userId}`],
       );
-      // dstack:end multi-tenant
+      // defect:end multi-tenant
       inputs.second.cursor = Page.parse(await overHttp(inputs.first)).nextCursor ?? "";
     });
-    afterAll(() => pool.query("DELETE FROM dstack.error_log WHERE fingerprint LIKE 'paged-%'"));
+    afterAll(() => pool.query("DELETE FROM defect.error_log WHERE fingerprint LIKE 'paged-%'"));
 
     it("gives every row once over HTTP", async () => {
       const pages = [Page.parse(await overHttp(inputs.first)), Page.parse(await overHttp(inputs.second))];
@@ -122,7 +122,7 @@ describe("the running server", () => {
       expect(chat).toEqual({ status: 200, body: await overHttp(input) });
     });
 
-    // dstack:feature mcp
+    // defect:feature mcp
     it.each(["first", "second"] as const)("gives the same %s page over MCP", async (which) => {
       const client = new Client({ name: "test", version: "1.0.0" });
       const requestInit = { headers: { authorization } };
@@ -132,10 +132,10 @@ describe("the running server", () => {
       expect(result.content).toEqual([{ type: "text", text }]);
       await client.close();
     });
-    // dstack:end mcp
+    // defect:end mcp
   });
 
-  // dstack:feature mcp
+  // defect:feature mcp
   it("lists errors over MCP for users with errors.read", async () => {
     const reader = await signUp(server.url);
     await grantPermission(pool, reader.userId, "errors.read");
@@ -188,7 +188,7 @@ describe("the running server", () => {
     expect(refused.isError).toBe(true);
     expect(JSON.stringify(refused.content)).toContain("roles.save cannot be run over MCP");
     await client.close();
-    const saved = await pool.query("SELECT 1 FROM dstack.role WHERE name = $1", [role.name]);
+    const saved = await pool.query("SELECT 1 FROM defect.role WHERE name = $1", [role.name]);
     expect(saved.rowCount).toBe(0);
     const overHttp = await callAction(server.url, "roles.save", role, { authorization, "idempotency-key": "k" });
     expect(overHttp).toMatchObject({ status: 200, body: role });
@@ -196,7 +196,7 @@ describe("the running server", () => {
 
   it("tells an MCP client that has called too often, as an error result", async () => {
     const { userId, authorization } = await signUp(server.url);
-    await pool.query("INSERT INTO dstack.rate_limits (key, calls, created_at) VALUES ($1, 1000000, now())", [
+    await pool.query("INSERT INTO defect.rate_limits (key, calls, created_at) VALUES ($1, 1000000, now())", [
       `* person:${userId}`,
     ]);
     const client = new Client({ name: "test", version: "1.0.0" });
@@ -214,20 +214,20 @@ describe("the running server", () => {
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toMatch(/^Bearer resource_metadata=".+\/mcp"$/);
   });
-  // dstack:end mcp
+  // defect:end mcp
 
   it("serves the API description", async () => {
     const spec = await fetch(`${server.url}/openapi.json`);
     expect(await spec.text()).toContain("/api/v1/health");
   });
 
-  // dstack:feature docs
+  // defect:feature docs
   it("serves the docs page, with its script pinned and checked", async () => {
     const docs = await fetch(`${server.url}/docs`);
     expect(docs.status).toBe(200);
     expect(await docs.text()).toMatch(/@scalar\/api-reference@\d+\.\d+\.\d+\/[^"]+" integrity="sha384-/);
   });
-  // dstack:end docs
+  // defect:end docs
 
   it("refuses a body over 1 MB", async () => {
     const result = await post(`${server.url}/chat`, { action: "x".repeat(2 * 1024 * 1024) });
@@ -237,9 +237,9 @@ describe("the running server", () => {
   it.each([
     "/api/v1/users/someone/roles",
     "/chat",
-    // dstack:feature mcp
+    // defect:feature mcp
     "/mcp",
-    // dstack:end mcp
+    // defect:end mcp
     "/api/auth/sign-up/email",
   ])("refuses a chunked body over 1 MB sent to %s without a length", async (path) => {
     // Sends 64 KB chunks with no length until the server answers or closes, up to 4 MB.
@@ -348,7 +348,7 @@ describe("starting and stopping", () => {
     expect(withoutReader).toEqual([200, 200, 200, 200, 200]);
     const client = new pg.Client({ connectionString: database.url });
     await client.connect();
-    const { rows } = await client.query("SELECT message FROM dstack.error_log");
+    const { rows } = await client.query("SELECT message FROM defect.error_log");
     await client.end();
     expect(rows).toEqual([]);
   });

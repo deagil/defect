@@ -6,7 +6,7 @@ const server = process.env.API_URL ?? "http://localhost:3001";
 const passedOn = ["/api/:path*", "/mcp", "/oauth/:path*", "/.well-known/:path*", "/docs", "/openapi.json"];
 
 const config: NextConfig = {
-  transpilePackages: ["@dstack-app/server"],
+  transpilePackages: ["@defect-app/server"],
   rewrites: async () => passedOn.map((path) => ({ source: path, destination: `${server}${path}` })),
 };
 

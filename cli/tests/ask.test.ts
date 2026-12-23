@@ -9,7 +9,7 @@ import { after, before, describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { asCommand, ask, finish, type Given } from "../src/ask.js";
 import { bunVersionProblem } from "../src/bun-version.js";
-import { COMMAND, INSIDE_DSTACK, repoRoot, usualPlace } from "../src/place.js";
+import { COMMAND, INSIDE_DEFECT, repoRoot, usualPlace } from "../src/place.js";
 import { scaffold } from "../src/scaffold.js";
 
 const ENTER = "\r";
@@ -48,9 +48,9 @@ async function answer(given: Given, steps: [question: RegExp, ...keys: string[]]
 
 const read = (dir: string, file: string) => readFileSync(join(dir, file), "utf8");
 
-void describe("dstack new, step by step", () => {
+void describe("defect new, step by step", () => {
   const start = process.cwd();
-  const folder = mkdtempSync(join(tmpdir(), "dstack-ask-"));
+  const folder = mkdtempSync(join(tmpdir(), "defect-ask-"));
   before(() => {
     mkdirSync(join(folder, "taken"));
     process.chdir(folder);
@@ -135,14 +135,14 @@ void describe("dstack new, step by step", () => {
     assert.equal(later.result, null);
   });
 
-  void it("puts an app in this folder, and never inside dstack's own repository", async () => {
+  void it("puts an app in this folder, and never inside Defect's own repository", async () => {
     assert.equal(usualPlace("shop"), "shop");
     process.chdir(join(repoRoot, "cli"));
     try {
       assert.equal(usualPlace("shop"), join("../..", "shop"));
       const options = { name: "shop", dir: "shop", web: "none", runtime: "bun" } as const;
-      assert.throws(() => scaffold({ ...options, features: [] }), { message: INSIDE_DSTACK });
-      await assert.rejects(ask({ name: "shop", dir: "shop" }), { message: INSIDE_DSTACK });
+      assert.throws(() => scaffold({ ...options, features: [] }), { message: INSIDE_DEFECT });
+      await assert.rejects(ask({ name: "shop", dir: "shop" }), { message: INSIDE_DEFECT });
     } finally {
       process.chdir(folder);
     }

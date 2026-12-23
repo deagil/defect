@@ -1,18 +1,18 @@
 /**
  * A feature's part of a file it shares with others:
  *
- *   // dstack:feature mcp
+ *   // defect:feature mcp
  *   import { mcpRoutes } from "./surfaces/mcp.js";
- *   // dstack:end mcp
+ *   // defect:end mcp
  *
- * An app without the feature has `// dstack:feature mcp (off)` there instead. TypeScript files mark
+ * An app without the feature has `// defect:feature mcp (off)` there instead. TypeScript files mark
  * regions with //, and .env and YAML files with #.
  */
 const PREFIXES = ["//", "#"];
 const isLine = (line: string, text: string) => PREFIXES.some((prefix) => line.trim() === `${prefix} ${text}`);
-const startLine = (name: string) => `dstack:feature ${name}`;
-const endLine = (name: string) => `dstack:end ${name}`;
-const offLine = (name: string) => `dstack:feature ${name} (off)`;
+const startLine = (name: string) => `defect:feature ${name}`;
+const endLine = (name: string) => `defect:end ${name}`;
+const offLine = (name: string) => `defect:feature ${name} (off)`;
 
 type Block = { start: number; end: number };
 
@@ -55,7 +55,7 @@ export function switchOn(text: string, source: string, name: string, file: strin
   const markers = lines.flatMap((line, index) => (isLine(line, offLine(name)) ? [index] : []));
   if (markers.length !== regions.length) {
     throw new Error(
-      `${file} has ${markers.length} "${offLine(name)}" markers where dstack has ${regions.length} regions. ` +
+      `${file} has ${markers.length} "${offLine(name)}" markers where Defect has ${regions.length} regions. ` +
         "Put the markers back where the feature's code goes, then try again.",
     );
   }

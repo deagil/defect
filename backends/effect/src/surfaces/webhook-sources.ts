@@ -1,6 +1,6 @@
 import type { WebhookSource } from "./webhook-source.js";
 
-// dstack:multi-tenant
+// defect:multi-tenant
 /**
  * Webhooks this app accepts, by the name in `/webhooks/<name>`. For example:
  *
@@ -11,8 +11,8 @@ import type { WebhookSource } from "./webhook-source.js";
  *     orgId: (delivery) => BillingEvent.parse(delivery.input).metadata.orgId,
  *   },
  */
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // /**
 //  * Webhooks this app accepts, by the name in `/webhooks/<name>`. For example:
 //  *
@@ -22,5 +22,5 @@ import type { WebhookSource } from "./webhook-source.js";
 //  *     verify: hmacVerifier(() => process.env.BILLING_WEBHOOK_SECRET),
 //  *   },
 //  */
-// dstack:end single-tenant
+// defect:end single-tenant
 export const webhookSources: Record<string, WebhookSource> = {};

@@ -5,12 +5,12 @@ import { CurrentActor, Db } from "../core/context.js";
 import { Conflict, Forbidden, NotFound, notFound } from "../core/failures.js";
 import { permission } from "../core/record-access.js";
 import { invitation, role, rolePermission, user } from "../db/platform-schema.js";
-// dstack:feature email
+// defect:feature email
 import { Outbox } from "../core/outbox.js";
 import { organisation } from "../db/platform-schema.js";
 import { invitation as invitationEmail } from "../emails/templates.js";
 import { queueEmail } from "../workflows/send-email.workflow.js";
-// dstack:end email
+// defect:end email
 import { heldBy, notHeld } from "./roles.save.js";
 
 export const orgInvite = defineAction({
@@ -60,7 +60,7 @@ export const orgInvite = defineAction({
       inviterId: actor.id,
     });
     const invitationId = created?.id ?? "";
-    // dstack:feature email
+    // defect:feature email
     const [org] = yield* db.select({ name: organisation.name }).from(organisation);
     const [inviter] = yield* db.select({ name: user.name }).from(user).where(eq(user.id, actor.id));
     const { site } = yield* Outbox;
@@ -69,7 +69,7 @@ export const orgInvite = defineAction({
       to: email,
       ...invitationEmail({ site, id: invitationId, ...names }),
     });
-    // dstack:end email
+    // defect:end email
     return { invitationId, email, role: found.name };
   },
 });

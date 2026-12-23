@@ -17,7 +17,7 @@ export function editPackage(path: string, edit: (manifest: PackageJson) => void)
   writeJson(path, manifest);
 }
 
-/** In the order the formatter wants, so a package added by dstack leaves the file formatted. */
+/** In the order the formatter wants, so a package added by Defect leaves the file formatted. */
 export function sorted(record: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(record).toSorted(([a], [b]) => a.localeCompare(b)));
 }

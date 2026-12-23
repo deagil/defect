@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { Cause, Context, Data, Effect } from "effect";
-// dstack:feature workflows
+// defect:feature workflows
 import { Sharding } from "effect/cluster";
 import { WorkflowEngine } from "effect/workflow";
-// dstack:end workflows
+// defect:end workflows
 import { AppDb } from "../db/client.js";
 import {
   actionLog,
@@ -14,9 +14,9 @@ import {
   permissionGrants,
   rolePermission,
   userRole,
-  // dstack:feature workflows
+  // defect:feature workflows
   workflowRuns,
-  // dstack:end workflows
+  // defect:end workflows
 } from "../db/platform-schema.js";
 import { type ActionDef, type ActionRegistry, findAction, type Prepared, type RunRequest } from "./action.js";
 import { CurrentActor, CurrentLink, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
@@ -225,10 +225,10 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
 
   const changes: RecordChange[] = [];
   const events: { name: string; payload: unknown }[] = [];
-  // dstack:feature workflows
+  // defect:feature workflows
   const engine = yield* WorkflowEngine.WorkflowEngine;
   const runs: { runId: string; workflow: string }[] = [];
-  // dstack:end workflows
+  // defect:end workflows
   const raw = tx;
   const reach = yield* reachOf(raw, action, prepared.input, request);
   const db = trackWrites(limitRows(raw, reach), changes, secrets, writeGuard(raw, reach));
@@ -238,7 +238,7 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
         if (!action.events.includes(event)) throw new Error(`${action.name} does not declare the event ${event}`);
         events.push({ name: event, payload });
       }),
-    // dstack:feature workflows
+    // defect:feature workflows
     // The engine saves the request with this transaction's connection, and servers only pick up
     // saved requests. Nothing can start before the commit, or at all after a rollback.
     startWorkflow: (workflow, input) =>
@@ -248,7 +248,7 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
           runs.push({ runId, workflow: workflow.name });
         }),
       ),
-    // dstack:end workflows
+    // defect:end workflows
   });
   const value = yield* prepared.run(
     Context.mergeAll(callContext(request, raw, reach, key), Context.make(Db, db), effects),
@@ -279,7 +279,7 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
       })),
     );
   }
-  // dstack:feature workflows
+  // defect:feature workflows
   if (runs.length > 0) {
     // Steps of each run are logged as acting for the user this action was accountable to.
     yield* tx
@@ -294,7 +294,7 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
       )
       .onConflictDoNothing();
   }
-  // dstack:end workflows
+  // defect:end workflows
   yield* tx.insert(idempotencyKeys).values({
     actorId: actor,
     action: action.name,
@@ -334,12 +334,12 @@ const perform = Effect.fn("perform")(function* <R>(
   const writing = (tx: Executor) => runWrite(tx, action, prepared, request, key, startedAt, secrets);
   const work = writing;
   const value = yield* db.transaction(work);
-  // dstack:feature workflows
+  // defect:feature workflows
   // A workflow started in the transaction was announced before the commit, when it could not yet be
   // read. Ask again now. Runs owned by another server are found by its regular poll.
   const sharding = yield* Effect.serviceOption(Sharding.Sharding);
   if (sharding._tag === "Some") yield* sharding.value.pollStorage;
-  // dstack:end workflows
+  // defect:end workflows
   return value;
 });
 
@@ -381,8 +381,8 @@ export const runAction = <R>(actions: ActionRegistry<R>, name: string, rawInput:
     const startedAt = performance.now();
     const result = yield* run(actions, name, rawInput, request, startedAt);
     yield* Effect.annotateCurrentSpan({
-      "dstack.ok": result.ok,
-      ...(result.ok ? {} : { "dstack.error_code": result.error.code }),
+      "defect.ok": result.ok,
+      ...(result.ok ? {} : { "defect.error_code": result.error.code }),
     });
     const traceId = yield* currentTraceId;
     yield* Effect.sync(() =>
@@ -400,7 +400,7 @@ export const runAction = <R>(actions: ActionRegistry<R>, name: string, rawInput:
   }).pipe(
     Effect.annotateLogs({ action: name, requestId: request.requestId }),
     Effect.withSpan(`action ${name}`, {
-      attributes: { "dstack.action": name, "dstack.via": request.via, "dstack.request_id": request.requestId },
+      attributes: { "defect.action": name, "defect.via": request.via, "defect.request_id": request.requestId },
     }),
   );
 

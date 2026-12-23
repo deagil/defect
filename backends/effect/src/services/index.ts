@@ -1,7 +1,7 @@
 import { Layer } from "effect";
-// dstack:feature storage
+// defect:feature storage
 import { Files } from "./files.js";
-// dstack:end storage
+// defect:end storage
 
 /**
  * Every service of the app, merged into one layer. Add yours to the list, such as `Invoices.layer`. A
@@ -9,8 +9,8 @@ import { Files } from "./files.js";
  * they use is missing here.
  */
 export const ServicesLive = Layer.mergeAll(
-  // dstack:feature storage
+  // defect:feature storage
   Files.layer,
-  // dstack:end storage
+  // defect:end storage
   Layer.empty,
 );

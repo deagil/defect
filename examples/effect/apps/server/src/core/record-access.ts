@@ -162,7 +162,7 @@ export function defineAccess<T extends PgTable, const R extends Record<string, R
     can: <const P extends string>(ability: AbilityOf<R>, param: P): RecordAccess<P> => on(ability)(param),
     /**
      * For an action run from a secret link, without signing in. Get the record's id with
-     * `yield* CurrentLink`. The secret comes in the `x-dstack-link` header, so it is in no URL and no log.
+     * `yield* CurrentLink`. The secret comes in the `x-defect-link` header, so it is in no URL and no log.
      */
     byLink: (ability: AbilityOf<R> | "view" | "edit"): LinkAccess => {
       if (!link) throw new Error(`${name}: byLink needs the \`link\` option`);

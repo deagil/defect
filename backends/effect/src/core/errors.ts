@@ -12,10 +12,10 @@ export type ErrorReport = {
   sourceRef?: string | null | undefined;
   requestId?: string | null | undefined;
   traceId?: string | null | undefined;
-  // dstack:multi-tenant
+  // defect:multi-tenant
   /** Whose error it was. Without one, only operators with database access see it. */
   orgId?: string | null | undefined;
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
   error: unknown;
   /** Extra detail, such as a vendor status code. Never an action's input: link with requestId. */
   context?: Record<string, unknown>;
@@ -26,7 +26,7 @@ export type ErrorReport = {
 let target: pg.Pool | undefined;
 
 /**
- * Sends error reports to `dstack.error_log` through this pool, outside any transaction, so a
+ * Sends error reports to `defect.error_log` through this pool, outside any transaction, so a
  * rollback keeps them. Without it, and whenever the insert fails, they are only logged.
  * @public The server calls this at boot, and tests that read the error log call it too.
  */
@@ -61,7 +61,7 @@ function scrub(text: string, secrets: readonly string[]): string {
   return clean;
 }
 
-/** Records an error in `dstack.error_log` and the JSON log. Never throws. */
+/** Records an error in `defect.error_log` and the JSON log. Never throws. */
 export async function reportError(report: ErrorReport): Promise<void> {
   // Short values would match too much unrelated text, and cannot be told apart from it anyway.
   // Longest first, so a value that contains another is replaced whole.
@@ -92,9 +92,9 @@ export async function reportError(report: ErrorReport): Promise<void> {
     const row = {
       id: randomUUID(),
       created_at: new Date(),
-      // dstack:multi-tenant
+      // defect:multi-tenant
       org_id: report.orgId ?? null,
-      // dstack:end multi-tenant
+      // defect:end multi-tenant
       source: report.source,
       source_ref: report.sourceRef ?? null,
       request_id: report.requestId ?? null,
@@ -107,7 +107,7 @@ export async function reportError(report: ErrorReport): Promise<void> {
     };
     const slots = Object.keys(row).map((_, index) => `$${index + 1}`);
     await target.query(
-      `INSERT INTO dstack.error_log (${Object.keys(row).join(", ")}) VALUES (${slots.join(", ")})`,
+      `INSERT INTO defect.error_log (${Object.keys(row).join(", ")}) VALUES (${slots.join(", ")})`,
       Object.values(row),
     );
   } catch (cause) {

@@ -3,18 +3,18 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { expect } from "vitest";
 import { Sight } from "../../src/core/context.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { scopeToOrg } from "../../src/core/tenancy.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { AppDb } from "../../src/db/client.js";
 
-// dstack:multi-tenant
+// defect:multi-tenant
 // Everyone who sees a record sees which organisation it is in.
 const identity = ["orgId"];
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // const identity: string[] = [];
-// dstack:end single-tenant
+// defect:end single-tenant
 
 type Row = Record<string, unknown>;
 type Selecting = { table: PgTable; select: () => Effect.Effect<Row[], EffectDrizzleQueryError, Sight> };
@@ -32,14 +32,14 @@ export const compareAccess = Effect.fn("compareAccess")(function* (
   expected: (person: string) => Record<string, readonly string[]>,
 ) {
   for (const id of people) {
-    // dstack:multi-tenant
+    // defect:multi-tenant
     const asker = { id, grants: undefined, orgId: "org" };
     const raw = scopeToOrg(yield* AppDb, "org");
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // const asker = { id, grants: undefined };
     // const raw = yield* AppDb;
-    // dstack:end single-tenant
+    // defect:end single-tenant
     const sight = Context.make(Sight, { raw, reach: { asker, everyRow: [] } });
     const rows = yield* access.select().pipe(Effect.provideContext(sight));
     const seen = Object.fromEntries(rows.map((row) => [String(row.id), Object.keys(row).toSorted()]));

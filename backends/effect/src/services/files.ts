@@ -17,12 +17,12 @@ const UPLOAD_HOURS = 24;
 export const ABANDONED_HOURS = UPLOAD_HOURS + 1;
 
 /** Where a file is in the bucket. */
-// dstack:multi-tenant
+// defect:multi-tenant
 export const objectKey = ({ orgId, id }: Pick<StoredFile, "id" | "orgId">): string => `${orgId}/${id}`;
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // export const objectKey = ({ id }: Pick<StoredFile, "id">): string => id;
-// dstack:end single-tenant
+// defect:end single-tenant
 
 /** Saved under the file's own name, and never opened as a page. */
 const attachment = (name: string) =>
@@ -75,7 +75,7 @@ export class Files extends Context.Service<
       id: string,
     ) => Effect.Effect<{ fileId: string; key: string }, NotFound | Forbidden | EffectDrizzleQueryError, Db>;
   }
->()("dstack/Files") {
+>()("defect/Files") {
   static readonly layer = Layer.sync(Files, () => {
     const create = Effect.fn("Files.create")(function* (file: NewFile) {
       const { maxFileMb } = yield* storageSettings;

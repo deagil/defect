@@ -4,9 +4,9 @@ import { actions } from "../actions/index.js";
 import { findAction } from "../core/action.js";
 import { err } from "../core/result.js";
 import { runAction } from "../core/runner.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { callerOrg } from "./actor.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 import { sendResult } from "./respond.js";
 
@@ -31,9 +31,9 @@ export function chatRoutes(options: ActorOptions) {
       const actorId = yield* Effect.promise(() => resolveActor(headers, options));
       const result = yield* runAction(actions, message.value.action, message.value.input ?? {}, {
         actorId,
-        // dstack:multi-tenant
+        // defect:multi-tenant
         orgId: yield* Effect.promise(() => callerOrg(headers, actorId, options)),
-        // dstack:end multi-tenant
+        // defect:end multi-tenant
         requestId: crypto.randomUUID(),
         idempotencyKey: headers.get("idempotency-key"),
         credential: "session",

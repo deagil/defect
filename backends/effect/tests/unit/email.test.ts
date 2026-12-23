@@ -28,7 +28,7 @@ function send(settings: Record<string, string>, reply: () => Response) {
 
 describe("where email goes", () => {
   it("is Resend, under a key made from the email's id", async () => {
-    const { requests, sent } = send({ ...resend, DSTACK_ENV: "development", MAILPIT_URL: "http://m" }, () =>
+    const { requests, sent } = send({ ...resend, DEFECT_ENV: "development", MAILPIT_URL: "http://m" }, () =>
       Response.json({ id: "em_1" }),
     );
     expect(await Effect.runPromise(sent)).toEqual({ id: "em_1" });
@@ -42,7 +42,7 @@ describe("where email goes", () => {
   });
 
   it("is Mailpit in development", async () => {
-    const { requests, sent } = send({ DSTACK_ENV: "development", MAILPIT_URL: "http://m/", RESEND_API_KEY: "" }, () =>
+    const { requests, sent } = send({ DEFECT_ENV: "development", MAILPIT_URL: "http://m/", RESEND_API_KEY: "" }, () =>
       Response.json({ ID: "1" }),
     );
     expect(await Effect.runPromise(sent)).toEqual({ id: "1" });
@@ -52,7 +52,7 @@ describe("where email goes", () => {
   });
 
   it("is the log in development without Mailpit", async () => {
-    const { requests, sent } = send({ DSTACK_ENV: "development" }, () => Response.json({}));
+    const { requests, sent } = send({ DEFECT_ENV: "development" }, () => Response.json({}));
     expect(await Effect.runPromise(sent)).toEqual({ id: "invoice:1:reminder" });
     expect(requests).toEqual([]);
   });

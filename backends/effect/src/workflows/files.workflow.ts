@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { orgIds } from "../core/workflow.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { actionStep, defineWorkflow, step } from "../core/workflow.js";
 import { Storage } from "../integrations/storage.js";
 
@@ -38,16 +38,16 @@ export const fileCleanup = defineWorkflow({
   schedule: { cron: "40 3 * * *", input: (scheduledAt) => ({ due: scheduledAt.toISOString() }) },
   handler: function* () {
     const success = Schema.Struct({ files: Schema.Array(Leftover) });
-    // dstack:multi-tenant
+    // defect:multi-tenant
     for (const orgId of yield* orgIds) {
       const leftovers = actionStep({ name: "files.leftovers", input: {}, success, orgId });
       const { files } = yield* leftovers.pipe(Effect.orDie);
       for (const { fileId, key } of files) yield* removeFile(key, { ...forget(fileId), orgId });
     }
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // const { files } = yield* actionStep({ name: "files.leftovers", input: {}, success }).pipe(Effect.orDie);
     // for (const { fileId, key } of files) yield* removeFile(key, forget(fileId));
-    // dstack:end single-tenant
+    // defect:end single-tenant
   },
 });

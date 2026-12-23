@@ -10,9 +10,9 @@ import { createAuth } from "../../src/auth.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import { httpRoutes } from "../../src/surfaces/http.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { addOrg } from "../support/access.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 
 const Status = Schema.Literals(["open", "paid"]);
@@ -105,7 +105,7 @@ const byHand = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(HttpServer.layerServices),
 );
 
-const payer = () => ({ "x-dstack-actor": "payer", "idempotency-key": crypto.randomUUID() });
+const payer = () => ({ "x-defect-actor": "payer", "idempotency-key": crypto.randomUUID() });
 
 describe("routes made from actions", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
@@ -116,9 +116,9 @@ describe("routes made from actions", () => {
       auth,
       testAuth: true,
       actions,
-      // dstack:multi-tenant
+      // defect:multi-tenant
       pool,
-      // dstack:end multi-tenant
+      // defect:end multi-tenant
     };
     return HttpRouter.toWebHandler(
       httpRoutes(options).pipe(
@@ -148,16 +148,16 @@ describe("routes made from actions", () => {
       `INSERT INTO auth."user" (id, name, email, email_verified, created_at, updated_at)
        VALUES ('payer', 'payer', 'payer@example.com', true, now(), now())`,
     );
-    await pool.query("INSERT INTO dstack.permission VALUES ('bills.pay')");
-    // dstack:multi-tenant
+    await pool.query("INSERT INTO defect.permission VALUES ('bills.pay')");
+    // defect:multi-tenant
     await addOrg(pool, "org", ["payer"]);
     await pool.query(
-      "INSERT INTO dstack.permission_grants (org_id, actor_id, permission) VALUES ('org', 'payer', 'bills.pay')",
+      "INSERT INTO defect.permission_grants (org_id, actor_id, permission) VALUES ('org', 'payer', 'bills.pay')",
     );
-    // dstack:end multi-tenant
-    // dstack:single-tenant
-    // await pool.query("INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('payer', 'bills.pay')");
-    // dstack:end single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
+    // await pool.query("INSERT INTO defect.permission_grants (actor_id, permission) VALUES ('payer', 'bills.pay')");
+    // defect:end single-tenant
     made = serve();
   });
   afterAll(async () => {
@@ -220,11 +220,11 @@ describe("routes made from actions", () => {
 
   it("asks for a sign-in, a permission and an idempotency key", async () => {
     expect(await send("POST", "/bills/b1/pay", { "idempotency-key": "k" }, "{broken")).toMatchObject({ status: 401 });
-    expect(await send("POST", "/bills/b1/pay", { "x-dstack-actor": "payer" })).toMatchObject({
+    expect(await send("POST", "/bills/b1/pay", { "x-defect-actor": "payer" })).toMatchObject({
       status: 400,
       body: { error: { code: "idempotency_required" } },
     });
-    await pool.query("DELETE FROM dstack.permission_grants");
+    await pool.query("DELETE FROM defect.permission_grants");
     expect(await send("POST", "/bills/b1/pay", payer())).toMatchObject({ status: 403 });
   });
 

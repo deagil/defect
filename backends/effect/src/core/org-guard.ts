@@ -6,14 +6,14 @@ import { log } from "./log.js";
  * query (`tenancy.ts`). If something gets past that, such as raw SQL in a handler, these policies
  * still keep other organisations' rows out of an action.
  *
- * Each action's transaction runs as the role `dstack_org`, which row policies apply to. The rest of
+ * Each action's transaction runs as the role `defect_org`, which row policies apply to. The rest of
  * the server runs as the database's own user, which owns the tables and is not limited: migrations,
  * sign-in, workflows and cleanup.
  *
  * Runs when the server starts, so a new table is covered on the next start.
  */
 
-const ROLE = "dstack_org";
+const ROLE = "defect_org";
 
 // Several servers, or several databases of one Postgres, may start together. Roles are shared.
 const CREATE_ROLE = `
@@ -44,7 +44,7 @@ const GRANTS = `
   ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${ROLE};
   ALTER DEFAULT PRIVILEGES GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO ${ROLE}`;
 
-// dstack's and better-auth's own tables are left out: some of their rows belong to no organisation.
+// Defect's and better-auth's own tables are left out: some of their rows belong to no organisation.
 const POLICIES = `
   DO $$
   DECLARE found record;
@@ -54,12 +54,12 @@ const POLICIES = `
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped
-       WHERE c.relkind IN ('r', 'p') AND n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema', 'auth', 'dstack')
+       WHERE c.relkind IN ('r', 'p') AND n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema', 'auth', 'defect')
     LOOP
       IF NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = found.oid AND polname = '${ROLE}') THEN
         EXECUTE format(
-          'CREATE POLICY ${ROLE} ON %s TO ${ROLE} USING (org_id::text = current_setting(''dstack.org_id'', true)) '
-          'WITH CHECK (org_id::text = current_setting(''dstack.org_id'', true))', found.name);
+          'CREATE POLICY ${ROLE} ON %s TO ${ROLE} USING (org_id::text = current_setting(''defect.org_id'', true)) '
+          'WITH CHECK (org_id::text = current_setting(''defect.org_id'', true))', found.name);
       END IF;
       IF NOT found.relrowsecurity THEN
         EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', found.name);
@@ -69,9 +69,9 @@ const POLICIES = `
 
 // Until this runs, the function made by the first migration only notes the organisation.
 const ENTER_ORG = `
-  CREATE OR REPLACE FUNCTION dstack.enter_org(org text) RETURNS void LANGUAGE plpgsql AS $$
+  CREATE OR REPLACE FUNCTION defect.enter_org(org text) RETURNS void LANGUAGE plpgsql AS $$
   BEGIN
-    PERFORM set_config('dstack.org_id', coalesce(org, ''), true);
+    PERFORM set_config('defect.org_id', coalesce(org, ''), true);
     PERFORM set_config('role', '${ROLE}', true);
   END $$`;
 
@@ -88,7 +88,7 @@ export async function guardOrganisations(pool: pg.Pool): Promise<boolean> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('dstack_org_guard', 0))");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('defect_org_guard', 0))");
     for (const statement of [CREATE_ROLE, GRANTS, POLICIES, ENTER_ORG]) await client.query(statement);
     await client.query("COMMIT");
     return true;

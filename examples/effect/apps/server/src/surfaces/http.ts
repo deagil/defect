@@ -8,9 +8,9 @@ import { err } from "../core/result.js";
 import { inUrl, parseRoute } from "../core/route.js";
 import { runAction } from "../core/runner.js";
 import openapi from "../generated/openapi.json" with { type: "json" };
-// dstack:feature docs
+// defect:feature docs
 import { docsHtml } from "./docs-page.js";
-// dstack:end docs
+// defect:end docs
 import { type ActorOptions, callerDetails, resolveActor } from "./actor.js";
 import { fromLimitedWebHandler, isBodyTooLarge, tooLarge } from "./body-limit.js";
 import { sendResult } from "./respond.js";
@@ -60,7 +60,7 @@ const answer = <R>(options: ActorOptions, actions: ActionRegistry<R>) =>
       requestId: headers.get("x-request-id") ?? crypto.randomUUID(),
       idempotencyKey: headers.get("idempotency-key"),
       credential: "session",
-      linkSecret: headers.get("x-dstack-link"),
+      linkSecret: headers.get("x-defect-link"),
       via: "http",
       ...callerDetails(headers),
     });
@@ -76,9 +76,9 @@ export function httpRoutes<R>(options: ActorOptions & { actions: ActionRegistry<
       fromLimitedWebHandler((request) => options.auth.handler(request)),
     ),
     HttpRouter.add("GET", "/openapi.json", HttpServerResponse.jsonUnsafe(openapi)),
-    // dstack:feature docs
+    // defect:feature docs
     HttpRouter.add("GET", "/docs", HttpServerResponse.text(docsHtml, { contentType: "text/html" })),
-    // dstack:end docs
+    // defect:end docs
     actionRoutes(Object.values(actions), answer(options, actions)),
     HttpRouter.add("*", "/*", sendResult(err("not_found", "No such route"))),
   );

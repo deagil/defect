@@ -3,10 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actions } from "../../src/actions/index.js";
 import { declaredPermissions, giveRole, syncAccess } from "../../src/core/access.js";
 import { roles } from "../../src/roles.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { addOrg } from "../support/access.js";
 import { post } from "../support/server.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 import { bootServer, callAction, type RunningServer, signUp } from "../support/server.js";
 
@@ -19,9 +19,9 @@ describe("roles", () => {
   let pool: pg.Pool;
   let admin: Person;
   let calls = 0;
-  // dstack:multi-tenant
+  // defect:multi-tenant
   let orgId = "";
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 
   /** Runs an action as the person, with a fresh idempotency key. */
   const act = (person: Person, name: string, input: object) => {
@@ -32,28 +32,28 @@ describe("roles", () => {
     });
   };
 
-  // dstack:single-tenant
+  // defect:single-tenant
   // const newcomer = () => signUp(server.url);
-  // dstack:end single-tenant
-  // dstack:multi-tenant
+  // defect:end single-tenant
+  // defect:multi-tenant
   /** Someone who has signed up and joined the organisation, and holds no role in it. */
   const newcomer = async () => {
     const person = await signUp(server.url);
     await addOrg(pool, orgId, [person.userId]);
     return person;
   };
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 
   beforeAll(async () => {
     database = await temporaryDatabase();
     server = await bootServer({ DATABASE_URL: database.url });
     pool = new pg.Pool({ connectionString: database.url });
     admin = await signUp(server.url);
-    // dstack:single-tenant
+    // defect:single-tenant
     // // As ADMIN_EMAIL does when the server starts.
     // await syncAccess(pool, { permissions, roles, adminEmail: admin.email.toUpperCase() });
-    // dstack:end single-tenant
-    // dstack:multi-tenant
+    // defect:end single-tenant
+    // defect:multi-tenant
     await post(
       `${server.url}/api/auth/organization/create`,
       { name: "Acme", slug: "acme" },
@@ -61,7 +61,7 @@ describe("roles", () => {
     );
     const { rows } = await pool.query<{ id: string }>("SELECT id FROM auth.organisation");
     orgId = rows[0]?.id ?? "";
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
   }, 60_000);
   afterAll(async () => {
     await pool.end();
@@ -96,16 +96,16 @@ describe("roles", () => {
     expect((await act(support, "errors.list", {})).status).toBe(200);
 
     const changes = await pool.query<{ record_table: string; op: string; action: string }>(
-      `SELECT c.record_table, c.op, a.action FROM dstack.change_log c
-         JOIN dstack.action_log a ON a.id = c.action_log_id
+      `SELECT c.record_table, c.op, a.action FROM defect.change_log c
+         JOIN defect.action_log a ON a.id = c.action_log_id
         WHERE a.actor_id = $1 ORDER BY c.created_at, c.record_table`,
       [admin.userId],
     );
     expect(changes.rows).toEqual(
       expect.arrayContaining([
-        { record_table: "dstack.role", op: "insert", action: "roles.save" },
-        { record_table: "dstack.role_permission", op: "insert", action: "roles.save" },
-        { record_table: "dstack.user_role", op: "insert", action: "roles.assign" },
+        { record_table: "defect.role", op: "insert", action: "roles.save" },
+        { record_table: "defect.role_permission", op: "insert", action: "roles.save" },
+        { record_table: "defect.user_role", op: "insert", action: "roles.assign" },
       ]),
     );
 
@@ -143,19 +143,19 @@ describe("roles", () => {
 
   it("gives a role from the grant script's helper", async () => {
     const person = await newcomer();
-    // dstack:multi-tenant
+    // defect:multi-tenant
     expect(await giveRole(pool, person.email, "auditor", "acme")).toBe(person.userId);
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // expect(await giveRole(pool, person.email, "auditor")).toBe(person.userId);
-    // dstack:end single-tenant
+    // defect:end single-tenant
     expect((await act(person, "errors.list", {})).status).toBe(200);
-    // dstack:multi-tenant
+    // defect:multi-tenant
     await expect(giveRole(pool, "nobody@example.com", "auditor", "acme")).rejects.toThrow(/nobody@example.com/);
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // await expect(giveRole(pool, "nobody@example.com", "auditor")).rejects.toThrow(/nobody@example.com/);
-    // dstack:end single-tenant
+    // defect:end single-tenant
   });
 
   it("stops the deploy when the code drops a permission a role still holds", async () => {
@@ -165,7 +165,7 @@ describe("roles", () => {
       /errors\.read: role auditor[\s\S]*errors\.read: role reader/,
     );
     // Nothing changed: the transaction rolled back.
-    const still = await pool.query("SELECT 1 FROM dstack.permission WHERE name = 'errors.read'");
+    const still = await pool.query("SELECT 1 FROM defect.permission WHERE name = 'errors.read'");
     expect(still.rows).toHaveLength(1);
 
     // A permission only the managed admin role holds simply goes, and comes back with the code.

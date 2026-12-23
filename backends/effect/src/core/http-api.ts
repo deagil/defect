@@ -26,7 +26,7 @@ const common = [...new Set(Object.values(errorStatus))].map((status) =>
 );
 
 /** Says in the usual shape what was wrong with a URL or a header. The body is read by the surface. */
-class BadRequest extends HttpApiMiddleware.Service<BadRequest>()("dstack/BadRequest", {
+class BadRequest extends HttpApiMiddleware.Service<BadRequest>()("defect/BadRequest", {
   error: failure(Schema.Literals(["invalid_input", "idempotency_required"]), 400),
 }) {}
 

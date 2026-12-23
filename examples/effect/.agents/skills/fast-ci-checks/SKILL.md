@@ -1,6 +1,6 @@
 ---
 name: fast-ci-checks
-description: Run and repair the dstack quality:fast and quality:full gates without weakening checks.
+description: Run and repair the Defect quality:fast and quality:full gates without weakening checks.
 ---
 
 # Fast CI checks
@@ -24,7 +24,7 @@ Both run `checks/scripts/quality.ts`, which prints the output of each check that
 6. `unit tests`, on a workflow history: a run in progress would break. Leave the workflow as it was, and make the change in a copy under a new name. Do not edit the history.
 7. `unused code`: delete it, or use it.
 8. `primitives`: move a vendor call or SDK use into `run` of a `defineIntegration` method, or a route into a surface in `surfaces/`. The message names the line.
-9. `locked checks`: a file in `checks/` was edited. Undo it and fix the code the check flagged. Never run `dstack lock` to make this pass.
+9. `locked checks`: a file in `checks/` was edited. Undo it and fix the code the check flagged. Never run `defect lock` to make this pass.
 
 ## Do not
 

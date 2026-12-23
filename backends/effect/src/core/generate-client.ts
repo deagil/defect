@@ -137,14 +137,14 @@ function toRequest(route: string, input: Record<string, unknown>): { method: str
 export function createClient(
   baseUrl: string,
   getHeaders?: () => Record<string, string>,
-  describeClient: () => string = () => "dstack-client",
+  describeClient: () => string = () => "defect-client",
 ) {
   return {
     async call<K extends keyof Actions>(name: K, ...args: Arguments<K>): Promise<ResultOf<K>> {
       const [input, idempotencyKey] = args;
       const headers: Record<string, string> = {
         "content-type": "application/json",
-        "x-dstack-client": describeClient(),
+        "x-defect-client": describeClient(),
         ...getHeaders?.(),
       };
       if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;

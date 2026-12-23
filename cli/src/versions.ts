@@ -26,8 +26,8 @@ export function mustGit(args: string[], options: Parameters<typeof git>[1] = {})
 }
 
 /**
- * The commit this copy of dstack is from, which is its version. npx keeps it in the lockfile next to what it
- * downloaded. Undefined if dstack was installed some other way.
+ * The commit this copy of Defect is from, which is its version. npx keeps it in the lockfile next to what it
+ * downloaded. Undefined if Defect was installed some other way.
  */
 export function currentVersion(): string | undefined {
   if (existsSync(join(repoRoot, ".git"))) return mustGit(["rev-parse", "HEAD"], { cwd: repoRoot });
@@ -36,12 +36,12 @@ export function currentVersion(): string | undefined {
   const { packages = {} }: { packages?: Record<string, { resolved?: string }> } = JSON.parse(
     readFileSync(lock, "utf8"),
   );
-  return /#([0-9a-f]{40})$/.exec(packages["node_modules/dstack-repo"]?.resolved ?? "")?.[1];
+  return /#([0-9a-f]{40})$/.exec(packages["node_modules/defect-repo"]?.resolved ?? "")?.[1];
 }
 
 export const short = (version: string): string => version.slice(0, 7);
 
-/** dstack's history, as the folder git keeps it in: this copy's own, or one downloaded into `work`. */
+/** Defect's history, as the folder git keeps it in: this copy's own, or one downloaded into `work`. */
 export function history(work: string): string {
   if (existsSync(join(repoRoot, ".git"))) return mustGit(["rev-parse", "--absolute-git-dir"], { cwd: repoRoot });
   const target = join(work, "history.git");
@@ -52,7 +52,7 @@ export function history(work: string): string {
 /** The full commit for what someone typed or an app recorded. */
 export function findVersion(gitDir: string, version: string): string {
   const { ok, out } = git(["--git-dir", gitDir, "rev-parse", "--verify", "--quiet", `${version}^{commit}`]);
-  if (!ok) throw new Error(`dstack has no version ${version}. Give the commit the app was made from with --from`);
+  if (!ok) throw new Error(`defect has no version ${version}. Give the commit the app was made from with --from`);
   return out.trim();
 }
 
@@ -79,7 +79,7 @@ function run(command: string, args: string[], cwd: string): string {
 }
 
 /**
- * Gets a past version of dstack ready to run, and returns its program. It builds it from the history and not
+ * Gets a past version of Defect ready to run, and returns its program. It builds it from the history and not
  * through npx, because versions from before npx worked have to run too.
  */
 function prepare(gitDir: string, version: string, work: string): string {
@@ -106,7 +106,7 @@ function prepare(gitDir: string, version: string, work: string): string {
   return program;
 }
 
-/** Makes an app with a past version of dstack, leaving out features that version did not have. */
+/** Makes an app with a past version of Defect, leaving out features that version did not have. */
 export function makeWith(gitDir: string, version: string, options: NewOptions, work: string): void {
   const program = prepare(gitDir, version, work);
   const known = [...run(process.execPath, [program, "features"], work).matchAll(/^[* ] ([a-z][a-z0-9-]*) /gm)]

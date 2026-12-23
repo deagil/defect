@@ -9,7 +9,7 @@ import { hasPlace, switchOff, switchOn } from "./regions.js";
 import { applyTenancy, resolveTenancy } from "./tenancy.js";
 
 /** The app's record of how it was made and which features it has. */
-export const MANIFEST = "dstack.json";
+export const MANIFEST = "defect.json";
 
 // Imports that would break ----------------------------------------------------------------------
 
@@ -49,11 +49,11 @@ function danglingImports(app: string, feature: Feature, removed: Set<string>): s
 
 export function readManifest(app: string): AppManifest {
   const path = join(app, MANIFEST);
-  if (!existsSync(path)) throw new Error(`${app} has no ${MANIFEST}. Run this from an app made with dstack new.`);
+  if (!existsSync(path)) throw new Error(`${app} has no ${MANIFEST}. Run this from an app made with defect new.`);
   const manifest: AppManifest & { backend?: string } = JSON.parse(readFileSync(path, "utf8"));
   // Apps made before Effect became the only backend name theirs. Effect's files would break a classic one.
   if (manifest.backend === "classic") {
-    throw new Error(`${app} uses the classic backend. Run dstack from the classic branch of its repository instead.`);
+    throw new Error(`${app} uses the classic backend. Run Defect from the classic branch of its repository instead.`);
   }
   return manifest;
 }
@@ -116,7 +116,7 @@ const changesActions = (feature: Feature, context: Context): boolean =>
     /^apps\/server\/src\/(actions|access)\//.test(to),
   );
 
-/** Whether generated/, as dstack hands it out, is wrong for an app with these features. See scripts/generate.ts. */
+/** Whether generated/, as Defect hands it out, is wrong for an app with these features. See scripts/generate.ts. */
 export function needsGenerate(context: Context, names: string[]): boolean {
   return features.some(
     (feature) => names.includes(feature.name) !== feature.onByDefault && changesActions(feature, context),
@@ -170,7 +170,7 @@ function fillRegions(feature: Feature, context: Context, missing: Feature[]): vo
     const text = readFileSync(target, "utf8");
     const from = "text" in source ? source.text : readFileSync(join(repoRoot, source.from), "utf8");
     const part = resolveTenancy(from, manifest.multiTenant ?? false, to);
-    // An app older than the feature has no marker for it. In the files dstack writes, the place is known.
+    // An app older than the feature has no marker for it. In the files Defect writes, the place is known.
     if (to === ENV_FILE && !hasPlace(text, feature.name)) {
       writeFileSync(target, `${text}${text.endsWith("\n") ? "" : "\n"}${part}`);
     } else if (to === SERVICES_FILE && !hasPlace(text, feature.name)) {

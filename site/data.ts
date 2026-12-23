@@ -30,9 +30,9 @@ function regenerates(name: string, multiTenant: boolean): boolean {
   return specIsStale({ name: "app", dir: "app", web: "none", runtime: "bun", multiTenant, features: switched });
 }
 
-/** Everything the page shows that dstack or shadcn decides, so that a change there reaches the page by itself. */
+/** Everything the page shows that Defect or shadcn decides, so that a change there reaches the page by itself. */
 export const data = {
-  product: "dstack",
+  product: "Defect",
   command: COMMAND,
   features: features
     .filter((feature) => feature.name !== "web")

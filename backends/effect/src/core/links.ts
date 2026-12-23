@@ -127,9 +127,9 @@ export type Asker = {
   grants: readonly string[] | undefined;
   /** The record whose secret link they came with. */
   link?: { table: string; id: string } | undefined;
-  // dstack:multi-tenant
+  // defect:multi-tenant
   orgId: string | null;
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 };
 
 const never = sql`false`;
@@ -153,17 +153,17 @@ export const matches = (table: PgTable, where: object): SQL | undefined =>
     }),
   );
 
-// dstack:multi-tenant
+// defect:multi-tenant
 /** Every step stays in the caller's organisation. */
 const inOrg = (table: PgTable, asker: Asker): SQL | undefined => {
   if (!("orgId" in getTableColumns(table))) return undefined;
   return asker.orgId === null ? never : eq(columnOf(table, "orgId"), asker.orgId);
 };
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // /** Nothing to limit: the app serves everyone from one set of rows. */
 // const inOrg = (_table: PgTable, _asker: Asker): SQL | undefined => undefined;
-// dstack:end single-tenant
+// defect:end single-tenant
 
 /** Hands out names, so that a table can appear twice in one path. */
 type Names = () => string;

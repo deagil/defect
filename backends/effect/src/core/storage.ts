@@ -6,7 +6,7 @@ const DEVELOPMENT = { url: "http://localhost:9100/files", region: "auto", keyId:
 
 /** Has a default in development only. Elsewhere the server does not start without a value. */
 const setting = <T>(config: Config.Config<T>, inDevelopment: T) =>
-  Config.String("DSTACK_ENV").pipe(
+  Config.String("DEFECT_ENV").pipe(
     Config.withDefault(""),
     Config.flatMap((env) => (env === "development" ? config.pipe(Config.withDefault(inDevelopment)) : config)),
   );

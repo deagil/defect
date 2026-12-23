@@ -12,19 +12,19 @@ import { runAction } from "../../src/core/runner.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
 import { migrate } from "../../src/db/migrate.js";
 import { user } from "../../src/db/platform-schema.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { addOrg } from "../support/access.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 
 const id = () => text("id").primaryKey();
 const person = (name: string) => text(name).references(() => user.id);
-// dstack:multi-tenant
+// defect:multi-tenant
 const org = { orgId: text("org_id").notNull().default("org") };
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // const org = {};
-// dstack:end single-tenant
+// defect:end single-tenant
 
 const company = pgTable("company", {
   id: id(),
@@ -162,9 +162,9 @@ describe("access rules", () => {
     runtime.runPromise(
       runAction(actions, name, input, {
         actorId,
-        // dstack:multi-tenant
+        // defect:multi-tenant
         orgId: "org",
-        // dstack:end multi-tenant
+        // defect:end multi-tenant
         requestId: "r",
         idempotencyKey: crypto.randomUUID(),
         via: "http",
@@ -187,32 +187,32 @@ describe("access rules", () => {
       CREATE TABLE pairing (id text PRIMARY KEY, mentor_id text, booked_by_id text, company_id text, ended_at timestamp);
       CREATE TABLE note (id text PRIMARY KEY, company_id text, author_id text);
     `);
-    // dstack:multi-tenant
+    // defect:multi-tenant
     await addOrg(pool, "org", people);
     await addOrg(pool, "other", ["mentor"]);
     for (const table of ["company", "staff", "pairing", "note"]) {
       await pool.query(`ALTER TABLE ${table} ADD COLUMN org_id text NOT NULL DEFAULT 'org'`);
     }
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     await pool.query(`
       INSERT INTO company VALUES ('c1', 'One', 'live'), ('c2', 'Two', 'live'), ('c3', 'Three', 'live'), ('c4', 'Four', 'public');
       INSERT INTO staff VALUES ('s1', 'admin', 'c1', 'admin'), ('s2', 'staff', 'c1', 'staff');
       INSERT INTO pairing VALUES ('p1', 'mentor', 'former', 'c2', NULL), ('p2', 'former', 'mentor', 'c3', now());
       INSERT INTO note VALUES ('n1', 'c2', 'admin'), ('n2', 'c1', 'admin');
-      INSERT INTO dstack.permission VALUES ('companies.manage'), ('companies.export');
+      INSERT INTO defect.permission VALUES ('companies.manage'), ('companies.export');
     `);
-    // dstack:multi-tenant
+    // defect:multi-tenant
     await pool.query("INSERT INTO company VALUES ('x1', 'Elsewhere', 'public', 'other')");
     await pool.query("INSERT INTO pairing VALUES ('p3', 'mentor', NULL, 'c3', NULL, 'other')");
     await pool.query(
-      "INSERT INTO dstack.permission_grants (org_id, actor_id, permission) VALUES ('org', 'office', 'companies.manage'), ('org', 'outsider', 'companies.export')",
+      "INSERT INTO defect.permission_grants (org_id, actor_id, permission) VALUES ('org', 'office', 'companies.manage'), ('org', 'outsider', 'companies.export')",
     );
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // await pool.query(
-    //   "INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('office', 'companies.manage'), ('outsider', 'companies.export')",
+    //   "INSERT INTO defect.permission_grants (actor_id, permission) VALUES ('office', 'companies.manage'), ('outsider', 'companies.export')",
     // );
-    // dstack:end single-tenant
+    // defect:end single-tenant
     runtime = start();
   });
   afterAll(async () => {

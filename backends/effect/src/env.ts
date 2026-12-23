@@ -19,7 +19,7 @@ function readAuthSecret(secret: string | undefined, development: boolean): strin
     return secret;
   }
   if (!development) {
-    throw new Error("BETTER_AUTH_SECRET is required. Set DSTACK_ENV=development to use a temporary one");
+    throw new Error("BETTER_AUTH_SECRET is required. Set DEFECT_ENV=development to use a temporary one");
   }
   log("warn", "BETTER_AUTH_SECRET is not set. Using a temporary one, so sessions end when this process does");
   return randomBytes(32).toString("base64url");
@@ -44,8 +44,8 @@ const Port = Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ mi
 
 const settings = Config.all({
   DATABASE_URL: text("DATABASE_URL"),
-  DSTACK_ENV: Config.option(text("DSTACK_ENV")),
-  DSTACK_TEST_AUTH: Config.option(text("DSTACK_TEST_AUTH")),
+  DEFECT_ENV: Config.option(text("DEFECT_ENV")),
+  DEFECT_TEST_AUTH: Config.option(text("DEFECT_TEST_AUTH")),
   // IPv4, because some container hosts have no IPv6. Set HOST to "::" for an IPv6-only network.
   HOST: Config.withDefault(text("HOST"), "0.0.0.0"),
   PORT: Config.withDefault(Config.schema(Port, "PORT"), 3000),
@@ -53,9 +53,9 @@ const settings = Config.all({
   TRUSTED_PROXIES: Config.option(text("TRUSTED_PROXIES")),
   BETTER_AUTH_SECRET: Config.option(text("BETTER_AUTH_SECRET")),
   BETTER_AUTH_URL: Config.option(text("BETTER_AUTH_URL")),
-  // dstack:single-tenant
+  // defect:single-tenant
   // ADMIN_EMAIL: Config.option(text("ADMIN_EMAIL")),
-  // dstack:end single-tenant
+  // defect:end single-tenant
 });
 
 /** The server's settings. A missing or wrong one throws an error that names it, so the server does not start. */
@@ -66,10 +66,10 @@ export function readEnv(env: NodeJS.ProcessEnv = process.env) {
       .parse(ConfigProvider.fromEnvRecord(env))
       .pipe(Effect.catch((error) => Effect.die(new Error(`Wrong settings: ${error.cause.message}`)))),
   );
-  const development = Option.contains(found.DSTACK_ENV, "development");
-  const testAuth = Option.contains(found.DSTACK_TEST_AUTH, "1");
+  const development = Option.contains(found.DEFECT_ENV, "development");
+  const testAuth = Option.contains(found.DEFECT_TEST_AUTH, "1");
   if (testAuth && !development) {
-    throw new Error("DSTACK_TEST_AUTH lets a header choose the user, so it needs DSTACK_ENV=development");
+    throw new Error("DEFECT_TEST_AUTH lets a header choose the user, so it needs DEFECT_ENV=development");
   }
   return {
     databaseUrl: found.DATABASE_URL,
@@ -79,8 +79,8 @@ export function readEnv(env: NodeJS.ProcessEnv = process.env) {
     authSecret: readAuthSecret(Option.getOrUndefined(found.BETTER_AUTH_SECRET), development),
     authUrl: Option.getOrElse(found.BETTER_AUTH_URL, () => `http://localhost:${found.PORT}`),
     testAuth,
-    // dstack:single-tenant
+    // defect:single-tenant
     // adminEmail: Option.getOrUndefined(found.ADMIN_EMAIL),
-    // dstack:end single-tenant
+    // defect:end single-tenant
   };
 }

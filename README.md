@@ -1,6 +1,6 @@
-# dstack
+# Defect
 
-dstack takes the thought out of starting a backend. One command gives you a TypeScript server with the boring but important parts already done, the same way every time: sign-in, roles, organisations, logs, background work, a REST API, MCP tools and a typed client.
+Defect takes the thought out of starting a backend. One command gives you a TypeScript server with the boring but important parts already done, the same way every time: sign-in, roles, organisations, logs, background work, a REST API, MCP tools and a typed client.
 
 Think of it as `shadcn create` for backends. The code is copied into your project and is yours to change. It runs anywhere there is Postgres, with no other service needed to start.
 
@@ -10,18 +10,18 @@ Think of it as `shadcn create` for backends. The code is copied into your projec
 
 ## Where it is going
 
-dstack is a thin framework on top of [Effect](https://effect.website). You define a capability once, and dstack turns it into an API, an MCP tool, documentation and a client, with the same permission check and audit log behind each. Inside a definition you write ordinary Effect and Drizzle. There is no private language to learn.
+Defect is a thin framework on top of [Effect](https://effect.website). You define a capability once, and Defect turns it into an API, an MCP tool, documentation and a client, with the same permission check and audit log behind each. Inside a definition you write ordinary Effect and Drizzle. There is no private language to learn.
 
 It is built for code that agents write and people do not read line by line. So the easy way has to be the right way, and mistakes should fail to compile, stop the server from starting, or fail a check.
 
-| Stage                                                             | What it gives                                                                           |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [M1](https://github.com/deagil/stack/milestone/1) Core            | Done. Actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing    |
-| [M2](https://github.com/deagil/stack/milestone/2) On plain Effect | Nearly done. Services, declared errors, access rules and REST. Internal tidying is left |
-| [M3](https://github.com/deagil/stack/milestone/3) Batteries       | Email is done. Account screens, file storage, rate limiting, more ways to sign in       |
-| [M4](https://github.com/deagil/stack/milestone/4) First real app  | Build something real, deploy it, and update apps already made                           |
-| [M5](https://github.com/deagil/stack/milestone/5) More features   | Billing, AI chat, live updates                                                          |
-| [M6](https://github.com/deagil/stack/milestone/6) Later           | Deeper testing, and publishing                                                          |
+| Stage                                                              | What it gives                                                                           |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| [M1](https://github.com/deagil/defect/milestone/1) Core            | Done. Actions, logs, roles, organisations, workflows, passkeys, MCP sign-in, tracing    |
+| [M2](https://github.com/deagil/defect/milestone/2) On plain Effect | Nearly done. Services, declared errors, access rules and REST. Internal tidying is left |
+| [M3](https://github.com/deagil/defect/milestone/3) Batteries       | Email is done. Account screens, file storage, rate limiting, more ways to sign in       |
+| [M4](https://github.com/deagil/defect/milestone/4) First real app  | Build something real, deploy it, and update apps already made                           |
+| [M5](https://github.com/deagil/defect/milestone/5) More features   | Billing, AI chat, live updates                                                          |
+| [M6](https://github.com/deagil/defect/milestone/6) Later           | Deeper testing, and publishing                                                          |
 
 It is not published yet, and has not run a real product. Some of the Effect modules it uses are still marked unstable, so versions are pinned.
 
@@ -30,10 +30,10 @@ It is not published yet, and has not run a real product. Some of the Effect modu
 In the folder where you keep your projects:
 
 ```sh
-npx --allow-git=root github:deagil/stack new
+npx --allow-git=root github:deagil/defect new
 ```
 
-That makes a new folder there, with a git repository of its own. You do not need a copy of this repository. You need Node, Docker, and Bun 1.5 or pnpm. The first run takes about 20 seconds, because npm builds dstack from GitHub.
+That makes a new folder there, with a git repository of its own. You do not need a copy of this repository. You need Node, Docker, and Bun 1.5 or pnpm. The first run takes about 20 seconds, because npm builds Defect from GitHub.
 
 It asks what you want step by step: arrows to move, space to switch a feature on or off, enter to go on. Then it offers to install the packages, and prints the command that makes the same app without asking.
 
@@ -52,7 +52,7 @@ The web app is on port 3000, with the server behind it on 3001. People only ever
 Every answer can be given as a switch, and it asks only for the rest. With a name, a web app and a runtime it asks nothing, which is what a script or an agent needs:
 
 ```sh
-npx --allow-git=root github:deagil/stack new --name my-app --web tanstack --runtime bun
+npx --allow-git=root github:deagil/defect new --name my-app --web tanstack --runtime bun
 ```
 
 | Switch           | Values                                                                                                                                     | Default    |
@@ -66,13 +66,13 @@ npx --allow-git=root github:deagil/stack new --name my-app --web tanstack --runt
 | `--dir`          | Where to put it                                                                                                                            | the name   |
 | `--yes`          | Take the defaults for the rest, and ask nothing                                                                                            | off        |
 
-Features can change later: run the same command in the app's folder with `add workflows`, `remove workflows`, or `features` for the list. `update` brings an app up to the latest dstack, and keeps what you changed.
+Features can change later: run the same command in the app's folder with `add workflows`, `remove workflows`, or `features` for the list. `update` brings an app up to the latest Defect, and keeps what you changed.
 
 ## The framework
 
-An app is made of four kinds of definition. Each says what something is, and dstack does the parts that would otherwise be written again each time.
+An app is made of four kinds of definition. Each says what something is, and Defect does the parts that would otherwise be written again each time.
 
-| Definition          | Answers                                     | What dstack adds                                                                  |
+| Definition          | Answers                                     | What Defect adds                                                                  |
 | ------------------- | ------------------------------------------- | --------------------------------------------------------------------------------- |
 | `defineAction`      | What can this app do?                       | Route, MCP tool, docs, client, access check, transaction, audit log, safe repeats |
 | `defineAccess`      | Who can see and change which records?       | The check before each action, and a filter on every query                         |
@@ -200,7 +200,7 @@ The key comes from the record, so a retry is the same charge to the provider and
 
 ### Services: logic you share
 
-Logic that several actions need goes in a plain Effect service, in `services/`. dstack adds nothing of its own here. The server does not compile if a service that something uses is not provided.
+Logic that several actions need goes in a plain Effect service, in `services/`. Defect adds nothing of its own here. The server does not compile if a service that something uses is not provided.
 
 ## What is in an app
 
@@ -213,7 +213,7 @@ Logic that several actions need goes in a plain Effect service, in `services/`. 
 | `integrations/`              | Vendors                                                                |
 | `db/`                        | Tables and migrations                                                  |
 | `surfaces/`                  | HTTP, MCP, chat and webhooks. They call the runner and hold no rules   |
-| `core/`                      | dstack itself                                                          |
+| `core/`                      | Defect itself                                                          |
 | `generated/`                 | The API description, MCP tools, reference and client. Never edit these |
 
 `apps/web/` is ordinary React, and uses only the generated client. Imports that break this layout fail a check.
@@ -231,16 +231,16 @@ Underneath: Effect 4.2 for HTTP, schemas and workflows, Drizzle on Postgres, and
 
 [`VISION.md`](VISION.md#seven-determinism-layers) says which kind of mistake each layer of checks is there to catch.
 
-## Working on dstack
+## Working on Defect
 
 | Path               | What it is                                                                                          |
 | ------------------ | --------------------------------------------------------------------------------------------------- |
 | `backends/effect/` | The server every app starts from                                                                    |
 | `examples/effect/` | The invoice app, mostly copied from the backend                                                     |
 | `checks/`          | The checks copied into every app                                                                    |
-| `cli/`             | `dstack new`, `add`, `remove`, `features` and `update`, and the web templates                       |
-| `site/`            | The page that builds a `dstack new` command. `pnpm site` makes it, and main puts it on GitHub Pages |
-| `.agents/skills/`  | Instructions for agents: `dstack-core`, `backend-effect`, and others                                |
+| `cli/`             | `defect new`, `add`, `remove`, `features` and `update`, and the web templates                       |
+| `site/`            | The page that builds a `defect new` command. `pnpm site` makes it, and main puts it on GitHub Pages |
+| `.agents/skills/`  | Instructions for agents: `defect-core`, `backend-effect`, and others                                |
 | `plugins/`         | Written recipes for billing, AI chat and docs. Not installable yet                                  |
 
 Many files are copies. Change the source, never the copy:
@@ -256,9 +256,9 @@ Before a pull request:
 
 ```sh
 pnpm format && pnpm check:sync && pnpm lint && pnpm test:repo
-export DATABASE_URL=postgres://dstack:dstack@127.0.0.1:5432/dstack   # may create databases
+export DATABASE_URL=postgres://defect:defect@127.0.0.1:5432/defect   # may create databases
 (cd examples/effect && pnpm quality:full)
 pnpm smoke --web none --runtime node                                 # makes an app and tests it
 ```
 
-Work is tracked in [issues](https://github.com/deagil/stack/issues) and [milestones](https://github.com/deagil/stack/milestones).
+Work is tracked in [issues](https://github.com/deagil/defect/issues) and [milestones](https://github.com/deagil/defect/milestones).

@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { Cause, Context, Data, Effect } from "effect";
-// dstack:feature workflows
+// defect:feature workflows
 import { Sharding } from "effect/cluster";
 import { WorkflowEngine } from "effect/workflow";
-// dstack:end workflows
+// defect:end workflows
 import { AppDb } from "../db/client.js";
 import {
   actionLog,
@@ -14,9 +14,9 @@ import {
   permissionGrants,
   rolePermission,
   userRole,
-  // dstack:feature workflows
+  // defect:feature workflows
   workflowRuns,
-  // dstack:end workflows
+  // defect:end workflows
 } from "../db/platform-schema.js";
 import { type ActionDef, type ActionRegistry, findAction, type Prepared, type RunRequest } from "./action.js";
 import { CurrentActor, CurrentLink, CurrentRequest, Db, Effects, ReadDb, Sight } from "./context.js";
@@ -32,9 +32,9 @@ import { hashSecret } from "./secret-link.js";
 import type { Reach } from "./rules.js";
 import { currentTraceId } from "./trace.js";
 import { err, ok, type Result } from "./result.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { scopeToOrg } from "./tenancy.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { type Executor, type RecordChange, trackWrites } from "./tracked-db.js";
 
 function redactedValues(action: ActionDef, input: unknown): Set<string> {
@@ -87,9 +87,9 @@ function logRow(
     action: action.name,
     kind: action.kind,
     actorId: accountableUser(request),
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: request.orgId,
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     via: request.via,
     viaRef: request.viaRef ?? null,
     client: request.client ?? null,
@@ -113,19 +113,19 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
   if (access === "public" || access.kind !== "permission") return true;
   if (!request.actorId) return false;
   if (request.grants) return request.grants.includes(access.name);
-  // dstack:multi-tenant
+  // defect:multi-tenant
   if (!request.orgId) return false;
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
   const db = yield* AppDb;
   // From a role the person holds, or from a direct grant.
   const viaRole = db
     .select({ permission: rolePermission.permission })
     .from(userRole)
     .innerJoin(rolePermission, eq(rolePermission.roleId, userRole.roleId))
-    // dstack:single-tenant
+    // defect:single-tenant
     // .where(and(eq(userRole.userId, request.actorId), eq(rolePermission.permission, access.name)));
-    // dstack:end single-tenant
-    // dstack:multi-tenant
+    // defect:end single-tenant
+    // defect:multi-tenant
     .where(
       and(
         eq(userRole.orgId, request.orgId),
@@ -133,14 +133,14 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
         eq(rolePermission.permission, access.name),
       ),
     );
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
   const direct = db
     .select({ permission: permissionGrants.permission })
     .from(permissionGrants)
-    // dstack:single-tenant
+    // defect:single-tenant
     // .where(and(eq(permissionGrants.actorId, request.actorId), eq(permissionGrants.permission, access.name)));
-    // dstack:end single-tenant
-    // dstack:multi-tenant
+    // defect:end single-tenant
+    // defect:multi-tenant
     .where(
       and(
         eq(permissionGrants.orgId, request.orgId),
@@ -148,7 +148,7 @@ const isPermitted = Effect.fn("isPermitted")(function* (action: ActionDef, reque
         eq(permissionGrants.permission, access.name),
       ),
     );
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
   const rows = yield* viaRole.unionAll(direct).limit(1);
   return rows.length > 0;
 });
@@ -167,18 +167,18 @@ function recordId(access: Access, input: unknown, request: Request): string | nu
 /** Finds the record a secret link is for. */
 const followLink = Effect.fn("followLink")(function* (access: LinkAccess, request: RunRequest) {
   const { table, name } = access.rules;
-  // dstack:multi-tenant
+  // defect:multi-tenant
   // The whole database, because the link is what says which organisation the call is in.
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
   const db = yield* AppDb;
   if (!request.linkSecret) return null;
   const alive = access.expires ? columnOf(table, access.expires) : undefined;
   const [found] = yield* db
     .select({
       id: columnOf(table, "id"),
-      // dstack:multi-tenant
+      // defect:multi-tenant
       orgId: columnOf(table, "orgId"),
-      // dstack:end multi-tenant
+      // defect:end multi-tenant
     })
     .from(table)
     .where(
@@ -191,9 +191,9 @@ const followLink = Effect.fn("followLink")(function* (access: LinkAccess, reques
   const id = String(found.id);
   return {
     ...request,
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: String(found.orgId),
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     link: { table: name, id },
     viaRef: `link:${name}:${id}`,
   };
@@ -206,9 +206,9 @@ const reachOf = Effect.fn("reachOf")(function* (tx: Executor, action: ActionDef,
     id: request.actorId,
     grants: request.grants,
     link: request.link,
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: request.orgId,
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
   };
   const everyRow = access !== "public" && access.kind === "permission" ? access.everyRow : [];
   const id = recordId(access, input, request);
@@ -228,21 +228,21 @@ function callContext(
     Context.add(CurrentRequest, {
       id: request.requestId,
       actorId: request.actorId,
-      // dstack:multi-tenant
+      // defect:multi-tenant
       orgId: request.orgId,
-      // dstack:end multi-tenant
+      // defect:end multi-tenant
       idempotencyKey,
     }),
   );
   if (request.link) return Context.add(base, CurrentLink, { id: request.link.id });
-  // dstack:multi-tenant
+  // defect:multi-tenant
   if (request.actorId === null || request.orgId === null) return base;
   return Context.add(base, CurrentActor, { id: request.actorId, orgId: request.orgId });
-  // dstack:end multi-tenant
-  // dstack:single-tenant
+  // defect:end multi-tenant
+  // defect:single-tenant
   // if (request.actorId === null) return base;
   // return Context.add(base, CurrentActor, { id: request.actorId });
-  // dstack:end single-tenant
+  // defect:end single-tenant
 }
 
 const runWrite = Effect.fn("runWrite")(function* <R>(
@@ -258,29 +258,29 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
   const inputHash = hashInput(prepared.input);
 
   // Simultaneous calls with the same key queue here, so the handler runs once.
-  // dstack:multi-tenant
+  // defect:multi-tenant
   const org = request.orgId ?? "";
   const lock = canonicalJson([org, actor, action.name, key]);
-  // dstack:end multi-tenant
-  // dstack:single-tenant
+  // defect:end multi-tenant
+  // defect:single-tenant
   // const lock = canonicalJson([actor, action.name, key]);
-  // dstack:end single-tenant
+  // defect:end single-tenant
   yield* tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`);
   const [stored] = yield* tx
     .select()
     .from(idempotencyKeys)
     .where(
-      // dstack:multi-tenant
+      // defect:multi-tenant
       and(
         eq(idempotencyKeys.orgId, org),
         eq(idempotencyKeys.actorId, actor),
         eq(idempotencyKeys.action, action.name),
         eq(idempotencyKeys.key, key),
       ),
-      // dstack:end multi-tenant
-      // dstack:single-tenant
+      // defect:end multi-tenant
+      // defect:single-tenant
       // and(eq(idempotencyKeys.actorId, actor), eq(idempotencyKeys.action, action.name), eq(idempotencyKeys.key, key)),
-      // dstack:end single-tenant
+      // defect:end single-tenant
     );
   if (stored) {
     if (stored.inputHash !== inputHash) {
@@ -293,16 +293,16 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
 
   const changes: RecordChange[] = [];
   const events: { name: string; payload: unknown }[] = [];
-  // dstack:feature workflows
+  // defect:feature workflows
   const engine = yield* WorkflowEngine.WorkflowEngine;
   const runs: { runId: string; workflow: string }[] = [];
-  // dstack:end workflows
-  // dstack:multi-tenant
+  // defect:end workflows
+  // defect:multi-tenant
   const raw = scopeToOrg(tx, request.orgId);
-  // dstack:end multi-tenant
-  // dstack:single-tenant
+  // defect:end multi-tenant
+  // defect:single-tenant
   // const raw = tx;
-  // dstack:end single-tenant
+  // defect:end single-tenant
   const reach = yield* reachOf(raw, action, prepared.input, request);
   const db = trackWrites(limitRows(raw, reach), changes, secrets, writeGuard(raw, reach));
   const effects = Context.make(Effects, {
@@ -311,22 +311,22 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
         if (!action.events.includes(event)) throw new Error(`${action.name} does not declare the event ${event}`);
         events.push({ name: event, payload });
       }),
-    // dstack:feature workflows
+    // defect:feature workflows
     // The engine saves the request with this transaction's connection, and servers only pick up
     // saved requests. Nothing can start before the commit, or at all after a rollback.
     startWorkflow: (workflow, input) =>
-      // dstack:single-tenant
+      // defect:single-tenant
       // workflow.start(input).pipe(
-      // dstack:end single-tenant
-      // dstack:multi-tenant
+      // defect:end single-tenant
+      // defect:multi-tenant
       workflow.start(input, request.orgId).pipe(
-        // dstack:end multi-tenant
+        // defect:end multi-tenant
         Effect.provideService(WorkflowEngine.WorkflowEngine, engine),
         Effect.map((runId) => {
           runs.push({ runId, workflow: workflow.name });
         }),
       ),
-    // dstack:end workflows
+    // defect:end workflows
   });
   const value = yield* prepared.run(
     Context.mergeAll(callContext(request, raw, reach, key), Context.make(Db, db), effects),
@@ -341,9 +341,9 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
         id: randomUUID(),
         createdAt: log.createdAt,
         actionLogId: log.id,
-        // dstack:multi-tenant
+        // defect:multi-tenant
         orgId: log.orgId,
-        // dstack:end multi-tenant
+        // defect:end multi-tenant
         before: toJson(change.before),
         after: toJson(change.after),
       })),
@@ -355,15 +355,15 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
         id: randomUUID(),
         createdAt: log.createdAt,
         actionLogId: log.id,
-        // dstack:multi-tenant
+        // defect:multi-tenant
         orgId: log.orgId,
-        // dstack:end multi-tenant
+        // defect:end multi-tenant
         name: event.name,
         payload: toJson(event.payload),
       })),
     );
   }
-  // dstack:feature workflows
+  // defect:feature workflows
   if (runs.length > 0) {
     // Steps of each run are logged as acting for the user this action was accountable to.
     yield* tx
@@ -372,20 +372,20 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
         runs.map((run) => ({
           ...run,
           actorId: log.actorId,
-          // dstack:multi-tenant
+          // defect:multi-tenant
           orgId: log.orgId,
-          // dstack:end multi-tenant
+          // defect:end multi-tenant
           actionLogId: log.id,
           createdAt: log.createdAt,
         })),
       )
       .onConflictDoNothing();
   }
-  // dstack:end workflows
+  // defect:end workflows
   yield* tx.insert(idempotencyKeys).values({
-    // dstack:multi-tenant
+    // defect:multi-tenant
     orgId: org,
-    // dstack:end multi-tenant
+    // defect:end multi-tenant
     actorId: actor,
     action: action.name,
     key,
@@ -397,10 +397,10 @@ const runWrite = Effect.fn("runWrite")(function* <R>(
   return value;
 });
 
-// dstack:multi-tenant
+// defect:multi-tenant
 /** For the rest of the transaction, Postgres itself keeps other organisations' rows out (`org-guard.ts`). */
-const enterOrg = (tx: Executor, orgId: string | null) => tx.execute(sql`select dstack.enter_org(${orgId}::text)`);
-// dstack:end multi-tenant
+const enterOrg = (tx: Executor, orgId: string | null) => tx.execute(sql`select defect.enter_org(${orgId}::text)`);
+// defect:end multi-tenant
 
 const perform = Effect.fn("perform")(function* <R>(
   action: ActionDef<R>,
@@ -420,31 +420,31 @@ const perform = Effect.fn("perform")(function* <R>(
       Effect.flatMap(reachOf(raw, action, prepared.input, request), (reach) =>
         prepared.run(callContext(request, raw, reach, null)),
       );
-    // dstack:multi-tenant
+    // defect:multi-tenant
     const work = (tx: Executor) => Effect.andThen(enterOrg(tx, request.orgId), within(scopeToOrg(tx, request.orgId)));
-    // dstack:end multi-tenant
-    // dstack:single-tenant
+    // defect:end multi-tenant
+    // defect:single-tenant
     // const work = within;
-    // dstack:end single-tenant
+    // defect:end single-tenant
     return yield* refuseLarge(action, yield* db.transaction(work, { accessMode: "read only" }));
   }
   const prepared = yield* action.prepare(rawInput);
   const key = request.idempotencyKey;
   if (!key) return yield* new KeyRequired();
   const writing = (tx: Executor) => runWrite(tx, action, prepared, request, key, startedAt, secrets);
-  // dstack:multi-tenant
+  // defect:multi-tenant
   const work = (tx: Executor) => Effect.andThen(enterOrg(tx, request.orgId), writing(tx));
-  // dstack:end multi-tenant
-  // dstack:single-tenant
+  // defect:end multi-tenant
+  // defect:single-tenant
   // const work = writing;
-  // dstack:end single-tenant
+  // defect:end single-tenant
   const value = yield* db.transaction(work);
-  // dstack:feature workflows
+  // defect:feature workflows
   // A workflow started in the transaction was announced before the commit, when it could not yet be
   // read. Ask again now. Runs owned by another server are found by its regular poll.
   const sharding = yield* Effect.serviceOption(Sharding.Sharding);
   if (sharding._tag === "Some") yield* sharding.value.pollStorage;
-  // dstack:end workflows
+  // defect:end workflows
   return value;
 });
 
@@ -486,8 +486,8 @@ export const runAction = <R>(actions: ActionRegistry<R>, name: string, rawInput:
     const startedAt = performance.now();
     const result = yield* run(actions, name, rawInput, request, startedAt);
     yield* Effect.annotateCurrentSpan({
-      "dstack.ok": result.ok,
-      ...(result.ok ? {} : { "dstack.error_code": result.error.code }),
+      "defect.ok": result.ok,
+      ...(result.ok ? {} : { "defect.error_code": result.error.code }),
     });
     const traceId = yield* currentTraceId;
     yield* Effect.sync(() =>
@@ -505,7 +505,7 @@ export const runAction = <R>(actions: ActionRegistry<R>, name: string, rawInput:
   }).pipe(
     Effect.annotateLogs({ action: name, requestId: request.requestId }),
     Effect.withSpan(`action ${name}`, {
-      attributes: { "dstack.action": name, "dstack.via": request.via, "dstack.request_id": request.requestId },
+      attributes: { "defect.action": name, "defect.via": request.via, "defect.request_id": request.requestId },
     }),
   );
 
@@ -529,11 +529,11 @@ const run = Effect.fnUntraced(function* <R>(
   if (action.sessionOnly && request.credential !== "session") {
     return err("forbidden", "Only someone signed in to the app itself can do this, not an access token or a workflow");
   }
-  // dstack:multi-tenant
+  // defect:multi-tenant
   if (action.auth === "session" && !request.orgId) {
-    return err("forbidden", "Choose an organisation you belong to: set it active, or name it in x-dstack-org");
+    return err("forbidden", "Choose an organisation you belong to: set it active, or name it in x-defect-org");
   }
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 
   // Redacted input fields and sensitive column values, kept out of any error report.
   const secrets = redactedValues(action, rawInput);
@@ -557,9 +557,9 @@ const run = Effect.fnUntraced(function* <R>(
           sourceRef: name,
           requestId: request.requestId,
           traceId,
-          // dstack:multi-tenant
+          // defect:multi-tenant
           orgId: request.orgId,
-          // dstack:end multi-tenant
+          // defect:end multi-tenant
           error: Cause.squash(cause),
           secrets,
         }),

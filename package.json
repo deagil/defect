@@ -1,9 +1,9 @@
 {
-  "name": "dstack-repo",
+  "name": "defect-repo",
   "version": "0.1.0",
   "private": true,
   "bin": {
-    "dstack": "./cli/dist/index.js"
+    "defect": "./cli/dist/index.js"
   },
   "files": [
     "cli/dist",
@@ -16,8 +16,8 @@
   ],
   "type": "module",
   "scripts": {
-    "dstack": "node cli/dist/index.js",
-    "build": "pnpm --filter dstack build",
+    "defect": "node cli/dist/index.js",
+    "build": "pnpm --filter defect build",
     "lint": "oxlint --type-aware -c checks/oxlintrc.json backends cli/src cli/tests cli/templates/app scripts site checks",
     "site": "tsx site/build.ts",
     "sync": "tsx scripts/sync.ts",

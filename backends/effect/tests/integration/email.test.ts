@@ -1,13 +1,13 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { z } from "zod";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { temporaryDatabase } from "../support/database.js";
 import { attemptsFor, inbox, linkFor, scriptReplies, waitUntil } from "../support/email-provider.js";
-// dstack:multi-tenant
+// defect:multi-tenant
 import { callAction } from "../support/server.js";
-// dstack:end multi-tenant
+// defect:end multi-tenant
 import { bootServer, fromNewAddress, post, type RunningServer, signUp } from "../support/server.js";
 
 const NEW_PASSWORD = "another-long-password";
@@ -92,7 +92,7 @@ describe("email", () => {
     );
     expect(new Set(answers.map(({ status, body }) => JSON.stringify([status, body]))).size).toBe(1);
     await waitUntil(() => attemptsFor(person.email) === 6);
-    const { rows } = await pool.query("SELECT 1 FROM dstack.rate_limits WHERE key LIKE '%' || $1 || '%'", [
+    const { rows } = await pool.query("SELECT 1 FROM defect.rate_limits WHERE key LIKE '%' || $1 || '%'", [
       person.email,
     ]);
     expect(rows).toHaveLength(0);
@@ -108,7 +108,7 @@ describe("email", () => {
     expect(response.headers.get("location")).toBe("/");
     expect(await verified(email)).toBe(true);
   });
-  // dstack:multi-tenant
+  // defect:multi-tenant
 
   it("invites someone who has no account yet, and lets only that address accept", async () => {
     const admin = await signUp(server.url);
@@ -136,7 +136,7 @@ describe("email", () => {
     await fetch(await linkFor(email, "Confirm your email"), { redirect: "manual" });
     expect((await accept()).status).toBe(200);
   });
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 
   describe("while the provider is down, and then loses an answer", () => {
     let email = "";

@@ -9,10 +9,10 @@ export type WebhookSource = {
   permissions: string[];
   /** Returns the delivery if the signature is valid, or null to reject it. */
   verify: (body: string, headers: Headers) => Delivery | null;
-  // dstack:multi-tenant
+  // defect:multi-tenant
   /** The id of the organisation a verified delivery is for, such as one stored in the vendor's metadata. */
   orgId: (delivery: Delivery) => string | null;
-  // dstack:end multi-tenant
+  // defect:end multi-tenant
 };
 
 function parseJson(body: string): unknown {

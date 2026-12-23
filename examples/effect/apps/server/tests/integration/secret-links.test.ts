@@ -117,15 +117,15 @@ describe("secret links and signed-in only actions", () => {
       `INSERT INTO auth."user" (id, name, email, email_verified, created_at, updated_at)
        VALUES ('owner', 'owner', 'owner@example.com', true, now(), now())`,
     );
-    await pool.query("INSERT INTO dstack.permission VALUES ('account.close')");
+    await pool.query("INSERT INTO defect.permission VALUES ('account.close')");
     await pool.query(
       "CREATE TABLE guest (id text PRIMARY KEY, name text NOT NULL, reply text, staff_note text, link_hash text UNIQUE, link_ends_at timestamptz)",
     );
-    await pool.query("INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ('owner', 'account.close')");
+    await pool.query("INSERT INTO defect.permission_grants (actor_id, permission) VALUES ('owner', 'account.close')");
     app = serve();
   });
   beforeEach(async () => {
-    await pool.query("TRUNCATE guest, dstack.action_log, dstack.idempotency_keys CASCADE");
+    await pool.query("TRUNCATE guest, defect.action_log, defect.idempotency_keys CASCADE");
     await pool.query(
       `INSERT INTO guest VALUES ('g1', 'Ann', NULL, 'difficult', $1, now() + interval '1 day'),
         ('g2', 'Bob', NULL, NULL, $2, now() - interval '1 minute'), ('g3', 'Cat', NULL, NULL, $3, NULL)`,
@@ -139,43 +139,43 @@ describe("secret links and signed-in only actions", () => {
   });
 
   it("shows the link's own record, with the fields its rule gives", async () => {
-    const seen = (await send("GET", "/invitation", { "x-dstack-link": one.secret })).body;
+    const seen = (await send("GET", "/invitation", { "x-defect-link": one.secret })).body;
     expect(seen).toMatchObject({ guests: [{ id: "g1", name: "Ann", reply: null }] });
     expect(JSON.stringify(seen)).not.toMatch(/staffNote|linkHash|Bob|Cat/);
-    expect((await send("GET", "/invitation", { "x-dstack-link": elsewhere.secret })).body).toMatchObject({
+    expect((await send("GET", "/invitation", { "x-defect-link": elsewhere.secret })).body).toMatchObject({
       guests: [{ id: "g3" }],
     });
   });
 
   it("changes that record only, once, and logs which link it was", async () => {
-    const headers = { "x-dstack-link": one.secret, "idempotency-key": "k" };
+    const headers = { "x-defect-link": one.secret, "idempotency-key": "k" };
     const answer = { status: 200, body: { id: "g1", name: "Ann", reply: "yes" } };
     expect(await send("POST", "/invitation/reply", headers, { reply: "yes" })).toEqual(answer);
     expect(await send("POST", "/invitation/reply", headers, { reply: "yes" })).toEqual(answer);
     // Another person's link with the same key is another call.
-    const other = { "x-dstack-link": elsewhere.secret, "idempotency-key": "k" };
+    const other = { "x-defect-link": elsewhere.secret, "idempotency-key": "k" };
     expect(await send("POST", "/invitation/reply", other, { reply: "no" })).toMatchObject({ body: { id: "g3" } });
-    const { rows } = await pool.query("SELECT actor_id, via_ref FROM dstack.action_log ORDER BY created_at");
+    const { rows } = await pool.query("SELECT actor_id, via_ref FROM defect.action_log ORDER BY created_at");
     expect(rows).toEqual([
       { actor_id: null, via_ref: "link:guest:g1" },
       { actor_id: null, via_ref: "link:guest:g3" },
     ]);
-    expect(JSON.stringify((await pool.query("SELECT * FROM dstack.action_log")).rows)).not.toContain(one.secret);
+    expect(JSON.stringify((await pool.query("SELECT * FROM defect.action_log")).rows)).not.toContain(one.secret);
   });
 
   it("stops someone who keeps guessing", async () => {
-    const guesser = { "x-dstack-link": newLink().secret, "x-forwarded-for": "192.0.2.1" };
+    const guesser = { "x-defect-link": newLink().secret, "x-forwarded-for": "192.0.2.1" };
     expect(await send("GET", "/invitation", guesser)).toMatchObject({ status: 404 });
-    await pool.query("UPDATE dstack.rate_limits SET calls = 1000000 WHERE key = '* address:192.0.2.1'");
+    await pool.query("UPDATE defect.rate_limits SET calls = 1000000 WHERE key = '* address:192.0.2.1'");
     expect(await send("GET", "/invitation", guesser)).toMatchObject({ status: 429 });
   });
 
   it.each([
     ["none", () => ({})],
-    ["a made-up one", () => ({ "x-dstack-link": newLink().secret })],
-    ["the hash instead of the secret", () => ({ "x-dstack-link": one.hash })],
-    ["one that has ended", () => ({ "x-dstack-link": ended.secret })],
-    ["a sign-in instead", () => ({ "x-dstack-actor": "owner" })],
+    ["a made-up one", () => ({ "x-defect-link": newLink().secret })],
+    ["the hash instead of the secret", () => ({ "x-defect-link": one.hash })],
+    ["one that has ended", () => ({ "x-defect-link": ended.secret })],
+    ["a sign-in instead", () => ({ "x-defect-actor": "owner" })],
   ])("refuses a link that is %s", async (_what, headers) => {
     expect(await send("GET", "/invitation", headers())).toMatchObject({
       status: 404,
@@ -185,7 +185,7 @@ describe("secret links and signed-in only actions", () => {
 
   it("stops the old link working when a new one is saved", async () => {
     await pool.query("UPDATE guest SET link_hash = $1 WHERE id = 'g1'", [newLink().hash]);
-    expect(await send("GET", "/invitation", { "x-dstack-link": one.secret })).toMatchObject({ status: 404 });
+    expect(await send("GET", "/invitation", { "x-defect-link": one.secret })).toMatchObject({ status: 404 });
   });
 
   const closeAccount = (more: object) =>
@@ -205,7 +205,7 @@ describe("secret links and signed-in only actions", () => {
     );
 
   it("keeps a signed-in only action from tokens and workflows", async () => {
-    expect(await send("DELETE", "/account", { "x-dstack-actor": "owner", "idempotency-key": "k" })).toMatchObject({
+    expect(await send("DELETE", "/account", { "x-defect-actor": "owner", "idempotency-key": "k" })).toMatchObject({
       status: 204,
     });
     const refused = { ok: false, error: { code: "forbidden" } };

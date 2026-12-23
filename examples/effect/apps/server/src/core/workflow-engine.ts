@@ -39,7 +39,7 @@ const freePort = Effect.callback<number>((resume) => {
 });
 
 /** The header every request between servers carries. */
-export const CLUSTER_SECRET_HEADER = "dstack-cluster-secret";
+export const CLUSTER_SECRET_HEADER = "defect-cluster-secret";
 
 function isLoopback(host: string): boolean {
   return host === "localhost" || host === "::1" || host.startsWith("127.");
@@ -59,7 +59,7 @@ export function clusterSecret(env: NodeJS.ProcessEnv, authSecret: string): strin
   if (!isLoopback(host)) {
     throw new Error(`CLUSTER_HOST is ${host}, so other machines can reach this server. Set CLUSTER_SECRET too`);
   }
-  return createHmac("sha256", authSecret).update("dstack cluster").digest("base64url");
+  return createHmac("sha256", authSecret).update("defect cluster").digest("base64url");
 }
 
 function digest(value: string): Buffer {

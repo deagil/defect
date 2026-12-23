@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Create a dstack app</title>
+    <title>Create a Defect app</title>
     <meta
       name="description"
       content="Pick a stack, features and a look for a new app, and copy the command that makes it."
@@ -679,7 +679,7 @@
     <script>
       {
         /* command.ts */
-        const { commandFor, hasLook, needsGenerate, presetOf } = dstack;
+        const { commandFor, hasLook, needsGenerate, presetOf } = defect;
         const data = /* data.ts */ null;
 
         // Copied from the questions in cli/src/ask.ts, which does not export them. The first of each is the usual answer.
@@ -818,7 +818,7 @@
             up = V + 8;
           const has = (n) => state.features.includes(n);
           const web = { tanstack: "TanStack Start", next: "Next.js" }[state.web];
-          // Nothing for a feature that this dstack does not have.
+          // Nothing for a feature that this Defect does not have.
           const line = (n, d, rest) =>
             every.includes(n)
               ? `<g class="${has(n) ? "" : "no"}"><path d="${d}" style="stroke:var(--${colours[n]})"/>${rest}</g>`
@@ -999,7 +999,7 @@
           else if (t.name === "style") {
             const [iconLibrary, font, fontHeading = "inherit"] = styleStart[t.value] || ["lucide", "inter"];
             const { theme, baseColor, radius } = state.look;
-            // dstack's own version of its starting style, and shadcn's of the others.
+            // Defect's own version of its starting style, and shadcn's of the others.
             const own =
               t.value === data.starting.style
                 ? data.starting

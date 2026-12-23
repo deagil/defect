@@ -3,12 +3,12 @@ import { pgTable, text } from "drizzle-orm/pg-core";
 import { Layer, ManagedRuntime, Schema } from "effect";
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-// dstack:feature workflows
+// defect:feature workflows
 import { Effect } from "effect";
 import { startWorkflow } from "../../src/core/context.js";
 import { appActions, defineWorkflow } from "../../src/core/workflow.js";
 import { workflowEngineLayer } from "../../src/core/workflow-engine.js";
-// dstack:end workflows
+// defect:end workflows
 import { actionRegistry, defineAction } from "../../src/core/action.js";
 import { Db, ReadDb } from "../../src/core/context.js";
 import { guardOrganisations } from "../../src/core/org-guard.js";
@@ -81,7 +81,7 @@ const fill = async (url: string) => {
   await addOrg(pool, "a");
   await addOrg(pool, "b");
   // The one table a call without an organisation may read, so that there is a query to run.
-  await pool.query("INSERT INTO dstack.permission VALUES ('any')");
+  await pool.query("INSERT INTO defect.permission VALUES ('any')");
   await pool.query("CREATE TABLE memo (id text PRIMARY KEY, body text, org_id text NOT NULL)");
   await pool.query("INSERT INTO memo VALUES ('a1', 'of a', 'a'), ('b1', 'of b', 'b')");
   return pool;
@@ -114,7 +114,7 @@ describe("the second lock between organisations", () => {
     await guardOrganisations(pool);
     const { rows } = await pool.query(
       // The app has tables of its own too.
-      "SELECT tablename FROM pg_policies WHERE policyname = 'dstack_org' AND tablename IN ('later', 'memo') ORDER BY 1",
+      "SELECT tablename FROM pg_policies WHERE policyname = 'defect_org' AND tablename IN ('later', 'memo') ORDER BY 1",
     );
     expect(rows).toEqual([{ tablename: "later" }, { tablename: "memo" }]);
   });
@@ -124,7 +124,7 @@ describe("the second lock between organisations", () => {
   });
 });
 
-// dstack:feature workflows
+// defect:feature workflows
 const ran = Promise.withResolvers<string>();
 const recount = defineWorkflow({
   name: "recount",
@@ -170,7 +170,7 @@ describe("the second lock and workflows", () => {
     await database.drop();
   });
 });
-// dstack:end workflows
+// defect:end workflows
 
 describe("the second lock with an ordinary database user", () => {
   // Hosted databases give a user that is not a superuser. Some may create roles, and some may not.
@@ -179,12 +179,12 @@ describe("the second lock with an ordinary database user", () => {
     ["may not", "NOCREATEROLE", { a: "of a,of b", b: "of a,of b" }, false],
   ])("works, or says it is off, when the user %s", async (_what, option, expected, on) => {
     const database = await temporaryDatabase();
-    const name = `dstack_user_${crypto.randomUUID().replaceAll("-", "")}`;
+    const name = `defect_user_${crypto.randomUUID().replaceAll("-", "")}`;
     const admin = createPool(database.url);
     await admin.query(`CREATE ROLE ${name} LOGIN PASSWORD 'pw' ${option}`);
     await admin.query(`ALTER DATABASE ${new URL(database.url).pathname.slice(1)} OWNER TO ${name}`);
     // On a new server the role would not exist yet. Here other tests have made it, as a superuser.
-    if (on) await admin.query(`GRANT dstack_org TO ${name} WITH ADMIN OPTION`);
+    if (on) await admin.query(`GRANT defect_org TO ${name} WITH ADMIN OPTION`);
     const url = new URL(database.url);
     url.username = name;
     url.password = "pw";
@@ -194,7 +194,7 @@ describe("the second lock with an ordinary database user", () => {
     await pool.end();
     await admin.end();
     await database.drop();
-    const cluster = createPool(process.env.DATABASE_URL ?? "postgres://dstack:dstack@127.0.0.1:5432/dstack");
+    const cluster = createPool(process.env.DATABASE_URL ?? "postgres://defect:defect@127.0.0.1:5432/defect");
     await cluster.query(`DROP ROLE ${name}`);
     await cluster.end();
   });

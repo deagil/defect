@@ -93,13 +93,13 @@ function syncExample(example: string, name: string): void {
     join(root, example, "apps/server/src/workflows/histories", cleanup),
     readFileSync(join(root, "backends/effect/single-tenant/src/workflows/histories", cleanup)),
   );
-  const skills = ["dstack-core", "fast-ci-checks", "backend-effect"].map((folder) => `.agents/skills/${folder}`);
+  const skills = ["defect-core", "fast-ci-checks", "backend-effect"].map((folder) => `.agents/skills/${folder}`);
   mirror("checks", `${example}/checks`, [`${example}/${LOCK_FILE}`]);
   for (const path of ["AGENTS.md", "docs/SPEC.md", ...skills]) mirror(path, `${example}/${path}`);
   // The example's checks/ was copied just above, so its own fingerprints are its lock.
   put(join(root, example, LOCK_FILE), Buffer.from(lockText(join(root, example))));
   const manifest = { name, runtime: "node", features: Object.fromEntries(features.map((f) => [f, {}])) };
-  put(join(root, example, "dstack.json"), Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
+  put(join(root, example, "defect.json"), Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
 
   const rendered = appFiles({ name, dir: example, web: "none", runtime: "node", features });
   for (const [path, contents] of Object.entries(rendered)) {
@@ -108,7 +108,7 @@ function syncExample(example: string, name: string): void {
   }
 }
 
-syncExample("examples/effect", "dstack-effect");
+syncExample("examples/effect", "defect-effect");
 
 if (check && differences.length > 0) {
   console.error(`These copies are out of date. Change the source, then run pnpm sync.\n  ${differences.join("\n  ")}`);

@@ -1,6 +1,6 @@
-# dstack specification v1
+# Defect specification v1
 
-Principles govern evolution. Laws govern conformance. In the dstack repository, `VISION.md` explains why. This file names the laws a dstack app must keep.
+Principles govern evolution. Laws govern conformance. In the Defect repository, `VISION.md` explains why. This file names the laws a Defect app must keep.
 
 An app conforms when the checks in `checks/` pass on that revision and the observable behavior below holds.
 
@@ -82,7 +82,7 @@ export class InvoiceInWrongStatus extends Schema.TaggedError<InvoiceInWrongStatu
 ```
 
 - The caller gets `{ code: "InvoiceInWrongStatus", message, details: { invoiceId, status } }` with that HTTP status, or 409 if none is given. OpenAPI and the client have the type, and the MCP tool's description names it.
-- dstack's own are in `core/failures.ts`: `NotFound` (yield `notFound("Invoice", id)`), `Conflict`, `Forbidden` and `InvalidInput`. Callers see them as `not_found`, `conflict`, `forbidden` and `invalid_input`. The last two can come from the runner in any action, so they need no declaring.
+- Defect's own are in `core/failures.ts`: `NotFound` (yield `notFound("Invoice", id)`), `Conflict`, `Forbidden` and `InvalidInput`. Callers see them as `not_found`, `conflict`, `forbidden` and `invalid_input`. The last two can come from the runner in any action, so they need no declaring.
 - A failed query needs no declaring either. It is not the caller's fault, so it is reported and they get `internal`.
 - `redact` covers the fields of errors in the logs. The caller still gets them.
 - In `actions/` and `services/`, `Effect.orDie`, `Effect.die` and promise wrappers such as `Effect.promise` are lint errors, because each hides a failure from this list.
@@ -172,7 +172,7 @@ export const guestAccess = defineAccess(
 
 - `newLink()` (`core/secret-link.ts`) gives a `secret` for the link and a `hash` for the column. The secret is not stored. Give the column an index. Saving another hash, or none, stops the old link.
 - An action with `access: guestAccess.byLink("reply")` runs for whoever has the link, and gets the record's id from `yield* CurrentLink`. `Db` and `select` show that record and what `linkHolder` rules give, and nothing else.
-- The secret comes in the `x-dstack-link` header, so it is in no URL of the API and no log. In the web app: `createClient("", () => ({ "x-dstack-link": secret }))`. The page the email links to has it in its own address, so put it after a `#`, which browsers do not send.
+- The secret comes in the `x-defect-link` header, so it is in no URL of the API and no log. In the web app: `createClient("", () => ({ "x-defect-link": secret }))`. The page the email links to has it in its own address, so put it after a `#`, which browsers do not send.
 - `action_log.via_ref` says which record's link was used. These actions are not MCP tools.
 
 **`sessionOnly: true`** keeps an action for people signed in to the app itself. Access tokens, MCP clients and workflows are refused, and it is not an MCP tool.
@@ -203,7 +203,7 @@ Handlers write through `Db`, which logs every inserted, updated, and deleted row
 - `rateLimit: { calls: 5, seconds: 60 }` gives an action a limit of its own, counted apart from the default. `rateLimit: false` gives it none.
 - One call too many is `rate_limited`: a 429 with a `Retry-After` header over HTTP and chat, and an error result over MCP. `details.retryAfter` has the seconds. It is not written to `action_log`, so a flood does not fill it, but it has its line in the server's log.
 - The runner counts, right after finding out whether someone is signed in and before it follows a secret link, so guessing at links is limited too. Webhooks, workflows and schedules are not counted.
-- The counts are in `dstack.rate_limits`, so all servers share them. A period starts with the first call, and the count starts again when it is over. If counting fails, the error is reported and the call goes ahead.
+- The counts are in `defect.rate_limits`, so all servers share them. A period starts with the first call, and the count starts again when it is over. If counting fails, the error is reported and the call goes ahead.
 - better-auth limits its own routes under `/api/auth` by address: 100 calls in 10 seconds for each route, and 3 for signing in or up. Its counts are in `auth.rate_limit`.
 
 **Behind a proxy, set `TRUSTED_PROXIES`** to its addresses or networks, comma separated, such as `10.0.0.0/8`. Anyone can send an `x-forwarded-for` header, so the server only believes one that comes from there, and takes the last address in it that is not a trusted proxy. The proxy must add the caller's address to the header. Without the setting, everyone behind the proxy counts as one address, and the server logs a warning the first time it ignores the header. An IPv6 address counts as its whole /64 network.
@@ -227,28 +227,28 @@ Every call names how it arrived (`via`) and, through `action_log.actor_id`, the 
 | `workflow` | the run id               | the user whose action started the run |
 | `schedule` | the run id               | nobody                                |
 
-`actor_id` is for accountability only. Permissions still come from the caller: a workflow step runs with the workflow's own permissions, whoever started it. `client` is what the caller says it is (`x-dstack-client`, set by the generated client as `web /<path>`, or the user agent) and `ip` is the address that rate limits use. Neither is ever used for permissions. `trace_id` is filled when the `otel` feature is exporting traces. Every row also records `ok`, `error_code` and `duration_ms`.
+`actor_id` is for accountability only. Permissions still come from the caller: a workflow step runs with the workflow's own permissions, whoever started it. `client` is what the caller says it is (`x-defect-client`, set by the generated client as `web /<path>`, or the user agent) and `ip` is the address that rate limits use. Neither is ever used for permissions. `trace_id` is filled when the `otel` feature is exporting traces. Every row also records `ok`, `error_code` and `duration_ms`.
 
 ### Platform tables
 
-dstack's tables live in the `dstack` Postgres schema and better-auth's (`user`, `session`, `account`, `verification`) in `auth`. App tables stay in `public`; the first migration pins the database's `search_path` to `public`, so a role named `dstack` still creates them there. Only the runner writes `dstack.*`: `Db` refuses writes to `dstack` and `auth` tables. Apps read the logs through core helpers.
+Defect's tables live in the `defect` Postgres schema and better-auth's (`user`, `session`, `account`, `verification`) in `auth`. App tables stay in `public`; the first migration pins the database's `search_path` to `public`, so a role named `defect` still creates them there. Only the runner writes `defect.*`: `Db` refuses writes to `defect` and `auth` tables. Apps read the logs through core helpers.
 
 | Table                      | Holds                                                                                                                                                                                                       |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dstack.action_log`        | One row per recorded call: action, kind, `actor_id`, `via`, `via_ref`, `client`, `ip`, `trace_id`, redacted input and result, `ok`, `error_code`, `duration_ms`, idempotency key, request id                |
-| `dstack.change_log`        | One row per changed record: `record_table`, `record_id`, `op`, `before` and `after`, linked to its `action_log` row                                                                                         |
-| `dstack.event_log`         | Events an action emitted, numbered in order by `seq`. Nothing consumes them yet                                                                                                                             |
-| `dstack.error_log`         | One row per unexpected error: `source` (action, workflow_step, integration, webhook, schedule, process), `source_ref`, `request_id`, `trace_id`, `fingerprint`, `error_type`, `message`, `stack`, `context` |
-| `dstack.error_groups`      | A view of `error_log` with one row per fingerprint: count, first and last seen, the latest message                                                                                                          |
-| `dstack.workflow_runs`     | Each workflow run an action started, and the user it acts for                                                                                                                                               |
-| `dstack.idempotency_keys`  | Key space, action, key, input hash, and the redacted response. Kept 30 days by default                                                                                                                      |
-| `dstack.rate_limits`       | Calls counted for the rate limits: who, how many, since when. Kept a day                                                                                                                                    |
-| `dstack.permission`        | Every permission the actions declare, refreshed when the server starts                                                                                                                                      |
-| `dstack.role`              | Roles: `name`, `description`, and `managed` for a role whose permissions follow the code                                                                                                                    |
-| `dstack.role_permission`   | Which role holds which permission                                                                                                                                                                           |
-| `dstack.user_role`         | Which person holds which role                                                                                                                                                                               |
-| `dstack.permission_grants` | A permission given to one person directly, for exceptions                                                                                                                                                   |
-| `dstack.migrations`        | Applied migrations, by path                                                                                                                                                                                 |
+| `defect.action_log`        | One row per recorded call: action, kind, `actor_id`, `via`, `via_ref`, `client`, `ip`, `trace_id`, redacted input and result, `ok`, `error_code`, `duration_ms`, idempotency key, request id                |
+| `defect.change_log`        | One row per changed record: `record_table`, `record_id`, `op`, `before` and `after`, linked to its `action_log` row                                                                                         |
+| `defect.event_log`         | Events an action emitted, numbered in order by `seq`. Nothing consumes them yet                                                                                                                             |
+| `defect.error_log`         | One row per unexpected error: `source` (action, workflow_step, integration, webhook, schedule, process), `source_ref`, `request_id`, `trace_id`, `fingerprint`, `error_type`, `message`, `stack`, `context` |
+| `defect.error_groups`      | A view of `error_log` with one row per fingerprint: count, first and last seen, the latest message                                                                                                          |
+| `defect.workflow_runs`     | Each workflow run an action started, and the user it acts for                                                                                                                                               |
+| `defect.idempotency_keys`  | Key space, action, key, input hash, and the redacted response. Kept 30 days by default                                                                                                                      |
+| `defect.rate_limits`       | Calls counted for the rate limits: who, how many, since when. Kept a day                                                                                                                                    |
+| `defect.permission`        | Every permission the actions declare, refreshed when the server starts                                                                                                                                      |
+| `defect.role`              | Roles: `name`, `description`, and `managed` for a role whose permissions follow the code                                                                                                                    |
+| `defect.role_permission`   | Which role holds which permission                                                                                                                                                                           |
+| `defect.user_role`         | Which person holds which role                                                                                                                                                                               |
+| `defect.permission_grants` | A permission given to one person directly, for exceptions                                                                                                                                                   |
+| `defect.migrations`        | Applied migrations, by path                                                                                                                                                                                 |
 
 Every platform table that records a time calls it `created_at`.
 
@@ -259,19 +259,19 @@ Migrations are SQL files in `db/migrations/`. The server runs the ones a databas
 | Where                      | Whose                          |
 | -------------------------- | ------------------------------ |
 | `migrations/NNNN_name.sql` | The app's                      |
-| `migrations/dstack/`       | dstack's                       |
+| `migrations/defect/`       | Defect's                       |
 | `migrations/<feature>/`    | Those of a feature with tables |
 
-- Each place is numbered by itself, from `0001` without gaps, so a new migration from dstack never takes a number of the app's. An app made when dstack's first one was among its own starts at `0002`, and keeps the names it has.
-- dstack's run first, then the features', then the app's. So the app's may refer to the others, and never the other way round. A feature's may refer to dstack's, but not to another feature's.
+- Each place is numbered by itself, from `0001` without gaps, so a new migration from Defect never takes a number of the app's. An app made when Defect's first one was among its own starts at `0002`, and keeps the names it has.
+- Defect's run first, then the features', then the app's. So the app's may refer to the others, and never the other way round. A feature's may refer to Defect's, but not to another feature's.
 
 ### Errors
 
-Unexpected errors go to `dstack.error_log` through `reportError` (`core/errors.ts`). It writes with its own connection, after the failing transaction has rolled back, so the report survives. It also writes the error as a JSON log line, which is all that remains when the database itself is failing.
+Unexpected errors go to `defect.error_log` through `reportError` (`core/errors.ts`). It writes with its own connection, after the failing transaction has rolled back, so the report survives. It also writes the error as a JSON log line, which is all that remains when the database itself is failing.
 
 - **Where errors are captured:** an action that throws or dies (`source: action`); a failing workflow step (`workflow_step`, with `source_ref` `<run>:<step>`; a refusal from an action is not an error); a failing integration call (`integration`, `<name>.<method>`); a webhook source that throws while verifying (`webhook`); the cleanup timer (`schedule`); and anything nothing else caught (`process`).
 - **Linking:** an error links to its action call through `request_id`, and to its trace through `trace_id`. There are no foreign keys, because some errors have no action call. Link instead of copying: `context` holds extra detail, such as a vendor status code, never an action's input.
-- **Grouping:** `fingerprint` is the error type plus the file and line it was thrown from, and for a failing integration call the method too, so repeats group together in `dstack.error_groups`.
+- **Grouping:** `fingerprint` is the error type plus the file and line it was thrown from, and for a failing integration call the method too, so repeats group together in `defect.error_groups`.
 - **Scrubbing:** values of an action's `redact` fields, and of sensitive columns written through `Db`, are replaced with `"[redacted]"` in `message`, `stack` and `context`, even when the write itself was what failed.
 - **Reading:** `errors.list` is a read action behind the `errors.read` permission, so it is on HTTP and MCP. It returns the groups, or the occurrences of one fingerprint, in pages.
 
@@ -355,7 +355,7 @@ Checks keep vendor calls on this primitive:
 
 ## 6. Durable workflows
 
-Workflows are the `workflows` feature, off by default: `dstack new --with workflows` or `dstack add workflows`. Without it the app has no `workflows/` folder, no engine at boot, no replay check, and there is no `startWorkflow`.
+Workflows are the `workflows` feature, off by default: `defect new --with workflows` or `defect add workflows`. Without it the app has no `workflows/` folder, no engine at boot, no replay check, and there is no `startWorkflow`.
 
 Workflows live in `workflows/`. Steps may run again after a crash, so each must be idempotent. Workflow code does not read the clock or a random source outside a step.
 
@@ -410,7 +410,7 @@ No surface contains a business rule.
 
 ### Features
 
-`dstack.json` at the app root records the runtime, which is fixed, and the features the app has. `dstack` here is short for `npx --allow-git=root github:deagil/stack`, which runs from any folder. `dstack features` lists them, and `dstack add FEATURE` and `dstack remove FEATURE` change them. `dstack new --with` and `--without` choose them at creation, through the same code.
+`defect.json` at the app root records the runtime, which is fixed, and the features the app has. `defect` here is short for `npx --allow-git=root github:deagil/defect`, which runs from any folder. `defect features` lists them, and `defect add FEATURE` and `defect remove FEATURE` change them. `defect new --with` and `--without` choose them at creation, through the same code.
 
 | Feature     | Default | What it adds                                                                                                  |
 | ----------- | ------- | ------------------------------------------------------------------------------------------------------------- |
@@ -426,17 +426,17 @@ No surface contains a business rule.
 A feature owns whole files, plus regions of shared files marked like this:
 
 ```ts
-// dstack:feature mcp
+// defect:feature mcp
 import { createMcpApp } from "./surfaces/mcp.js";
-// dstack:end mcp
+// defect:end mcp
 ```
 
-Removing the feature deletes its files and packages and leaves `// dstack:feature mcp (off)` where each region was. Adding it puts the regions back from dstack at those markers. So an app without a feature has none of its files, packages or boot steps. Keep the markers, and keep your own code outside the regions: a region is replaced whole. `dstack remove` refuses while code outside the feature still imports its files.
+Removing the feature deletes its files and packages and leaves `// defect:feature mcp (off)` where each region was. Adding it puts the regions back from Defect at those markers. So an app without a feature has none of its files, packages or boot steps. Keep the markers, and keep your own code outside the regions: a region is replaced whole. `defect remove` refuses while code outside the feature still imports its files.
 
 Besides code and packages, a feature can bring:
 
-- **Settings**, in its region of `.env.example`. `dstack add` leaves `.env` alone, so copy them over.
-- **Actions**, in its regions of `actions/index.ts`. `generated/` follows: `dstack add` and `dstack remove` run `spec:generate` if the packages are installed, and otherwise say to.
+- **Settings**, in its region of `.env.example`. `defect add` leaves `.env` alone, so copy them over.
+- **Actions**, in its regions of `actions/index.ts`. `generated/` follows: `defect add` and `defect remove` run `spec:generate` if the packages are installed, and otherwise say to.
 - **Tables**, with a migration folder of its own. Removing the feature removes the folder but no table, so no data is lost. Adding it again uses what is there.
 - **A service** in `compose.yaml`, such as a mail catcher, and **a `dev:` script**. `dev` starts both. If `DATABASE_URL` is a Postgres of your own, it starts every service but Postgres.
 - **Other features** that it requires. Adding it adds them, and they cannot be removed before it.
@@ -460,26 +460,26 @@ if (sent.ok) await api.call("files.finish", { fileId }, `${key}:finish`);
 - **In development** `dev` runs `integrations/storage-folder.ts`, which answers as a bucket does and keeps the files in `apps/server/.storage`. Nothing else is needed.
 - **Elsewhere** the server does not start without `STORAGE_URL`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY`. Keep the bucket private, and give it a CORS rule that lets the web app's address send `PUT` with a `content-type` header.
 
-<!-- dstack:multi-tenant -->
+<!-- defect:multi-tenant -->
 
 Each file belongs to one organisation, and the permissions reach no further. In the bucket its files are under `<org id>/`. Deleting an organisation deletes the rows but not the files, so delete that part of the bucket too.
 
-<!-- dstack:end multi-tenant -->
+<!-- defect:end multi-tenant -->
 
 ### Updates
 
-`dstack update` brings an app up to the latest dstack and keeps the app's own changes. `dstack.json` records the `version` the app is up to date with, which is a commit of dstack. The update makes the app twice, with that version and with the latest, and git merges what differs into the app. It needs everything committed, and leaves its changes staged for you to check and commit. `git reset --merge` undoes them until then.
+`defect update` brings an app up to the latest Defect and keeps the app's own changes. `defect.json` records the `version` the app is up to date with, which is a commit of Defect. The update makes the app twice, with that version and with the latest, and git merges what differs into the app. It needs everything committed, and leaves its changes staged for you to check and commit. `git reset --merge` undoes them until then.
 
-- **Clashes:** where you and dstack changed the same lines, or one deleted what the other changed, it is a git conflict and the summary names the file. A file you both changed in different places is merged and named too.
+- **Clashes:** where you and Defect changed the same lines, or one deleted what the other changed, it is a git conflict and the summary names the file. A file you both changed in different places is merged and named too.
 - **Yours for good:** `README.md` and the sample home page are never updated.
 - **A look from `--preset`** is yours too: `components.json`, the stylesheet, `lib/utils.ts` and `components/ui/`. Bring in newer versions of those with shadcn.
 - **`package.json`** is merged entry by entry, so only the same entry can clash.
 - **`generated/`** is left alone. Run `spec:generate` after.
-- **`checks/`** is merged, and the lock written again. A check that was changed without `dstack lock` still fails.
+- **`checks/`** is merged, and the lock written again. A check that was changed without `defect lock` still fails.
 - **`.env`** is left alone. The summary names new settings.
-- **Migrations** from dstack arrive in `migrations/dstack/` and the features' folders, and run when the server next starts.
+- **Migrations** from Defect arrive in `migrations/defect/` and the features' folders, and run when the server next starts.
 
-An app with no `version` is compared with past versions, and you confirm the closest or name one with `--from`. When unsure, go for the older: starting too late leaves out fixes without a word. `dstack add` refuses an app that is behind, because new code may not fit it.
+An app with no `version` is compared with past versions, and you confirm the closest or name one with `--from`. When unsure, go for the older: starting too late leaves out fixes without a word. `defect add` refuses an app that is behind, because new code may not fit it.
 
 ### Observability
 
@@ -491,32 +491,32 @@ An app with no `version` is compared with past versions, and you confirm the clo
 
 `better-auth` owns sessions. Session actions read the actor from the cookie, or from `Authorization: Bearer <session token>`.
 
-- The server does not start without `BETTER_AUTH_SECRET`, unless `DSTACK_ENV=development`, which uses a temporary one.
-- `DSTACK_TEST_AUTH=1` lets the `x-dstack-actor` header choose the user. It is refused outside development.
+- The server does not start without `BETTER_AUTH_SECRET`, unless `DEFECT_ENV=development`, which uses a temporary one.
+- `DEFECT_TEST_AUTH=1` lets the `x-defect-actor` header choose the user. It is refused outside development.
 - Signing up grants nothing. A person can run a session action only once they hold its permission, through a role or a direct grant.
 
 ### Roles
 
 Actions declare permissions. Roles hold permissions, and people hold roles. Everything is in the database, so admins change roles without a deploy.
 
-- When the server starts, `syncAccess` (`core/access.ts`) refreshes `dstack.permission` from the actions, in one transaction that other instances wait for. A permission no action declares any more is dropped, unless a role or a direct grant still holds it: then the server does not start, and the error names each holder. Remove it from them, or declare it again.
+- When the server starts, `syncAccess` (`core/access.ts`) refreshes `defect.permission` from the actions, in one transaction that other instances wait for. A permission no action declares any more is dropped, unless a role or a direct grant still holds it: then the server does not start, and the error names each holder. Remove it from them, or declare it again.
 - `src/roles.ts` lists the roles the app starts with: `admin`, `member` and `auditor`. Missing ones are created at start. `admin` is managed: it holds every declared permission, follows the code, and cannot be edited. The others start with the listed permissions and are then the admins' to change.
 - Roles change only through the `roles.list`, `roles.save`, `roles.assign` and `roles.unassign` actions, so every change is in `action_log` and `change_log`. Nobody can grant a permission they do not hold: `roles.save` with one, or `roles.assign` or `roles.unassign` of a role holding one, is `forbidden`. The last holder of `admin` cannot lose it.
-- Direct grants in `dstack.permission_grants` are for exceptions, written by hand. Roles are the usual way.
-- Action handlers cannot write the `dstack` or `auth` schemas, except the four tables above, for the roles actions.
-- The auth tables live in the `auth` schema of `migrations/dstack/0001_init.sql`, including those for passkeys and OAuth, so adding or removing either feature needs no migration.
+- Direct grants in `defect.permission_grants` are for exceptions, written by hand. Roles are the usual way.
+- Action handlers cannot write the `defect` or `auth` schemas, except the four tables above, for the roles actions.
+- The auth tables live in the `auth` schema of `migrations/defect/0001_init.sql`, including those for passkeys and OAuth, so adding or removing either feature needs no migration.
 
-<!-- dstack:single-tenant -->
+<!-- defect:single-tenant -->
 
 To make the first admin, sign up, then run the `grant` script (`pnpm grant you@example.com [role]`), or set `ADMIN_EMAIL`, start the server and unset it. Both give the role only to someone who has already signed up.
 
-<!-- dstack:end single-tenant -->
+<!-- defect:end single-tenant -->
 
-<!-- dstack:multi-tenant -->
+<!-- defect:multi-tenant -->
 
 ### Organisations
 
-This app is multi-tenant, chosen when it was made with `dstack new --multi-tenant` and fixed since. Many organisations share one database, and none ever sees another's rows. In code the name is always `org` and `org_id`. What users read (organisation, workspace, team) is up to the web app.
+This app is multi-tenant, chosen when it was made with `defect new --multi-tenant` and fixed since. Many organisations share one database, and none ever sees another's rows. In code the name is always `org` and `org_id`. What users read (organisation, workspace, team) is up to the web app.
 
 **Every row has an owner.** Each app table has a required `org_id`, and each unique constraint includes it. `quality:fast` fails otherwise (`checks/scripts/check-tenancy.ts`). A new table starts like this:
 
@@ -534,12 +534,12 @@ orgId: text("org_id").notNull().references(() => organisation.id, { onDelete: "c
 
 **Postgres holds a second lock** (`core/org-guard.ts`). If something gets past `Db`, such as a table named in raw SQL, row policies still keep other organisations' rows out of an action.
 
-- When the server starts, it gives each app table with an `org_id` a policy, and makes the role `dstack_org`, which the policies apply to. A new table is covered from the next start.
+- When the server starts, it gives each app table with an `org_id` a policy, and makes the role `defect_org`, which the policies apply to. A new table is covered from the next start.
 - Each action's transaction runs in that role, with its organisation set. The rest of the server uses the database's own user and is not limited: migrations, sign-in, workflows and cleanup.
 - The database user must be allowed to create roles. If not, the server starts anyway and logs a warning with the two statements an administrator can run to turn the lock on.
 - It is about organisations only. Access rules for records and fields stay in the code, because a row policy cannot hide a field.
 
-**Which organisation a call acts in** is decided by the surface and checked against `auth.member` every time: the `x-dstack-org` header (an id), then the session's active organisation (`POST /api/auth/organization/set-active`), then the only one the person belongs to. With none, a session action is `forbidden`. An MCP client signed in with OAuth has no session, so someone in several organisations sets the header in the client. Handlers read it as `ctx.orgId`. A public action has no organisation and cannot use an organisation's tables.
+**Which organisation a call acts in** is decided by the surface and checked against `auth.member` every time: the `x-defect-org` header (an id), then the session's active organisation (`POST /api/auth/organization/set-active`), then the only one the person belongs to. With none, a session action is `forbidden`. An MCP client signed in with OAuth has no session, so someone in several organisations sets the header in the client. Handlers read it as `ctx.orgId`. A public action has no organisation and cannot use an organisation's tables.
 
 **Calls the server makes itself:**
 
@@ -551,7 +551,7 @@ orgId: text("org_id").notNull().references(() => organisation.id, { onDelete: "c
 
 Roles, direct grants, idempotency keys and all four logs are kept per organisation. An error outside any organisation has no `org_id`, and only operators with database access see it. For an organisation that has lost its admins, run `pnpm grant you@example.com <slug> [role]`.
 
-<!-- dstack:end multi-tenant -->
+<!-- defect:end multi-tenant -->
 
 ### MCP sign-in
 
@@ -573,11 +573,11 @@ The `email` feature sends email through Resend, and turns on what needs it. Aski
 | Password reset       | `POST /api/auth/request-password-reset`                 | The web app's `/reset-password#token=…`                        |
 | Address verification | Signing up, or `POST /api/auth/send-verification-email` | `/api/auth/verify-email`, which sends the person on to the app |
 
-<!-- dstack:multi-tenant -->
+<!-- defect:multi-tenant -->
 
 An invitation is sent by the `org.invite` action, and its link opens the web app's `/accept-invitation#id=…`. Accepting it needs a verified address, because the invitation's id is in the logs.
 
-<!-- dstack:end multi-tenant -->
+<!-- defect:end multi-tenant -->
 
 - **The app makes the pages that links open.** `/reset-password` reads `token` from `location.hash` and posts it with `newPassword` to `/api/auth/reset-password`. The paths are in `emails/templates.ts`, and `redirectTo` is not used. What is after the `#` is never sent to a server, so it is in no log on the way.
 - **A reset signs the person out everywhere**, and its link works once, for an hour.
@@ -596,7 +596,7 @@ yield * queueEmail(`invoice:${invoiceId}:reminder`, { to, ...invoiceReminder({ s
 - A workflow's input is stored, so the email in it is sealed with a key made from `BETTER_AUTH_SECRET` (`core/outbox.ts`). After changing that secret, emails still waiting are not sent.
 - An email the provider refuses, or never takes, is logged as `an email was not sent`, with its id and no address.
 
-With `DSTACK_ENV=development`, email goes to Mailpit, at the address in `.env.example`, or to the log if `MAILPIT_URL` is not set. Anywhere else the server does not start without `RESEND_API_KEY` and `EMAIL_FROM`. In tests, `tests/support/email-provider.ts` stands in for Resend: `linkFor(address, subject)` waits for an email and gives the link in it.
+With `DEFECT_ENV=development`, email goes to Mailpit, at the address in `.env.example`, or to the log if `MAILPIT_URL` is not set. Anywhere else the server does not start without `RESEND_API_KEY` and `EMAIL_FROM`. In tests, `tests/support/email-provider.ts` stands in for Resend: `linkFor(address, subject)` waits for an email and gives the link in it.
 
 ### Passkeys
 
@@ -610,7 +610,7 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - `--web next`: Next.js for public or SEO apps.
 - It starts as `shadcn init --preset b27Gcu70 --base ui-sdk --pointer` makes it: the theme, light and dark, and the button. Run `shadcn add dialog` in `apps/web` for more. The colours are in its one CSS file, and dark ones apply inside an element with the class `dark`.
 - Files in `components/ui` are yours to change. The unused code check leaves them alone, since shadcn copies in more parts than a page uses. A few lint rules that shadcn's own code breaks are off there too, listed at the end of `checks/oxlintrc.json`.
-- `dstack new --preset CODE` gives it another look from [shadcn/create](https://ui.shadcn.com/create): style, colours, fonts, icons and corners. `CODE` is a preset code from that page, or the name of a style, such as `nova`. It installs the app's packages, because shadcn needs them, and `dstack.json` records the code.
+- `defect new --preset CODE` gives it another look from [shadcn/create](https://ui.shadcn.com/create): style, colours, fonts, icons and corners. `CODE` is a preset code from that page, or the name of a style, such as `nova`. It installs the app's packages, because shadcn needs them, and `defect.json` records the code.
 - `@ui-sdk/react` registers WebMCP tools in the browser.
 - TanStack Query calls the generated typed client, `@<app>/api/client`.
 - `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started.
@@ -627,7 +627,7 @@ The web package does not import backend internals.
 | `quality:fast` | format, structure, locked checks, determinism, migrations, contracts, imports, unused code, lint, types, unit tests, saved workflow histories, Effect diagnostics, web types | pre-push and CI. Needs no database |
 | `quality:full` | all of the above, then `tsc` as a reference type check, integration tests against real Postgres, and the web build                                                           | CI                                 |
 
-The files in `checks/` are copied from dstack and locked: `checks/lock.json` holds their SHA-256 fingerprints, and the `locked checks` step fails if one is changed, removed, or added. `dstack lock` records a deliberate change.
+The files in `checks/` are copied from Defect and locked: `checks/lock.json` holds their SHA-256 fingerprints, and the `locked checks` step fails if one is changed, removed, or added. `defect lock` records a deliberate change.
 
 Budgets: under 9 seconds for `quality:fast` on a developer machine, and a median under 2 minutes for a pull request.
 
@@ -635,7 +635,7 @@ Formatting uses oxfmt on Node and `bun fmt` on Bun. Both read `.oxfmtrc.json` an
 
 Integration tests boot the real server in its own process. Each test file creates and drops its own database.
 
-Generated apps gate the `required` CI job on two jobs, `quality:fast` and `quality:full`. The `dstack` repository itself gates `required` on three jobs: `repository`, `example`, and `generated-app`. Make `required` the required check on `main`.
+Generated apps gate the `required` CI job on two jobs, `quality:fast` and `quality:full`. The `defect` repository itself gates `required` on three jobs: `repository`, `example`, and `generated-app`. Make `required` the required check on `main`.
 
 ## 11. Runtime
 

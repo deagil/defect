@@ -39,9 +39,9 @@ describe("migrations", () => {
                 ELSE data_type
               END AS column
          FROM information_schema.columns
-        WHERE table_schema IN ('public', 'auth', 'dstack')
+        WHERE table_schema IN ('public', 'auth', 'defect')
           AND (table_schema, table_name) NOT IN (SELECT table_schema, table_name FROM information_schema.views)
-          AND NOT (table_schema = 'dstack' AND table_name = 'migrations')`,
+          AND NOT (table_schema = 'defect' AND table_name = 'migrations')`,
     );
     const described = tables.flatMap((table) =>
       Object.values(getTableColumns(table)).map((column) => {
@@ -55,18 +55,18 @@ describe("migrations", () => {
     expect(rows.map((row) => row.column).toSorted()).toEqual(described.toSorted());
   });
 
-  it("knows a database from when dstack's first migration was among the app's", async () => {
-    await pool.query("UPDATE dstack.migrations SET id = '0001_init.sql' WHERE id = 'dstack/0001_init.sql'");
+  it("knows a database from when Defect's first migration was among the app's", async () => {
+    await pool.query("UPDATE defect.migrations SET id = '0001_init.sql' WHERE id = 'defect/0001_init.sql'");
     await migrate(database.url);
-    const { rows } = await pool.query("SELECT id FROM dstack.migrations WHERE id LIKE '%0001_init.sql' ORDER BY id");
-    expect(rows).toEqual([{ id: "0001_init.sql" }, { id: "dstack/0001_init.sql" }]);
+    const { rows } = await pool.query("SELECT id FROM defect.migrations WHERE id LIKE '%0001_init.sql' ORDER BY id");
+    expect(rows).toEqual([{ id: "0001_init.sql" }, { id: "defect/0001_init.sql" }]);
   });
 });
 
 describe("the order of migrations", () => {
   let database: Awaited<ReturnType<typeof temporaryDatabase>>;
   let pool: ReturnType<typeof createPool>;
-  const root = mkdtempSync(join(tmpdir(), "dstack-migrations-"));
+  const root = mkdtempSync(join(tmpdir(), "defect-migrations-"));
   const add = (file: string, sql: string) => {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), sql);
@@ -82,23 +82,23 @@ describe("the order of migrations", () => {
     rmSync(root, { recursive: true });
   });
 
-  it("runs dstack's, then each feature's, then the app's, which may have the same names", async () => {
+  it("runs Defect's, then each feature's, then the app's, which may have the same names", async () => {
     add("0001_init.sql", "CREATE TABLE mine (note text REFERENCES notes (id))");
     add("a_feature/0001_init.sql", "CREATE TABLE notes (id text PRIMARY KEY REFERENCES base (id))");
-    add("dstack/0001_init.sql", "CREATE TABLE base (id text PRIMARY KEY)");
+    add("defect/0001_init.sql", "CREATE TABLE base (id text PRIMARY KEY)");
     await migrate(database.url, root);
-    const { rows } = await pool.query("SELECT id FROM dstack.migrations ORDER BY id");
+    const { rows } = await pool.query("SELECT id FROM defect.migrations ORDER BY id");
     expect(rows.map(({ id }: { id: string }) => id).toSorted()).toEqual([
       "0001_init.sql",
       "a_feature/0001_init.sql",
-      "dstack/0001_init.sql",
+      "defect/0001_init.sql",
     ]);
   });
 
-  it("runs a new dstack migration in a database where the app is already further", async () => {
+  it("runs a new Defect migration in a database where the app is already further", async () => {
     add("0002_more.sql", "ALTER TABLE mine ADD COLUMN more text");
     await migrate(database.url, root);
-    add("dstack/0002_later.sql", "ALTER TABLE base ADD COLUMN later text");
+    add("defect/0002_later.sql", "ALTER TABLE base ADD COLUMN later text");
     await migrate(database.url, root);
     await expect(pool.query("SELECT later FROM base")).resolves.toMatchObject({ rowCount: 0 });
   });

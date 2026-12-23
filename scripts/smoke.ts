@@ -3,8 +3,8 @@
 // With --round-trip, it then removes each feature named, runs the full gate again, adds them back,
 // and checks every file but the lockfile is exactly as it was.
 // With a web app, it then starts the app and signs in through it, so ports 3000 and 3001 must be free.
-// With --update-from COMMIT, that past version of dstack makes the app, and dstack update brings it up to date.
-// It uses dstack as npx gets it from GitHub: packed, with only what `files` names, and installed elsewhere.
+// With --update-from COMMIT, that past version of Defect makes the app, and defect update brings it up to date.
+// It uses Defect as npx gets it from GitHub: packed, with only what `files` names, and installed elsewhere.
 // With --docker, the app starts its own database, as on a computer. Without, it gets one at DATABASE_URL.
 // With --shadcn, it first adds every shadcn component, so the gate runs on them too. That needs
 // the internet.
@@ -31,9 +31,9 @@ const newArgs = args.filter(
     !["--docker", "--shadcn", "--round-trip", "--update-from"].includes(arg) &&
     !["--round-trip", "--update-from"].includes(args[index - 1] ?? ""),
 );
-const folder = mkdtempSync(join(tmpdir(), "dstack-smoke-"));
+const folder = mkdtempSync(join(tmpdir(), "defect-smoke-"));
 const app = join(folder, "smoke-app");
-const cli = join(folder, "dstack/node_modules/dstack-repo/cli/dist/index.js");
+const cli = join(folder, "defect/node_modules/defect-repo/cli/dist/index.js");
 
 function run(command: string, commandArgs: string[], cwd: string): void {
   console.log(`> ${command} ${commandArgs.join(" ")}`);
@@ -51,7 +51,7 @@ function run(command: string, commandArgs: string[], cwd: string): void {
 async function signInThroughTheWebApp(): Promise<void> {
   const site = "http://localhost:3000";
   const url = new URL(process.env.DATABASE_URL ?? "");
-  const database = `dstack_smoke_${Date.now()}`;
+  const database = `defect_smoke_${Date.now()}`;
   const sql = (statement: string) => {
     const script = `const pg = (await import("pg")).default; const c = new pg.Client(process.env.DATABASE_URL); await c.connect(); await c.query(${JSON.stringify(statement)}); await c.end();`;
     run(
@@ -136,7 +136,7 @@ const gate = () => run(tool, ["run", "quality:full"], app);
 
 const listed = (name: string) => (flag(name) ?? "").split(",").filter(Boolean);
 
-/** Makes the app with this version of dstack, and does the next steps it prints. */
+/** Makes the app with this version of Defect, and does the next steps it prints. */
 function makeNew(): void {
   const made = spawnSync("node", [cli, "new", "--name", "smoke-app", "--dir", app, ...newArgs], {
     cwd: folder,
@@ -151,9 +151,9 @@ function makeNew(): void {
   run(tool, ["run", "spec:generate"], app);
 }
 
-/** Makes the app with a past version of dstack, changes it a little, and updates it. */
+/** Makes the app with a past version of Defect, changes it a little, and updates it. */
 function makeAndUpdate(version: string): void {
-  // From this repository and not packed, because the history of dstack is needed.
+  // From this repository and not packed, because the history of Defect is needed.
   const here = join(import.meta.dirname, "../cli/dist/index.js");
   const gitDir = history(folder);
   const options: NewOptions = {
@@ -180,7 +180,7 @@ function makeAndUpdate(version: string): void {
   }
 }
 
-const packed = join(folder, "dstack");
+const packed = join(folder, "defect");
 mkdirSync(packed);
 run("npm", ["pack", "--silent", "--pack-destination", packed], join(import.meta.dirname, ".."));
 const archive = readdirSync(packed).find((file) => file.endsWith(".tgz")) ?? "";
@@ -214,7 +214,7 @@ if (roundTrip.length > 0) {
   for (const feature of roundTrip) run("node", [cli, "add", feature], app);
   install();
   // The package manager may resolve transitive versions differently when packages come back, so
-  // lockfiles are left out. Every package.json, which dstack writes, must be exactly as it was.
+  // lockfiles are left out. Every package.json, which Defect writes, must be exactly as it was.
   const status = ["status", "--porcelain", "--", ".", ":!pnpm-lock.yaml", ":!bun.lock"];
   const changed = spawnSync("git", status, { cwd: app, encoding: "utf8" }).stdout.trim();
   if (changed) {

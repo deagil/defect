@@ -14,7 +14,7 @@ import { runAction } from "./runner.js";
  * The app's actions, for workflow steps. A service, so that workflows need not import actions.
  * `appActions` makes it, with the services those actions use.
  */
-export class AppActions extends Context.Service<AppActions, ActionRegistry<never>>()("dstack/AppActions") {}
+export class AppActions extends Context.Service<AppActions, ActionRegistry<never>>()("defect/AppActions") {}
 
 /** The same actions, needing nothing more from whoever runs them. */
 function provideServices<R>(actions: ActionRegistry<R>, services: Context.Context<R>): ActionRegistry<never> {
@@ -38,12 +38,12 @@ export const appActions = <R>(actions: ActionRegistry<R>): Layer.Layer<AppAction
 
 /** The permissions the running workflow grants to the actions it runs. */
 class WorkflowGrants extends Context.Service<WorkflowGrants, { permissions: readonly string[] }>()(
-  "dstack/WorkflowGrants",
+  "defect/WorkflowGrants",
 ) {}
 
 /** How often each step name has been used in this pass over the workflow's body, and by which fiber. */
 class StepNames extends Context.Service<StepNames, Map<string, { uses: number; fiber: number }>>()(
-  "dstack/StepNames",
+  "defect/StepNames",
 ) {}
 
 /**

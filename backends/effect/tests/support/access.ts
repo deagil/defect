@@ -1,6 +1,6 @@
 import type pg from "pg";
 
-// dstack:multi-tenant
+// defect:multi-tenant
 /** An organisation with these members, who hold no role in it yet. */
 export async function addOrg(pool: pg.Pool, orgId: string, userIds: string[] = []): Promise<void> {
   await pool.query(
@@ -18,16 +18,16 @@ export async function addOrg(pool: pg.Pool, orgId: string, userIds: string[] = [
 export async function grantPermission(pool: pg.Pool, userId: string, permission: string): Promise<void> {
   const orgId = `org-of-${userId}`;
   await addOrg(pool, orgId, [userId]);
-  await pool.query("INSERT INTO dstack.permission_grants (org_id, actor_id, permission) VALUES ($1, $2, $3)", [
+  await pool.query("INSERT INTO defect.permission_grants (org_id, actor_id, permission) VALUES ($1, $2, $3)", [
     orgId,
     userId,
     permission,
   ]);
 }
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // /** Gives a person one permission directly. */
 // export async function grantPermission(pool: pg.Pool, userId: string, permission: string): Promise<void> {
-//   await pool.query("INSERT INTO dstack.permission_grants (actor_id, permission) VALUES ($1, $2)", [userId, permission]);
+//   await pool.query("INSERT INTO defect.permission_grants (actor_id, permission) VALUES ($1, $2)", [userId, permission]);
 // }
-// dstack:end single-tenant
+// defect:end single-tenant

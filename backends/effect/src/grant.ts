@@ -5,7 +5,7 @@ import { migrate } from "./db/migrate.js";
 import { loadDotEnv } from "./env.js";
 import { roles } from "./roles.js";
 
-// dstack:multi-tenant
+// defect:multi-tenant
 /**
  * Gives a member of an organisation a role, from the command line: `grant <email> <organisation slug>
  * [role]`. The role defaults to admin. Whoever creates an organisation is its admin already, so this
@@ -18,8 +18,8 @@ if (!email || !org || !databaseUrl) {
   console.error("usage: grant <email> <organisation slug> [role], with DATABASE_URL set");
   process.exit(1);
 }
-// dstack:end multi-tenant
-// dstack:single-tenant
+// defect:end multi-tenant
+// defect:single-tenant
 // /**
 //  * Gives a role to someone who has signed up, from the command line: `grant <email> [role]`.
 //  * The role defaults to admin. This is how the first admin is made without ADMIN_EMAIL.
@@ -31,17 +31,17 @@ if (!email || !org || !databaseUrl) {
 //   console.error("usage: grant <email> [role], with DATABASE_URL set");
 //   process.exit(1);
 // }
-// dstack:end single-tenant
+// defect:end single-tenant
 await migrate(databaseUrl);
 const pool = new pg.Pool({ connectionString: databaseUrl });
 try {
   await syncAccess(pool, { permissions: declaredPermissions(Object.values(actions)), roles });
-  // dstack:multi-tenant
+  // defect:multi-tenant
   const userId = await giveRole(pool, email, roleName, org);
-  // dstack:end multi-tenant
-  // dstack:single-tenant
+  // defect:end multi-tenant
+  // defect:single-tenant
   // const userId = await giveRole(pool, email, roleName);
-  // dstack:end single-tenant
+  // defect:end single-tenant
   console.log(`${email} (${userId}) now has the ${roleName} role`);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

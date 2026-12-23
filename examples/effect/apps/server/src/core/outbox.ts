@@ -25,9 +25,9 @@ export class Outbox extends Context.Service<
     /** Throws if it was sealed for another id, or with another BETTER_AUTH_SECRET. */
     readonly open: (id: string, sealed: string) => Letter;
   }
->()("dstack/Outbox") {
+>()("defect/Outbox") {
   static readonly layer = (authSecret: string, site: string): Layer.Layer<Outbox> => {
-    const key = Buffer.from(hkdfSync("sha256", authSecret, "", "dstack outbox", 32));
+    const key = Buffer.from(hkdfSync("sha256", authSecret, "", "defect outbox", 32));
     return Layer.succeed(Outbox, {
       site: site.replace(/\/$/, ""),
       seal: (id, letter) => {
