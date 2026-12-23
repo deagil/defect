@@ -4,6 +4,7 @@ import { addService, ENV_FILE, envRegion, SERVICES_FILE, serviceRegion } from ".
 import type { AppManifest, Context, Feature, FeatureOptions, RegionSource } from "./features/feature.js";
 import { features, findFeature, withRequired, worksWith } from "./features/index.js";
 import { editPackage, type PackageJson, writeJson, sorted } from "./package-json.js";
+import { packFile } from "./packs.js";
 import { COMMAND, repoRoot } from "./place.js";
 import { hasPlace, switchOff, switchOn } from "./regions.js";
 import { applyTenancy, resolveTenancy } from "./tenancy.js";
@@ -167,6 +168,11 @@ function copyFiles(feature: Feature, context: Context, missing: Feature[]): void
       recursive: true,
       filter: (path, copy) => !SKIP.has(basename(path)) && !foreign.has(copy),
     });
+  }
+  const style = (feature.name === "web" ? context.options : manifest.features.web)?.style;
+  for (const path of files.flatMap(({ to }) => listFiles(join(app, to)))) {
+    const styled = packFile(style, relative(app, path));
+    if (styled !== undefined) cpSync(styled, path);
   }
   applyTenancy(
     app,

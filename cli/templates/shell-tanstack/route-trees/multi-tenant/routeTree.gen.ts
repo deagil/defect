@@ -15,9 +15,13 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppMembersRouteImport } from './routes/_app/members'
 import { Route as AppSettingsRouteRouteImport } from './routes/_app/settings/route'
+import { Route as DevGalleryRouteRouteImport } from './routes/dev/gallery/route'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/account'
 import { Route as AppSettingsCommandsRouteImport } from './routes/_app/settings/commands'
+import { Route as DevGalleryIndexRouteImport } from './routes/dev/gallery/index'
+import { Route as DevGalleryComponentsIndexRouteImport } from './routes/dev/gallery/components/index'
+import { Route as DevGalleryComponentsNameRouteImport } from './routes/dev/gallery/components/$name'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -48,6 +52,11 @@ const AppSettingsRouteRoute = AppSettingsRouteRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const DevGalleryRouteRoute = DevGalleryRouteRouteImport.update({
+  id: '/dev/gallery',
+  path: '/dev/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -63,16 +72,37 @@ const AppSettingsCommandsRoute = AppSettingsCommandsRouteImport.update({
   path: '/commands',
   getParentRoute: () => AppSettingsRouteRoute,
 } as any)
+const DevGalleryIndexRoute = DevGalleryIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DevGalleryRouteRoute,
+} as any)
+const DevGalleryComponentsIndexRoute =
+  DevGalleryComponentsIndexRouteImport.update({
+    id: '/components/',
+    path: '/components/',
+    getParentRoute: () => DevGalleryRouteRoute,
+  } as any)
+const DevGalleryComponentsNameRoute =
+  DevGalleryComponentsNameRouteImport.update({
+    id: '/components/$name',
+    path: '/components/$name',
+    getParentRoute: () => DevGalleryRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/accept-invitation': typeof AcceptInvitationRoute
   '/sign-in': typeof SignInRoute
   '/settings': typeof AppSettingsRouteRouteWithChildren
+  '/dev/gallery': typeof DevGalleryRouteRouteWithChildren
   '/members': typeof AppMembersRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/commands': typeof AppSettingsCommandsRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/dev/gallery/': typeof DevGalleryIndexRoute
+  '/dev/gallery/components/$name': typeof DevGalleryComponentsNameRoute
+  '/dev/gallery/components/': typeof DevGalleryComponentsIndexRoute
 }
 export interface FileRoutesByTo {
   '/accept-invitation': typeof AcceptInvitationRoute
@@ -82,6 +112,9 @@ export interface FileRoutesByTo {
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/commands': typeof AppSettingsCommandsRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/dev/gallery': typeof DevGalleryIndexRoute
+  '/dev/gallery/components/$name': typeof DevGalleryComponentsNameRoute
+  '/dev/gallery/components': typeof DevGalleryComponentsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,11 +122,15 @@ export interface FileRoutesById {
   '/accept-invitation': typeof AcceptInvitationRoute
   '/sign-in': typeof SignInRoute
   '/_app/settings': typeof AppSettingsRouteRouteWithChildren
+  '/dev/gallery': typeof DevGalleryRouteRouteWithChildren
   '/_app/members': typeof AppMembersRoute
   '/_app/': typeof AppIndexRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/commands': typeof AppSettingsCommandsRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/dev/gallery/': typeof DevGalleryIndexRoute
+  '/dev/gallery/components/$name': typeof DevGalleryComponentsNameRoute
+  '/dev/gallery/components/': typeof DevGalleryComponentsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -102,10 +139,14 @@ export interface FileRouteTypes {
     | '/accept-invitation'
     | '/sign-in'
     | '/settings'
+    | '/dev/gallery'
     | '/members'
     | '/settings/account'
     | '/settings/commands'
     | '/settings/'
+    | '/dev/gallery/'
+    | '/dev/gallery/components/$name'
+    | '/dev/gallery/components/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/accept-invitation'
@@ -115,23 +156,31 @@ export interface FileRouteTypes {
     | '/settings/account'
     | '/settings/commands'
     | '/settings'
+    | '/dev/gallery'
+    | '/dev/gallery/components/$name'
+    | '/dev/gallery/components'
   id:
     | '__root__'
     | '/_app'
     | '/accept-invitation'
     | '/sign-in'
     | '/_app/settings'
+    | '/dev/gallery'
     | '/_app/members'
     | '/_app/'
     | '/_app/settings/account'
     | '/_app/settings/commands'
     | '/_app/settings/'
+    | '/dev/gallery/'
+    | '/dev/gallery/components/$name'
+    | '/dev/gallery/components/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AcceptInvitationRoute: typeof AcceptInvitationRoute
   SignInRoute: typeof SignInRoute
+  DevGalleryRouteRoute: typeof DevGalleryRouteRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -178,6 +227,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteRouteImport
       parentRoute: typeof AppRoute
     }
+    '/dev/gallery': {
+      id: '/dev/gallery'
+      path: '/dev/gallery'
+      fullPath: '/dev/gallery'
+      preLoaderRoute: typeof DevGalleryRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/settings/': {
       id: '/_app/settings/'
       path: '/'
@@ -198,6 +254,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings/commands'
       preLoaderRoute: typeof AppSettingsCommandsRouteImport
       parentRoute: typeof AppSettingsRouteRoute
+    }
+    '/dev/gallery/': {
+      id: '/dev/gallery/'
+      path: '/'
+      fullPath: '/dev/gallery/'
+      preLoaderRoute: typeof DevGalleryIndexRouteImport
+      parentRoute: typeof DevGalleryRouteRoute
+    }
+    '/dev/gallery/components/': {
+      id: '/dev/gallery/components/'
+      path: '/components'
+      fullPath: '/dev/gallery/components/'
+      preLoaderRoute: typeof DevGalleryComponentsIndexRouteImport
+      parentRoute: typeof DevGalleryRouteRoute
+    }
+    '/dev/gallery/components/$name': {
+      id: '/dev/gallery/components/$name'
+      path: '/components/$name'
+      fullPath: '/dev/gallery/components/$name'
+      preLoaderRoute: typeof DevGalleryComponentsNameRouteImport
+      parentRoute: typeof DevGalleryRouteRoute
     }
   }
 }
@@ -231,10 +308,27 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface DevGalleryRouteRouteChildren {
+  DevGalleryIndexRoute: typeof DevGalleryIndexRoute
+  DevGalleryComponentsNameRoute: typeof DevGalleryComponentsNameRoute
+  DevGalleryComponentsIndexRoute: typeof DevGalleryComponentsIndexRoute
+}
+
+const DevGalleryRouteRouteChildren: DevGalleryRouteRouteChildren = {
+  DevGalleryIndexRoute: DevGalleryIndexRoute,
+  DevGalleryComponentsNameRoute: DevGalleryComponentsNameRoute,
+  DevGalleryComponentsIndexRoute: DevGalleryComponentsIndexRoute,
+}
+
+const DevGalleryRouteRouteWithChildren = DevGalleryRouteRoute._addFileChildren(
+  DevGalleryRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AcceptInvitationRoute: AcceptInvitationRoute,
   SignInRoute: SignInRoute,
+  DevGalleryRouteRoute: DevGalleryRouteRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

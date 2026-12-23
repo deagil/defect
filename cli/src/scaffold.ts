@@ -108,7 +108,9 @@ export function scaffold(options: NewOptions): void {
   for (const name of withRequired(everyServerFeature).toReversed()) {
     if (!wanted.includes(name)) removeFeature(target, name);
   }
-  if (options.web !== "none") addFeature(target, "web", { template: options.web });
+  if (options.web !== "none") {
+    addFeature(target, "web", { template: options.web, ...(options.style ? { style: options.style } : {}) });
+  }
   for (const name of wanted) if (findFeature(name).template) addFeature(target, name);
   writeLock(target);
 

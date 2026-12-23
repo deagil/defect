@@ -67,6 +67,7 @@ function optionsFor(manifest: AppManifest, dir: string): NewOptions {
     web: manifest.features.web ? (manifest.features.web.template ?? "tanstack") : "none",
     features: Object.keys(manifest.features).filter((name) => name !== "web"),
     multiTenant: manifest.multiTenant ?? false,
+    ...(manifest.features.web?.style ? { style: manifest.features.web.style } : {}),
   };
 }
 
