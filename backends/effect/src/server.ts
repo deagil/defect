@@ -33,6 +33,9 @@ import { IntegrationsLive } from "./integrations/index.js";
 import { retention } from "./retention.js";
 import { roles } from "./roles.js";
 import { ServicesLive } from "./services/index.js";
+// defect:feature assistant
+import { assistantRoutes } from "./surfaces/assistant.js";
+// defect:end assistant
 import { bodyLimit } from "./surfaces/body-limit.js";
 import { clientAddress } from "./surfaces/client-address.js";
 import { chatRoutes } from "./surfaces/chat.js";
@@ -103,6 +106,9 @@ export const AppLive = Layer.unwrap(
       mcpRoutes(actor),
       // defect:end mcp
       chatRoutes(actor),
+      // defect:feature assistant
+      assistantRoutes(actor),
+      // defect:end assistant
       webhookRoutes({ sources: webhookSources, actions }),
       bodyLimit,
       clientAddress(env.trustedProxies),

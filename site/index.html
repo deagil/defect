@@ -722,6 +722,7 @@
           storage: "teal",
           email: "pink",
           shell: "red",
+          assistant: "green",
         };
 
         const $ = (id) => document.getElementById(id);
@@ -841,7 +842,11 @@
             at(22, top, web ? "People" : "Your client", web ? "in a browser" : "calls the API") +
             (web
               ? stop(36, W, `fill:${colourOf(state.look)}`) +
-                beside(W, "Web app", `${web}, ${words(state.look.style)}${has("shell") ? ", app shell" : ""}`)
+                beside(
+                  W,
+                  "Web app",
+                  `${web}, ${words(state.look.style)}${has("assistant") ? ", assistant" : has("shell") ? ", app shell" : ""}`,
+                )
               : "") +
             stop(36, S) +
             beside(S, "Sign-in", has("passkeys") ? "Password or passkey" : "Password") +

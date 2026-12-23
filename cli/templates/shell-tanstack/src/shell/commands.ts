@@ -155,12 +155,14 @@ function ask(text: string): Promise<boolean> {
   });
 }
 
-async function attempt(name: string, values: Record<string, unknown>, by: By): Promise<Outcome> {
+type Asks = (question: string) => Promise<boolean>;
+
+async function attempt(name: string, values: Record<string, unknown>, by: By, asks: Asks): Promise<Outcome> {
   const command = listCommands().find((each) => each.name === name);
   if (!command) return { ok: false, message: `There is no command ${name} on this page` };
   const problem = problemWith(command.fields, values);
   if (problem !== undefined) return { ok: false, message: problem };
-  if (by === "agent" && command.confirm !== undefined && !(await ask(command.confirm))) {
+  if (by === "agent" && command.confirm !== undefined && !(await asks(command.confirm))) {
     return { ok: false, message: "The person said no" };
   }
   try {
@@ -170,13 +172,17 @@ async function attempt(name: string, values: Record<string, unknown>, by: By): P
   }
 }
 
-/** Runs a command and keeps a note of it. It never throws. A person sees what went wrong, and an agent is told. */
+/**
+ * Runs a command and keeps a note of it. It never throws. A person sees what went wrong, and an agent
+ * is told. `asks` is how an agent gets the person's yes, when the command needs it.
+ */
 export async function runCommand(
   name: string,
   values: Record<string, unknown> = {},
   by: By = "person",
+  asks: Asks = ask,
 ): Promise<Outcome> {
-  const outcome = await attempt(name, values, by);
+  const outcome = await attempt(name, values, by, asks);
   const run = { id: nextId, name, by, at: new Date(), ...(outcome.ok ? {} : { problem: outcome.message }) };
   nextId += 1;
   runs = [run, ...runs].slice(0, KEPT_RUNS);
@@ -186,6 +192,25 @@ export async function runCommand(
 }
 
 // For an agent in the browser ------------------------------------------------------------------
+
+const listCommandsForAgent = () =>
+  listCommands().map(({ name, description, confirm, fields }) => ({
+    name,
+    description,
+    ...(confirm === undefined ? {} : { asksThePerson: confirm }),
+    values: Object.fromEntries(
+      Object.entries(fields).map(([key, field]) => [
+        key,
+        { description: field.description, required: !field.optional, options: field.options?.() },
+      ]),
+    ),
+  }));
+
+// defect:feature assistant
+/** The command of this name on the page that is open. */
+export const findCommand = (name: string): Command | undefined => listCommands().find((each) => each.name === name);
+export { listCommandsForAgent };
+// defect:end assistant
 
 type BrowserTool = {
   name: string;
@@ -210,18 +235,7 @@ const tools: BrowserTool[] = [
     description: "Lists what this app can be told to do on the page that is open, with the values each command takes.",
     inputSchema: { type: "object", properties: {} },
     annotations: { readOnlyHint: true },
-    execute: () =>
-      listCommands().map(({ name, description, confirm, fields }) => ({
-        name,
-        description,
-        ...(confirm === undefined ? {} : { asksThePerson: confirm }),
-        values: Object.fromEntries(
-          Object.entries(fields).map(([key, field]) => [
-            key,
-            { description: field.description, required: !field.optional, options: field.options?.() },
-          ]),
-        ),
-      })),
+    execute: listCommandsForAgent,
   },
   {
     name: "run_command",

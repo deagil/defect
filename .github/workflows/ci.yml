@@ -90,7 +90,7 @@ jobs:
               web: tanstack,
               runtime: bun,
               tenancy: ", multi-tenant",
-              extra: "--multi-tenant --with storage,shell --round-trip shell",
+              extra: "--multi-tenant --with storage,assistant --round-trip assistant,shell",
             }
           # The first version called Defect. Older ones cannot be updated from.
           - { web: tanstack, runtime: bun, tenancy: ", updated", extra: "--with workflows --update-from 7e587c0" }

@@ -73,10 +73,10 @@ void describe("regions", () => {
 });
 
 void describe("features", () => {
-  for (const feature of ["mcp", "docs", "workflows", "otel", "email", "storage", "web", "shell"]) {
+  for (const feature of ["mcp", "docs", "workflows", "otel", "email", "storage", "web", "shell", "assistant"]) {
     void it(`returns the app to the same files after removing and adding ${feature}, or adding and removing it`, () => {
       const app = make(`with-${feature}`, {
-        web: ["web", "shell"].includes(feature) ? "tanstack" : "none",
+        web: ["web", "shell", "assistant"].includes(feature) ? "tanstack" : "none",
         // With either of these, workflows could not be removed.
         features: [
           "mcp",
@@ -84,6 +84,7 @@ void describe("features", () => {
           "workflows",
           "otel",
           ...["email", "storage", "shell"].filter((name) => name === feature),
+          ...(feature === "assistant" ? ["shell", "assistant"] : []),
         ],
       });
       const before = snapshot(app);
@@ -106,6 +107,17 @@ void describe("features", () => {
     addFeature(app, "shell");
     assert.deepEqual(Object.keys(readManifest(app).features), ["docs", "mcp", "shell", "web"]);
     assert.throws(() => removeFeature(app, "web"), /web is required by shell/);
+  });
+
+  void it("gives the assistant's part of the server only to apps that have it", () => {
+    const without = make("assistant-off", { web: "tanstack", features: ["shell"] });
+    assert.ok(!existsSync(join(without, "apps/server/src/surfaces/assistant.ts")));
+    assert.doesNotMatch(readFileSync(join(without, "apps/server/package.json"), "utf8"), /ai-anthropic/);
+    assert.doesNotMatch(readFileSync(join(without, ".env.example"), "utf8"), /ANTHROPIC/);
+    const app = make("assistant-on", { web: "tanstack", features: ["assistant"] });
+    assert.deepEqual(Object.keys(readManifest(app).features), ["assistant", "shell", "web"]);
+    assert.ok(existsSync(join(app, "apps/server/src/surfaces/assistant.ts")));
+    assert.throws(() => removeFeature(app, "shell"), /shell is required by assistant/);
   });
 
   void it("moves a home page that the app has changed into the shell, and leaves its list of routes", () => {

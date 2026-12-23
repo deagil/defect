@@ -1,6 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { type ReactNode, useState } from "react";
+// defect:feature assistant
+import { Assistant } from "@/assistant/panel";
+// defect:end assistant
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,6 +25,13 @@ import { type Theme, theme, themes } from "./theme";
 
 const isOneOf = <T extends string>(values: readonly T[], value: string | undefined): value is T =>
   values.some((each) => each === value);
+
+/** What is beside every page, after its own details. */
+const BESIDE: ReactNode[] = [
+  // defect:feature assistant
+  <Assistant key="assistant" />,
+  // defect:end assistant
+];
 
 /** The frame around every page of a signed-in person, and the commands that work on all of them. */
 export function Shell({ children }: { children: ReactNode }) {
@@ -88,10 +98,11 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
       <Sidebar />
       {children}
+      {BESIDE}
       <TabBar />
       <Search open={searching} onOpenChange={setSearching} />
       <AgentQuestion />
-      <Toaster className="bottom-[calc(4.5rem+env(safe-area-inset-bottom))] sm:bottom-4" />
+      <Toaster className="bottom-[calc(4.5rem+env(safe-area-inset-bottom))] sm:right-[calc(1rem+var(--beside,0px))] sm:bottom-4" />
     </div>
   );
 }

@@ -104,8 +104,8 @@ void describe("defect new, step by step", () => {
   void it("offers the shell with TanStack Start, and no other web app once it is asked for", async () => {
     const given = { name: "shop", runtime: "bun", multiTenant: false } as const;
     const { result } = await answer({ ...given, web: "tanstack" }, [
-      // Past the docs, email, MCP, traces and passkeys.
-      [/should it have/, DOWN, DOWN, DOWN, DOWN, DOWN, SPACE, ENTER],
+      // Past the assistant, docs, email, MCP, traces and passkeys.
+      [/should it have/, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, SPACE, ENTER],
       [/Install/, ENTER],
     ]);
     assert.deepEqual(result?.options.features.toSorted(), ["docs", "mcp", "shell"]);
