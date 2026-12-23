@@ -120,5 +120,6 @@ export function makeWith(gitDir: string, version: string, options: NewOptions, w
   if (kept.length > 0) args.push("--with", kept.join(","));
   if (left.length > 0) args.push("--without", left.join(","));
   if (options.multiTenant) args.push("--multi-tenant");
+  if (options.style) args.push("--style", options.style);
   run(process.execPath, [program, ...args], work);
 }

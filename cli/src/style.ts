@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { readManifest, writeManifest } from "./change-feature.js";
 import type { NewOptions } from "./index.js";
 import { editPackage, type PackageJson } from "./package-json.js";
+import type { Style } from "./packs.js";
 
 /**
  * `defect new --preset` gives the web app a look from shadcn/create. shadcn does the work, in the app
@@ -66,9 +67,11 @@ export function likeStyled(app: string, remade: string): void {
   );
 }
 
-/** What is wrong with the style asked for, if anything. Whether shadcn knows the code, only shadcn can say. */
-export function styleProblem(preset: string, web?: string): string | undefined {
+/** What is wrong with the preset asked for, if anything. Whether shadcn knows the code, only shadcn can say. */
+export function presetProblem(preset: string, web?: string, style?: Style): string | undefined {
   if (web === "none") return "--preset styles the web app, and --web none leaves it out";
+  if (style !== undefined && style !== "shadcn")
+    return `--preset changes shadcn's look, and --style ${style} has its own`;
   if (!/^[a-zA-Z0-9]+$/.test(preset)) {
     return "--preset takes a code from https://ui.shadcn.com/create, or the name of a style, such as nova";
   }

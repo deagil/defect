@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
 import type { Runtime } from "../index.js";
+import type { Style } from "../packs.js";
 
 export type WebTemplate = "tanstack" | "next";
 export type FeatureOptions = {
   template?: WebTemplate;
   /** The shadcn preset that the web app was styled with, if any. */
   preset?: string;
+  /** The style pack the web app has, if not shadcn. What is added later gets it too. */
+  style?: Style;
 };
 
 export type AppManifest = {

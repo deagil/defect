@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { asCommand, specIsStale } from "../../cli/src/ask.js";
 import { features, withRequired } from "../../cli/src/features/index.js";
 import type { Runtime, Web } from "../../cli/src/index.js";
+import { packs } from "../../cli/src/packs.js";
 import { COMMAND } from "../../cli/src/place.js";
 import { type Choices, commandFor, needsGenerate, presetOf } from "../../site/command.js";
 import { data } from "../../site/data.js";
@@ -29,6 +30,7 @@ void describe("the page that builds a command", () => {
               runtime,
               tenants: multiTenant ? "many" : "one",
               features: set,
+              style: "shadcn",
               look,
             };
             const preset = multiTenant && web !== "none" ? { preset: presetOf(look) } : {};
@@ -49,8 +51,21 @@ void describe("the page that builds a command", () => {
       runtime: "bun",
       tenants: "one",
       features: ["docs", "mcp"],
+      style: "shadcn",
       look: data.starting,
     };
     assert.equal(commandFor(choices, data).join(" "), `${COMMAND} new --name a --web next --runtime bun`);
+  });
+
+  void it("names the style pack, and leaves out what was chosen for shadcn's look", () => {
+    const choices = { name: "shop", runtime: "bun", tenants: "one", features: ["docs", "mcp"] } as const;
+    const look = { ...data.starting, font: "lora" as const };
+    for (const { name: style } of packs.slice(1)) {
+      const options = { name: "shop", dir: "apps/shop", runtime: "bun", features: ["docs", "mcp"], style } as const;
+      const made = asCommand({ ...options, features: ["docs", "mcp"], web: "next" }).replace(' --dir "apps/shop"', "");
+      const all = { ...choices, features: ["docs", "mcp"], style, look };
+      assert.equal(commandFor({ ...all, web: "next" }, data).join(" "), made);
+      assert.doesNotMatch(commandFor({ ...all, web: "none" }, data).join(" "), /--style|--preset/);
+    }
   });
 });

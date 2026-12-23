@@ -270,6 +270,10 @@
         border-radius: var(--r);
         border: 1px solid var(--rule);
       }
+      .demo i:last-child {
+        box-shadow: var(--lift);
+        border-color: var(--edge);
+      }
       .demo i:first-child {
         background: var(--pc);
         color: #fff;
@@ -640,6 +644,11 @@
               Add one
             </button>
           </p>
+          <fieldset id="packs">
+            <legend>Style pack</legend>
+            <div class="chips" id="pack"></div>
+            <small id="about" style="display: block; margin-top: 8px"></small>
+          </fieldset>
           <fieldset id="styles">
             <legend>shadcn style</legend>
             <div class="chips" id="style"></div>
@@ -651,8 +660,8 @@
               <div><i>Send invites</i><i>Not now</i></div>
             </div>
             <small
-              >A rough idea only.
-              <a id="real" target="_blank" rel="noopener">See it on real components at shadcn</a></small
+              >A rough idea only. <span id="gallery">The app shell's gallery shows the real one, at /dev/gallery.</span
+              ><a id="real" target="_blank" rel="noopener">See it on real components at shadcn</a></small
             >
           </div>
           <fieldset id="colour">
@@ -679,7 +688,7 @@
     <script>
       {
         /* command.ts */
-        const { commandFor, hasLook, needsGenerate, presetOf } = defect;
+        const { commandFor, hasLook, hasPack, needsGenerate, presetOf } = defect;
         const data = /* data.ts */ null;
 
         // Copied from the questions in cli/src/ask.ts, which does not export them. The first of each is the usual answer.
@@ -748,6 +757,10 @@
           sera: [0, 40, 26, 18],
           rhea: [14, 32, 16, 12],
         };
+        /** The same for the style packs, with the second button's shadow and edge. Each is drawn in its own font. */
+        const packFeel = {
+          factory: { font: "inter", feel: [16, 32, 18, 14] },
+        };
         const words = (v) =>
           v
             .split("-")
@@ -784,6 +797,7 @@
           runtime: "bun",
           tenants: "one",
           features: [...usual],
+          style: data.packs[0].name,
           look: { ...data.starting },
           step: "stack",
         });
@@ -810,6 +824,10 @@
 
         const choicesNow = () => ({ ...state, name: appName() });
         const styled = () => hasLook(choicesNow(), data);
+        const packed = () => hasPack(choicesNow(), data);
+        const pack = () => data.packs.find((p) => p.name === state.style);
+        /** The colour of the main button. The packs have the starting one. */
+        const mainColour = () => colourOf(packed() ? data.starting : state.look);
         const command = () => commandFor(choicesNow(), data);
 
         function map() {
@@ -841,11 +859,11 @@
             stop(36, T) +
             at(22, top, web ? "People" : "Your client", web ? "in a browser" : "calls the API") +
             (web
-              ? stop(36, W, `fill:${colourOf(state.look)}`) +
+              ? stop(36, W, `fill:${mainColour()}`) +
                 beside(
                   W,
                   "Web app",
-                  `${web}, ${words(state.look.style)}${has("assistant") ? ", assistant" : has("shell") ? ", app shell" : ""}`,
+                  `${web}, ${packed() ? pack().title : words(state.look.style)}${has("assistant") ? ", assistant" : has("shell") ? ", app shell" : ""}`,
                 )
               : "") +
             stop(36, S) +
@@ -901,8 +919,14 @@
             none = state.web === "none",
             corner = { none: 0, small: 6, medium: 8, large: 12 };
           $("noweb").hidden = !none;
-          $("styles").hidden = none;
-          $("sample").hidden = $("colour").hidden = $("more").hidden = $("tab-details").disabled = none;
+          const own = packed();
+          $("packs").hidden = $("sample").hidden = none;
+          // These change shadcn's look only.
+          for (const id of ["styles", "colour", "more", "real"]) $(id).hidden = none || own;
+          $("tab-details").disabled = none || own;
+          $("gallery").hidden = !own;
+          $("about").textContent = `${pack().summary}.`;
+          $(`pack-${state.style}`).checked = true;
           // The sample stays above whichever controls change it.
           if (state.step === "details") $("page-details").prepend($("sample"));
           else $("colour").before($("sample"));
@@ -910,8 +934,11 @@
           $(`theme-${look.theme}`).checked = true;
           for (const [key] of selects) $(key).value = look[key];
           if (none) return;
-          const [r, h, p, g] = feel[look.style] || [8, 34, 18, 14],
-            round = corner[look.radius] ?? r;
+          const mine = own ? packFeel[state.style] || {} : {};
+          const font = own ? mine.font || "inter" : look.font,
+            heading = own || look.fontHeading === "inherit" ? font : look.fontHeading;
+          const [r, h, p, g] = (own ? mine.feel : feel[look.style]) || [8, 34, 18, 14],
+            round = own ? r : (corner[look.radius] ?? r);
           const family = (v) => `"${words(v)}", system-ui, sans-serif`;
           const vars = {
             "--r": `${round}px`,
@@ -919,13 +946,15 @@
             "--h": `${h}px`,
             "--p": `${p}px`,
             "--g": `${g}px`,
-            "--pc": colourOf(look),
-            "--font": family(look.font),
-            "--head": family(look.fontHeading === "inherit" ? look.font : look.fontHeading),
+            "--pc": mainColour(),
+            "--lift": mine.lift || "none",
+            "--edge": mine.edge || "var(--rule)",
+            "--font": family(font),
+            "--head": family(heading),
           };
           for (const [k, v] of Object.entries(vars)) $("demo").style.setProperty(k, v);
-          for (const v of [look.font, look.fontHeading]) {
-            if (v === "inherit" || $(`gf-${v}`)) continue;
+          for (const v of [font, heading]) {
+            if ($(`gf-${v}`)) continue;
             const link = Object.assign(document.createElement("link"), {
               id: `gf-${v}`,
               rel: "stylesheet",
@@ -938,7 +967,7 @@
 
         function draw() {
           state.features = state.features.filter((name) => fits(name, state.web));
-          if (state.step === "details" && state.web === "none") state.step = "style";
+          if (state.step === "details" && (state.web === "none" || packed())) state.step = "style";
           $("problem").textContent = valid()
             ? ""
             : "Use only lowercase letters, digits and hyphens, and start with a letter or a digit";
@@ -985,6 +1014,12 @@
           )
           .join("");
 
+        $("pack").innerHTML = data.packs
+          .map(
+            ({ name, title }) =>
+              `<label><input type="radio" name="pack" id="pack-${name}" value="${name}"><span>${title}</span></label>`,
+          )
+          .join("");
         $("style").innerHTML = data.styles
           .map(
             (v) =>
@@ -1007,6 +1042,7 @@
         $("form").addEventListener("submit", (e) => e.preventDefault());
         $("form").addEventListener("input", ({ target: t }) => {
           if (t.id === "name") state.name = t.value.trim();
+          else if (t.name === "pack") state.style = t.value;
           else if (t.name === "style") {
             const [iconLibrary, font, fontHeading = "inherit"] = styleStart[t.value] || ["lucide", "inter"];
             const { theme, baseColor, radius } = state.look;
@@ -1031,7 +1067,7 @@
         document.querySelector(".steps").addEventListener("keydown", (e) => {
           const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
           if (!by) return;
-          const open = state.web !== "none" ? steps : steps.slice(0, 3);
+          const open = state.web !== "none" && !packed() ? steps : steps.slice(0, 3);
           state.step = open[(open.indexOf(state.step) + by + open.length) % open.length];
           draw();
           $(`tab-${state.step}`).focus();
@@ -1045,7 +1081,7 @@
             },
           }) => {
             if (!p) return;
-            state = { ...start(), name: state.name, look: state.look, step: state.step };
+            state = { ...start(), name: state.name, style: state.style, look: state.look, step: state.step };
             if (p === "api") state.web = "none";
             if (p === "all") state.features = [...every];
             draw();

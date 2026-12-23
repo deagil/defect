@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { editPackage, sorted } from "../package-json.js";
+import { addPack } from "../packs.js";
 import { type Feature, inPackage } from "./feature.js";
 
 const TEMPLATE_NAME = "defect-app";
@@ -31,8 +32,9 @@ PORT=3001
     "dev:web": inPackage(runtime, "web", "dev"),
   }),
   skills: ["frontend-web"],
-  afterAdd: ({ app, manifest }) => {
+  afterAdd: ({ app, manifest, options }) => {
     const folder = join(app, "apps/web");
+    addPack(folder, options.style);
     editPackage(join(folder, "package.json"), (pkg) => {
       pkg.name = `@${manifest.name}/web`;
       pkg.dependencies = sorted({ [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies });
