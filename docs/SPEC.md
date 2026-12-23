@@ -622,11 +622,11 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - `defect new --preset CODE` gives it another look from [shadcn/create](https://ui.shadcn.com/create): style, colours, fonts, icons and corners. `CODE` is a preset code from that page, or the name of a style, such as `nova`. It installs the app's packages, because shadcn needs them, and `defect.json` records the code.
 - An app can have a style pack instead: a theme and its own versions of some files in `components/ui`. `defect.json` records it as `style`, so features added later come in the same style. Everything in it is yours to change, and `shadcn add` still works: what it brings takes the pack's colours, corners and font. Packs are offered only when Defect runs from a copy of its repository.
 - `@ui-sdk/react` registers WebMCP tools in the browser.
-- TanStack Query calls the generated typed client, `@<app>/api/client`.
+- TanStack Query calls the generated typed client through `api` in `lib/api.ts`. The unused code check leaves that file alone, so a web app whose pages call no action yet still passes.
 - Anything done in steps, such as signing in, onboarding or a long form, is a `Flow`. See below.
 - `/sign-in` signs people in and up, in `components/sign-in.tsx`. `/sign-in?next=/invoices` goes on to that page afterwards, and never to another site. Put what is in `next` through `encodeURIComponent`.
 - `authClient` in `lib/auth.ts` is better-auth's client: signing out, and who is signed in.
-- `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started.
+- `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started. `dev:web` alone starts only the web app, without Docker, for pages that need no data.
 - The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. Route them the same way in production, and set `BETTER_AUTH_URL` to the address people open, or signing in is refused.
 
 ### The app shell

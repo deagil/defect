@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "@clack/prompts";
+import { asksForHelp, checkArgs } from "./args.js";
 import { ask, asCommand, finish, type Given, nameProblem, specIsStale, styleOption, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
 import { bunProblem } from "./bun-version.js";
@@ -181,6 +182,7 @@ const USAGE = [
   "  defect features [--dir DIR]                           list features, and which the app has",
   "  defect update [--from COMMIT] [--dir DIR]             bring an app up to date with Defect, keeping its changes",
   "  defect lock [--dir DIR]   record the current checks/ files as the locked ones",
+  "  defect --help                                         show this, and do nothing else",
   "",
   "`new` asks for what the flags leave out. With --yes, or with --name, --web and --runtime, it asks nothing.",
   "To run it from any folder, without a copy of its repository:",
@@ -231,7 +233,12 @@ function listFeatures(args: string[]): void {
 }
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
+  const given = process.argv.slice(2);
+  if (given.length === 0 || asksForHelp(given)) {
+    console.log(USAGE);
+    return;
+  }
+  const args = checkArgs(given);
   if (args[0] === "lock") {
     const dir = resolve(readFlag(args, "--dir") ?? ".");
     refuseOldApp(dir);
@@ -250,10 +257,6 @@ async function main(): Promise<void> {
   if (args[0] === "update") {
     await update(resolve(readFlag(args, "--dir") ?? "."), readFlag(args, "--from"));
     return;
-  }
-  if (args[0] !== "new") {
-    console.log(USAGE);
-    process.exit(args.length === 0 ? 0 : 1);
   }
   await newApp(args.slice(1));
 }
