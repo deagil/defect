@@ -126,6 +126,12 @@ function resize(next: number): void {
 
 const toggle = () => void runCommand("ui.sidebar");
 
+/** The edge keeps hearing the pointer when it moves off it. */
+function onPointerDown(event: PointerEvent<HTMLDivElement>): void {
+  event.preventDefault();
+  event.currentTarget.setPointerCapture(event.pointerId);
+}
+
 /** The sidebar's edge. Drag it, or move it with the arrow keys. Enter or a double click folds it. */
 function Edge({ folded, width: current }: { folded: boolean; width: number }) {
   const onKeyDown = (event: KeyboardEvent) => {
@@ -134,10 +140,6 @@ function Edge({ folded, width: current }: { folded: boolean; width: number }) {
     else if (event.key === "ArrowRight") resize(folded ? current : current + STEP);
     else return;
     event.preventDefault();
-  };
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
   };
   return (
     <div
