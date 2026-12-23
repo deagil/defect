@@ -471,6 +471,7 @@ if (sent.ok) await api.call("files.finish", { fileId }, `${key}:finish`);
 - **A look from `--preset`** is yours too: `components.json`, the stylesheet, `lib/utils.ts` and `components/ui/`. Bring in newer versions of those with shadcn.
 - **`package.json`** is merged entry by entry, so only the same entry can clash.
 - **`generated/`** is left alone. Run `spec:generate` after.
+- **`routeTree.gen.ts`**, the page list of a TanStack app, is left alone too. If pages came or went, the summary tells you to build the web app, which writes it again.
 - **`checks/`** is merged, and the lock written again. A check that was changed without `defect lock` still fails.
 - **`.env`** is left alone. The summary names new settings.
 - **Migrations** from Defect arrive in `migrations/defect/` and the features' folders, and run when the server next starts.

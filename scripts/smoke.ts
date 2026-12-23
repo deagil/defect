@@ -172,9 +172,17 @@ function makeAndUpdate(version: string): void {
   writeFileSync(migration, "COMMENT ON SCHEMA public IS 'The app''s own';\n");
   install();
   commit();
-  run("node", [here, "update", "--from", version], app);
+  const updated = spawnSync("node", [here, "update", "--from", version], {
+    cwd: app,
+    encoding: "utf8",
+    stdio: ["inherit", "pipe", "inherit"],
+  });
+  console.log(updated.stdout);
+  if (updated.status !== 0) process.exit(1);
   install();
   run(tool, ["run", "spec:generate"], app);
+  // It names this if pages came or went.
+  if (updated.stdout.includes("apps/web build")) run(tool, ["run", "build"], join(app, "apps/web"));
   commit();
   const again = spawnSync("node", [here, "update"], { cwd: app, encoding: "utf8" });
   if (!again.stdout.includes("Already up to date")) {
