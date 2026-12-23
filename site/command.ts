@@ -32,6 +32,8 @@ export type Look = Omit<Preset, "theme" | "chartColor" | "menuAccent"> & {
 export type Choices = {
   name: string;
   web: string;
+  /** An app without a server, and so without what `tenants` and `features` say. */
+  webOnly: boolean;
   runtime: string;
   tenants: "one" | "many";
   features: string[];
@@ -56,7 +58,8 @@ export const hasLook = (choices: Choices, data: Data): boolean =>
   choices.web !== "none" && !hasPack(choices, data) && presetOf(choices.look) !== data.startingPreset;
 
 /** Whether `spec:generate` has to run in the new app. The same as `specIsStale` in cli/src/ask.ts. */
-export const needsGenerate = ({ features, tenants }: Choices, data: Data): boolean =>
+export const needsGenerate = ({ features, tenants, webOnly }: Choices, data: Data): boolean =>
+  !webOnly &&
   data.features.some(
     (feature) => features.includes(feature.name) !== feature.onByDefault && feature.regenerates[tenants],
   );
@@ -72,9 +75,9 @@ export function commandFor(choices: Choices, data: Data): string[] {
     `--name ${choices.name}`,
     `--web ${choices.web}`,
     `--runtime ${choices.runtime}`,
-    added.length > 0 ? `--with ${added.join(",")}` : "",
-    left.length > 0 ? `--without ${left.join(",")}` : "",
-    choices.tenants === "many" ? "--multi-tenant" : "",
+    !choices.webOnly && added.length > 0 ? `--with ${added.join(",")}` : "",
+    !choices.webOnly && left.length > 0 ? `--without ${left.join(",")}` : "",
+    choices.webOnly ? "--web-only" : choices.tenants === "many" ? "--multi-tenant" : "",
     hasPack(choices, data) ? `--style ${choices.style}` : "",
     hasLook(choices, data) ? `--preset ${presetOf(choices.look)}` : "",
   ].filter(Boolean);

@@ -27,6 +27,7 @@ void describe("the page that builds a command", () => {
             const choices: Choices = {
               name: "shop",
               web,
+              webOnly: false,
               runtime,
               tenants: multiTenant ? "many" : "one",
               features: set,
@@ -43,11 +44,35 @@ void describe("the page that builds a command", () => {
     }
   });
 
+  void it("leaves out what is about the server when there is none, whatever was chosen for it", () => {
+    for (const web of ["tanstack", "next"] as const) {
+      for (const runtime of runtimes) {
+        for (const look of [data.starting, { ...data.starting, font: "lora" as const }]) {
+          const choices: Choices = {
+            name: "shop",
+            web,
+            webOnly: true,
+            runtime,
+            tenants: "many",
+            features: names,
+            style: "shadcn",
+            look,
+          };
+          const preset = look === data.starting ? {} : { preset: presetOf(look) };
+          const options = { name: "shop", dir: "shop", web, webOnly: true, runtime, features: [], ...preset };
+          assert.equal(commandFor(choices, data).join(" "), asCommand(options).replace(' --dir "shop"', ""));
+          assert.equal(needsGenerate(choices, data), specIsStale(options));
+        }
+      }
+    }
+  });
+
   void it("leaves the look out when it is the one every app starts with", () => {
     assert.equal(presetOf(data.starting), data.startingPreset);
     const choices: Choices = {
       name: "a",
       web: "next",
+      webOnly: false,
       runtime: "bun",
       tenants: "one",
       features: ["docs", "mcp"],
@@ -63,7 +88,13 @@ void describe("the page that builds a command", () => {
   });
 
   void it("names the style pack, and leaves out what was chosen for shadcn's look", () => {
-    const choices = { name: "shop", runtime: "bun", tenants: "one", features: ["docs", "mcp"] } as const;
+    const choices = {
+      name: "shop",
+      webOnly: false,
+      runtime: "bun",
+      tenants: "one",
+      features: ["docs", "mcp"],
+    } as const;
     const look = { ...data.starting, font: "lora" as const };
     for (const { name: style } of packs.slice(1)) {
       const options = { name: "shop", dir: "apps/shop", runtime: "bun", features: ["docs", "mcp"], style } as const;
