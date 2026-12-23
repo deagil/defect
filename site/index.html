@@ -877,7 +877,8 @@
             key: "kind",
             title: "What are you making?",
             options: [
-              ["web", "A web app"],
+              ["both", "Web and server"],
+              ["web", "Just a web app"],
               ["server", "Just a server"],
             ],
           },
@@ -903,7 +904,7 @@
           {
             page: "stack",
             key: "runtime",
-            title: "Server runtime",
+            title: "Runtime",
             note: "fixed once made",
             options: [
               ["bun", "Bun"],
@@ -1006,11 +1007,14 @@
         /** Only the steps that the choices so far leave something to choose in. */
         const steps = () =>
           Object.keys(titles).filter(
-            (name) => (name !== "look" || state.web !== "none") && (!["colour", "type"].includes(name) || customised()),
+            (name) =>
+              (name !== "features" || !webOnly()) &&
+              (name !== "look" || state.web !== "none") &&
+              (!["colour", "type"].includes(name) || customised()),
           );
         const state = {
           name: "my-app",
-          kind: "web",
+          kind: "both",
           framework: "tanstack",
           runtime: "bun",
           tenants: "one",
@@ -1022,7 +1026,7 @@
           step: "app",
           /** What the command says, from the two questions about it. */
           get web() {
-            return this.kind === "web" ? this.framework : "none";
+            return this.kind === "server" ? "none" : this.framework;
           },
         };
 
@@ -1045,7 +1049,8 @@
         const valid = () => /^[a-z0-9][a-z0-9-]*$/.test(appName());
 
         const lookNow = () => (state.own ? state.look : data.starting);
-        const choicesNow = () => ({ ...state, name: appName(), look: lookNow() });
+        const choicesNow = () => ({ ...state, webOnly: webOnly(), name: appName(), look: lookNow() });
+        const webOnly = () => state.kind === "web";
         const styled = () => hasLook(choicesNow(), data);
         const packed = () => hasPack(choicesNow(), data);
         const customised = () => state.web !== "none" && !packed() && state.own;
@@ -1063,7 +1068,8 @@
           const mid = V + H / 2,
             low = V + H - 8,
             up = V + 8;
-          const has = (n) => state.features.includes(n);
+          const alone = webOnly();
+          const has = (n) => !alone && state.features.includes(n);
           const web = { tanstack: "TanStack Start", next: "Next.js" }[state.web];
           // Nothing for a feature that this Defect does not have.
           const line = (n, d, rest) =>
@@ -1075,19 +1081,23 @@
           const beside = (y, title, sub) => at(54, small ? y + 5 : y - 3, title, sub);
           const stop = (x, y, extra = "") => `<circle cx="${x}" cy="${y}" r="8" style="${extra}"/>`;
           const red = (d) => `<path d="${d}" style="stroke:var(--red)"/>`;
+          /** What every server has. Without one it is drawn like a feature that is off. */
+          const served = (parts) => (alone ? `<g class="no">${parts}</g>` : parts);
           const top = small ? 13 : 22,
-            many = state.tenants === "many";
+            many = !alone && state.tenants === "many";
           $("map").setAttribute("viewBox", small ? "0 0 372 232" : "0 0 372 464");
           return (
-            red(`M36 ${T}V${up}`) +
+            served(red(`M36 ${alone ? W : T}V${up}`)) +
+            (alone ? red(`M36 ${T}V${W}`) : "") +
             stop(36, T) +
             at(22, top, web ? "People" : "Your client", web ? "in a browser" : "calls the API") +
             (web
               ? stop(36, W, `fill:${mainColour()}`) +
                 beside(W, has("assistant") ? "Web app + AI" : has("shell") ? "Web app + menus" : "Web app", web)
               : "") +
-            stop(36, S) +
-            beside(S, "Sign-in", has("passkeys") ? "Password or passkey" : "Password") +
+            served(
+              stop(36, S) + beside(S, "Sign-in", alone ? "off" : has("passkeys") ? "Password or passkey" : "Password"),
+            ) +
             line(
               "mcp",
               small ? `M190 ${T}V60L220 90V${up}` : `M190 ${T}V80L220 110V${up}`,
@@ -1098,15 +1108,17 @@
               `M316 ${T}V${up}`,
               stop(316, T) + at(316, top, "API reference", has("docs") ? "page at /docs" : "off", "middle"),
             ) +
-            (many
-              ? red(
-                  `M36 ${low}V${E - (small ? 26 : 72)}l-13 13V${E}M36 ${low}V${E}M36 ${low}V${E - (small ? 26 : 72)}l13 13V${E}`,
-                )
-              : red(`M36 ${low}V${E}`)) +
-            (many
-              ? `<rect x="12" y="${E - 8}" width="48" height="17" rx="8.5" style="fill:var(--bg);stroke:var(--ink);stroke-width:3.5"/>`
-              : stop(36, E)) +
-            at(10, L, "Postgres", many ? "rows kept apart" : "shared data") +
+            served(
+              (many
+                ? red(
+                    `M36 ${low}V${E - (small ? 26 : 72)}l-13 13V${E}M36 ${low}V${E}M36 ${low}V${E - (small ? 26 : 72)}l13 13V${E}`,
+                  )
+                : red(`M36 ${low}V${E}`)) +
+                (many
+                  ? `<rect x="12" y="${E - 8}" width="48" height="17" rx="8.5" style="fill:var(--bg);stroke:var(--ink);stroke-width:3.5"/>`
+                  : stop(36, E)) +
+                at(10, L, "Postgres", alone ? "off" : many ? "rows kept apart" : "shared data"),
+            ) +
             line(
               "workflows",
               `M152 ${low}V${E - 30}L182 ${E}L212 ${E - 30}V${low}`,
@@ -1128,7 +1140,13 @@
               `M330 ${low}V${E}`,
               stop(330, E) + at(364, L, "Traces", has("otel") ? "OpenTelemetry" : "off", "end"),
             ) +
-            `<rect x="8" y="${V}" width="356" height="${H}" rx="${H / 2}" style="fill:var(--bg);stroke:var(--ink);stroke-width:4"/><text x="32" y="${mid + 6}" style="font-size:18px;font-weight:800">Server</text><text class="s" x="340" y="${mid + 5}" text-anchor="end">${state.runtime === "bun" ? "Bun" : "Node"}, port ${web ? 3001 : 3000}</text>`
+            `<rect x="8" y="${V}" width="356" height="${H}" rx="${H / 2}" style="fill:var(--bg);stroke:var(--${alone ? "off" : "ink"});stroke-width:4"/>` +
+            served(
+              `<text x="32" y="${mid + 6}" style="font-size:18px;font-weight:800">${alone ? "No server" : "Server"}</text>`,
+            ) +
+            (alone
+              ? ""
+              : `<text class="s" x="340" y="${mid + 5}" text-anchor="end">${state.runtime === "bun" ? "Bun" : "Node"}, port ${web ? 3001 : 3000}</text>`)
           );
         }
 
@@ -1159,10 +1177,10 @@
           const missing = [
             ["shell", "menus"],
             ["assistant", "assistant"],
-          ].filter(([name]) => every.includes(name) && !state.features.includes(name));
+          ].filter(([name]) => every.includes(name) && (webOnly() || !state.features.includes(name)));
           $("extra").hidden = missing.length === 0;
           $("extra").textContent =
-            `The preview also has the ${missing.map(([, title]) => title).join(" and the ")}, from Features.`;
+            `The preview also has the ${missing.map(([, title]) => title).join(" and the ")}, ${webOnly() ? "which need a server" : "from Features"}.`;
           $("shown").textContent = packed() ? pack().title : feelWords(lookNow().style);
           if (looking) preview();
         }
@@ -1250,6 +1268,8 @@
           $("name").setAttribute("aria-invalid", !valid());
           if ($("name").value !== state.name) $("name").value = state.name;
           for (const c of choices) $(`${c.key}-${state[c.key]}`).checked = true;
+          $("ask-tenants").hidden = webOnly();
+          $("alone").hidden = !webOnly();
           $("ask-framework").hidden = state.web === "none";
           for (const n of every) {
             $(`f-${n}`).checked = state.features.includes(n);
@@ -1292,7 +1312,8 @@
           ]
             .filter(Boolean)
             .join(" && ");
-          $("needs").textContent = `Needs Node, Docker and ${tool === "bun" ? "Bun 1.5 or newer" : "pnpm"}.`;
+          $("needs").textContent =
+            `Needs Node${webOnly() ? "" : ", Docker"} and ${tool === "bun" ? "Bun 1.5 or newer" : "pnpm"}.`;
         }
 
         function go(name) {
@@ -1314,6 +1335,10 @@
             `<fieldset id="ask-${c.key}"><legend>${c.title} <small>${c.note || ""}</small></legend><div class="seg">${c.options.map(([v, l]) => `<label><input type="radio" name="${c.key}" id="${c.key}-${v}" value="${v}"><span>${l}</span></label>`).join("")}</div></fieldset>`,
           );
         }
+        $("ask-kind").insertAdjacentHTML(
+          "beforeend",
+          '<small id="alone">No sign-in, database or API, and no Docker to run it. You can\'t add a server later.</small>',
+        );
         $("features").innerHTML = [...every]
           .sort((a, b) => (plain[a] ? 0 : 1) - (plain[b] ? 0 : 1) || order(a) - order(b))
           .map(
