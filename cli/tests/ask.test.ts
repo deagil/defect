@@ -188,6 +188,6 @@ void describe("defect new, step by step", () => {
     assert.match(screen.text, /pnpm install/);
     assert.match(screen.text, /Open Docker/);
     assert.match(screen.text, /localhost:3000\/docs/);
-    assert.match(screen.text, /deagil\/stack new --name a --web none --runtime node/);
+    assert.match(screen.text, /deagil\/defect new --name a --web none --runtime node/);
   });
 });

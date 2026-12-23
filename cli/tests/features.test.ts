@@ -1,7 +1,16 @@
 // Run with: pnpm test:repo
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { after, before as beforeAll, describe, it } from "node:test";
@@ -124,11 +133,12 @@ void describe("features", () => {
     assert.doesNotMatch(pkg, /modelcontextprotocol/);
   });
 
-  void it("refuses an app on the classic backend, whose files are not here", () => {
-    const app = make("old-classic");
-    const path = join(app, "defect.json");
-    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), backend: "classic" }));
-    assert.throws(() => addFeature(app, "workflows"), /classic branch/);
+  void it("refuses an app from when Defect was called dstack, and changes nothing", () => {
+    const app = make("old-name");
+    renameSync(join(app, "defect.json"), join(app, "dstack.json"));
+    assert.throws(() => addFeature(app, "workflows"), /was made with dstack.*\n.* new$/);
+    assert.throws(() => removeFeature(app, "docs"), /was made with dstack/);
+    assert.ok(existsSync(join(app, "apps/server/src/surfaces/docs-page.ts")));
   });
 
   void it("refuses to remove a feature that other code still imports", () => {

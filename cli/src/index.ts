@@ -8,7 +8,7 @@ import { log } from "@clack/prompts";
 import { ask, asCommand, finish, type Given, nameProblem, specIsStale, usualFeatures } from "./ask.js";
 import { writeLock } from "./checks-lock.js";
 import { bunProblem } from "./bun-version.js";
-import { addFeature, readManifest, removeFeature } from "./change-feature.js";
+import { addFeature, MANIFEST, readManifest, refuseOldApp, removeFeature } from "./change-feature.js";
 import type { WebTemplate } from "./features/feature.js";
 import { choose, features, findFeature } from "./features/index.js";
 import { COMMAND, usualPlace } from "./place.js";
@@ -202,7 +202,8 @@ function changeFeature(args: string[], add: boolean): void {
 
 function listFeatures(args: string[]): void {
   const app = resolve(readFlag(args, "--dir") ?? ".");
-  const installed = existsSync(join(app, "defect.json")) ? readManifest(app).features : {};
+  refuseOldApp(app);
+  const installed = existsSync(join(app, MANIFEST)) ? readManifest(app).features : {};
   const width = Math.max(...features.map((feature) => feature.name.length));
   for (const feature of features) {
     const mark = feature.name in installed ? "*" : " ";
@@ -215,6 +216,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (args[0] === "lock") {
     const dir = resolve(readFlag(args, "--dir") ?? ".");
+    refuseOldApp(dir);
     writeLock(dir);
     console.log(`updated ${dir}/checks/lock.json. Say why the checks changed in the pull request.`);
     return;

@@ -51,6 +51,7 @@ pnpm format         # oxfmt, or bun fmt on bun; the pre-commit hook runs it on s
 - Give every action an `access`. Use a rule of the record it is about if the table has rules, and otherwise a permission of its own.
 - Never rename, remove or reorder the steps of a deployed workflow. Give the new version a new name, and keep every saved history passing.
 - Do not add `oxlint-disable` without a reason on the line above.
+- Write "unexpected error" for a crash, not "defect". Defect is the name of the framework, and Effect's word for a crash.
 - Do not skip hooks with `--no-verify`.
 - Do not weaken a check to make a change pass. Fix the change.
 - In an app, do not edit `checks/`. Its files are locked by `checks/lock.json`, and `quality:fast` fails if one changes. A change to a check belongs in Defect, or goes through `defect lock` with the reason in the pull request.

@@ -70,7 +70,7 @@ export function pastVersions(gitDir: string, newest: string, limit: number): str
     .filter(Boolean);
 }
 
-type Manifest = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+type Manifest = { name?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
 
 function run(command: string, args: string[], cwd: string): string {
   const { status, stdout, stderr, error } = spawnSync(command, args, { cwd, encoding: "utf8" });
@@ -84,6 +84,7 @@ function run(command: string, args: string[], cwd: string): string {
  */
 function prepare(gitDir: string, version: string, work: string): string {
   const manifest: Manifest = JSON.parse(mustGit(["--git-dir", gitDir, "show", `${version}:cli/package.json`]));
+  if (manifest.name === "dstack") throw new Error(`${short(version)} is from before dstack was renamed to Defect`);
   const packages = JSON.stringify({
     private: true,
     dependencies: { ...manifest.devDependencies, ...manifest.dependencies },

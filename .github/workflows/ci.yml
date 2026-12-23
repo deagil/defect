@@ -87,8 +87,8 @@ jobs:
               extra: "--multi-tenant --with workflows,passkeys,otel,email,storage --round-trip mcp,email,storage,workflows",
             }
           - { web: tanstack, runtime: bun, tenancy: ", multi-tenant", extra: "--multi-tenant --with storage" }
-          # The version before migrations were kept apart, so it covers that move for good.
-          - { web: tanstack, runtime: bun, tenancy: ", updated", extra: "--with workflows --update-from 0e8422f" }
+          # The first version called Defect. Older ones cannot be updated from.
+          - { web: tanstack, runtime: bun, tenancy: ", updated", extra: "--with workflows --update-from 7e587c0" }
     services:
       postgres:
         image: postgres:16

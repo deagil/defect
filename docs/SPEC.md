@@ -269,6 +269,8 @@ Migrations are SQL files in `db/migrations/`. The server runs the ones a databas
 
 Unexpected errors go to `defect.error_log` through `reportError` (`core/errors.ts`). It writes with its own connection, after the failing transaction has rolled back, so the report survives. It also writes the error as a JSON log line, which is all that remains when the database itself is failing.
 
+"Defect" with a capital is the name of this framework. Effect uses the same word for an unexpected error, in its API (`catchDefect`) and in its logs ("Defect in entity, restarting"). In code, docs and messages of our own, write "unexpected error".
+
 - **Where errors are captured:** an action that throws or dies (`source: action`); a failing workflow step (`workflow_step`, with `source_ref` `<run>:<step>`; a refusal from an action is not an error); a failing integration call (`integration`, `<name>.<method>`); a webhook source that throws while verifying (`webhook`); the cleanup timer (`schedule`); and anything nothing else caught (`process`).
 - **Linking:** an error links to its action call through `request_id`, and to its trace through `trace_id`. There are no foreign keys, because some errors have no action call. Link instead of copying: `context` holds extra detail, such as a vendor status code, never an action's input.
 - **Grouping:** `fingerprint` is the error type plus the file and line it was thrown from, and for a failing integration call the method too, so repeats group together in `defect.error_groups`.
@@ -479,7 +481,7 @@ Each file belongs to one organisation, and the permissions reach no further. In 
 - **`.env`** is left alone. The summary names new settings.
 - **Migrations** from Defect arrive in `migrations/defect/` and the features' folders, and run when the server next starts.
 
-An app with no `version` is compared with past versions, and you confirm the closest or name one with `--from`. When unsure, go for the older: starting too late leaves out fixes without a word. `defect add` refuses an app that is behind, because new code may not fit it.
+An app with no `version` is compared with past versions, and you confirm the closest or name one with `--from`. When unsure, go for the older: starting too late leaves out fixes without a word. `defect add` refuses an app that is behind, because new code may not fit it. An app made before dstack was renamed to Defect has a `dstack.json`, and every command refuses it.
 
 ### Observability
 
