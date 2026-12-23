@@ -69,7 +69,8 @@ export const data = {
   styles: shadcn.PRESET_STYLES,
   fonts: shadcn.PRESET_FONTS,
   radii: shadcn.PRESET_RADII,
-  greys,
+  // shadcn's package lists this one too, but its site refuses it, so the command would fail.
+  greys: greys.filter((name) => name !== "gray"),
   icons: shadcn.PRESET_ICON_LIBRARIES,
   menus: shadcn.PRESET_MENU_COLORS,
   colours: shades(
