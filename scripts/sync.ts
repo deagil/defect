@@ -37,7 +37,9 @@ const context: Context = {
   options: {},
 };
 const leftOut = sharedFeatures(context);
-const leftOutFiles = new Set(leftOut.flatMap((feature) => feature.files(context)).map(({ to }) => to));
+const leftOutFiles = leftOut.flatMap((feature) => feature.files(context)).map(({ to }) => to);
+/** A feature can also own a whole folder, such as the one with its migrations. */
+const isLeftOut = (path: string) => leftOutFiles.some((owned) => path === owned || path.startsWith(`${owned}/`));
 
 /** What a file is in an example. The example is single-tenant, as most apps are. */
 function inExample(path: string, contents: Buffer): Buffer {
@@ -56,7 +58,7 @@ function mirror(from: string, to: string, owned: string[] = []): void {
     .map((file) => ({ file, path: join(target, relative(source, file)) }))
     .filter(({ path }) => {
       const inApp = example && relative(example, path);
-      return inApp === undefined || !(MULTI_TENANT_FILES.includes(inApp) || leftOutFiles.has(inApp));
+      return inApp === undefined || !(MULTI_TENANT_FILES.includes(inApp) || isLeftOut(inApp));
     });
   for (const { file, path } of wanted) {
     if (isOwned(path)) continue;
