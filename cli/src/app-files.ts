@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { type Context, type Feature, inPackage } from "./features/feature.js";
 import { features, serverFeatures } from "./features/index.js";
 import type { NewOptions } from "./index.js";
+import { DOCKERIGNORE, PNPM_VERSION, serverImage } from "./images.js";
 import { COMMAND, repoRoot } from "./place.js";
 import { marker, region } from "./regions.js";
 
@@ -253,7 +254,7 @@ function rootPackage(options: NewOptions): string {
       typescript: "7.1.2",
     },
     // Last, where oxfmt and bun fmt sort it, so a new app is already formatted.
-    ...(isBun ? {} : { packageManager: "pnpm@10.33.4" }),
+    ...(isBun ? {} : { packageManager: `pnpm@${PNPM_VERSION}` }),
   };
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
@@ -364,12 +365,14 @@ export function appFiles(options: NewOptions): Record<string, string> {
     ".prettierignore": FORMAT_IGNORE,
     ".github/workflows/ci.yml": ciWorkflow(isBun, webOnly),
     ".gitignore": GITIGNORE,
+    ".dockerignore": DOCKERIGNORE,
     "README.md": webOnly ? webOnlyReadme(options) : readme(options),
     ...(webOnly
       ? {}
       : {
           [ENV_FILE]: envExample(options),
           [SERVICES_FILE]: compose(options),
+          "apps/server/Dockerfile": serverImage(options.runtime),
           "scripts/dev.ts": readFileSync(join(repoRoot, "cli/templates/app/dev.ts"), "utf8"),
         }),
     "lefthook.yml": lefthook(isBun),

@@ -50,7 +50,7 @@ function writeServer(target: string, options: NewOptions): void {
     manifest.name = `@${options.name}/server`;
     if (options.runtime === "bun") {
       manifest.scripts = { ...manifest.scripts, ...bunScripts };
-      delete manifest.devDependencies?.tsx;
+      delete manifest.dependencies?.tsx;
       delete manifest.devDependencies?.tsrs;
     }
   });

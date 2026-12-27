@@ -639,7 +639,26 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - `/sign-in` signs people in and up, in `components/sign-in.tsx`. `/sign-in?next=/invoices` goes on to that page afterwards, and never to another site. Put what is in `next` through `encodeURIComponent`.
 - `authClient` in `lib/auth.ts` is better-auth's client: signing out, and who is signed in.
 - `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started. `dev:web` alone starts only the web app, without Docker, for pages that need no data.
-- The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. Route them the same way in production, and set `BETTER_AUTH_URL` to the address people open, or signing in is refused.
+- The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. In production the web app passes on the same ones, as below. With TanStack Start they are listed in `apps/web/passed-on.json`, for both.
+
+### Running it in production
+
+An app is two images, one for each folder in `apps/`. Build both from the app's root:
+
+```sh
+docker build --file apps/server/Dockerfile .
+docker build --file apps/web/Dockerfile .    # Next.js also needs --build-arg API_URL=http://...
+```
+
+- **Only the web app is public.** It sends the pages and files, and passes `/api`, `/mcp` and the other paths above on to the server, which needs no public address. Everything is then on one address, as in development.
+- **The web app needs `API_URL`**, the server's address on the private network, such as `http://server.internal:3001`. TanStack Start reads it when it starts. Next.js writes it into the build.
+- **The server needs** `DATABASE_URL`, `BETTER_AUTH_SECRET`, and `BETTER_AUTH_URL`: the address people open, or signing in is refused. Leave `DEFECT_ENV` unset. Then every setting that a feature needs must be there, such as those for email, and the server does not start without them. `.env.example` describes each.
+- **Set `TRUSTED_PROXIES` on the server** to the private network the web app calls from, and to the host's own proxy in front of it. Without it, all visitors share one address and one rate limit. Never use a range that strangers can call the server from.
+- **`HOST`**: the server listens on IPv4. Set `HOST=::` where the private network has only IPv6.
+- **Tables** are made and changed when the server starts. Several servers can start at once: one does the work and the others wait.
+- **The server has to stay on.** Workflows and schedules run in it, so a host that stops it between requests does not suit it.
+- Secrets are never in an image: `.dockerignore` leaves out every `.env`.
+- Large media belongs in storage. The web app keeps its built files in memory.
 
 ### The app shell
 
