@@ -201,7 +201,7 @@ Handlers write through `Db`, which logs every inserted, updated, and deleted row
 
 ### Rate limits
 
-- One person may make 300 calls a minute, over HTTP, MCP and chat together. `src/rate-limit.ts` sets that default. A call with nobody signed in counts for its IP address instead, and so does any call to a public action over HTTP.
+- One person may make 300 calls a minute, over HTTP, MCP and chat together. `src/rate-limit.ts` sets that default. A call with nobody signed in counts for its IP address instead.
 - `rateLimit: { calls: 5, seconds: 60 }` gives an action a limit of its own, counted apart from the default. `rateLimit: false` gives it none.
 - One call too many is `rate_limited`: a 429 with a `Retry-After` header over HTTP and chat, and an error result over MCP. `details.retryAfter` has the seconds. It is not written to `action_log`, so a flood does not fill it, but it has its line in the server's log.
 - The runner counts, right after finding out whether someone is signed in and before it follows a secret link, so guessing at links is limited too. Webhooks, workflows and schedules are not counted.
@@ -560,8 +560,8 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 
 `apps/web` is standard React.
 
-- `--web tanstack`: TanStack Start for private workspace apps.
-- `--web next`: Next.js for public or SEO apps.
+- `--web tanstack`: TanStack Start, for apps people sign in to, public sites, and both in one. The app shell and the assistant need it.
+- `--web next`: Next.js, if you prefer it.
 - `--web-only`: only `apps/web`, with no server, database, sign-in or features, and none of the checks that are about them. `defect.json` records it as `webOnly`, and it is fixed like the runtime. Such an app has a shorter version of this file, and what follows about the server does not hold for it.
 - It starts as `shadcn init --preset b27Gcu70 --base ui-sdk --pointer` makes it: the theme, light and dark, and the button. Run `shadcn add dialog` in `apps/web` for more. The colours are in its one CSS file, and dark ones apply inside an element with the class `dark`.
 - Files in `components/ui` are yours to change. The unused code check leaves them alone, since shadcn copies in more parts than a page uses. A few lint rules that shadcn's own code breaks are off there too, listed at the end of `checks/oxlintrc.json`.
@@ -575,6 +575,37 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started. `dev:web` alone starts only the web app, without Docker, for pages that need no data.
 - The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. In production the web app passes on the same ones, as below. With TanStack Start they are listed in `apps/web/passed-on.json`, for both.
 
+### Pages that arrive with their data
+
+For pages that strangers, search engines and link previews read. With TanStack Start, `api` works in a route's `loader`, which runs on the web app's server for the first page and in the browser after that:
+
+```tsx
+const post = (id: string) =>
+  queryOptions({ queryKey: ["posts", id], queryFn: () => api.call("posts.get", { postId: id }) });
+
+export const Route = createFileRoute("/posts/$id")({
+  loader: async ({ context, params }) => {
+    const result = await context.queryClient.ensureQueryData(post(params.id));
+    if (!result.ok && result.error.code === "not_found") throw notFound(); // Answers with a 404.
+    return { title: result.ok ? result.value.title : "Post" };
+  },
+  head: ({ loaderData }) => ({ meta: [{ title: loaderData?.title }] }),
+  component: Post,
+});
+
+function Post() {
+  const { data } = useQuery(post(Route.useParams().id));
+```
+
+- **It calls as the visitor**, with their cookie and address, so access rules and rate limits are theirs. A `public` action also knows who is signed in, if anyone is.
+- **The browser gets the data with the page** and does not ask again. After five seconds it counts as old, and TanStack Query fetches it anew when it is next needed. `staleTime` in `src/router.tsx` sets that.
+- **`ensureQueryData` or `prefetchQuery`:** if the API cannot be reached, the first shows the route's error, and the second sends the page without the data, which the browser then asks for.
+- **Only read in a loader.** It runs again when someone comes back, and when a link is preloaded.
+- **`authClient` works in the browser only**, and so does `useSession` of the shell. The pages in `_app/` get their data there. Pages for everyone go outside `_app/`.
+- **No cache on the way keeps a page**, since it can hold what only one person may see. For a page that is the same for everyone, set `cache-control` with the route's `headers`.
+
+With Next.js, `api` works in the browser only.
+
 ### Running it in production
 
 An app is two images, one for each folder in `apps/`. Build both from the app's root:
@@ -587,7 +618,7 @@ docker build --file apps/web/Dockerfile .    # Next.js also needs --build-arg AP
 - **Only the web app is public.** It sends the pages and files, and passes `/api`, `/mcp` and the other paths above on to the server, which needs no public address. Everything is then on one address, as in development.
 - **The web app needs `API_URL`**, the server's address on the private network, such as `http://server.internal:3001`. TanStack Start reads it when it starts. Next.js writes it into the build.
 - **The server needs** `DATABASE_URL`, `BETTER_AUTH_SECRET`, and `BETTER_AUTH_URL`: the address people open, or signing in is refused. Leave `DEFECT_ENV` unset. Then every setting that a feature needs must be there, such as those for email, and the server does not start without them. `.env.example` describes each.
-- **Set `TRUSTED_PROXIES` on the server** to the private network the web app calls from, and to the host's own proxy in front of it. Without it, all visitors share one address and one rate limit. Never use a range that strangers can call the server from.
+- **Set `TRUSTED_PROXIES` on the server** to the private network the web app calls from, and to the host's own proxy in front of it. Without it, all visitors share one address and one rate limit, for the calls that pages make too. Never use a range that strangers can call the server from.
 - **`HOST`**: the server listens on IPv4. Set `HOST=::` where the private network has only IPv6.
 - **Tables** are made and changed when the server starts. Several servers can start at once: one does the work and the others wait.
 - **The server has to stay on.** Workflows and schedules run in it, so a host that stops it between requests does not suit it.

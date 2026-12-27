@@ -5,6 +5,7 @@ import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup } from "effect/h
 import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction } from "../../src/core/action.js";
+import { CurrentRequest } from "../../src/core/context.js";
 import { permission } from "../../src/core/record-access.js";
 import { createAuth } from "../../src/auth.js";
 import { createPool, databaseLayer } from "../../src/db/client.js";
@@ -82,6 +83,19 @@ const actions = actionRegistry([
     input: Schema.Struct({ billId: Schema.String }),
     output: Schema.Void,
     handler: () => Effect.void,
+  }),
+  defineAction({
+    name: "readers.get",
+    kind: "read",
+    http: "GET /reader",
+    access: "public",
+    description: "x",
+    input: Schema.Struct({}),
+    output: Schema.Struct({ actorId: Schema.NullOr(Schema.String) }),
+    handler: function* () {
+      const { actorId } = yield* CurrentRequest;
+      return { actorId };
+    },
   }),
 ]);
 
@@ -165,6 +179,25 @@ describe("routes made from actions", () => {
     await plain.dispose();
     await pool.end();
     await database.drop();
+  });
+
+  it("tells a public action who is signed in, and runs it for strangers", async () => {
+    const auth = createAuth(pool, "x".repeat(32), "http://localhost");
+    const joined = await auth.api.signUpEmail({
+      body: { email: "reader@example.com", password: "a-long-password", name: "Reader" },
+      returnHeaders: true,
+    });
+    const cookie = joined.headers
+      .getSetCookie()
+      .map((each) => each.split(";")[0])
+      .join("; ");
+    expect(await send("GET", "/reader", { cookie })).toEqual({
+      status: 200,
+      body: { actorId: joined.response.user.id },
+    });
+    expect(await send("GET", "/reader")).toEqual({ status: 200, body: { actorId: null } });
+    const forged = "better-auth.session_token=made-up.signature";
+    expect(await send("GET", "/reader", { cookie: forged })).toEqual({ status: 200, body: { actorId: null } });
   });
 
   it.each([

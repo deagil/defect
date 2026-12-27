@@ -47,6 +47,25 @@ function run(command: string, commandArgs: string[], cwd: string): void {
   }
 }
 
+/** A page that asks the API for something on the web app's server. Only TanStack apps can have one. */
+const routes = join(app, "apps/web/src/routes");
+const pageWithData = args.includes("tanstack") && !webOnly;
+const PAGE_WITH_DATA = `import { createFileRoute } from "@tanstack/react-router";
+import { api } from "@/lib/api";
+
+export const Route = createFileRoute("/smoke")({
+  loader: () => api.call("health.get", { ping: "drawn-with-data" }),
+  component: () => {
+    const answer = Route.useLoaderData();
+    return <p>{answer.ok ? answer.value.ping : answer.error.message}</p>;
+  },
+});
+`;
+
+async function checkPageWithData(page: Response): Promise<void> {
+  if (!/<p>drawn-with-data<\/p>/.test(await page.text())) throw new Error("a page came without the data it asks for");
+}
+
 /**
  * Starts the whole app with `dev`, and signs up and in from the web app's own address, as a browser
  * does. The server refuses a sign-in from an address it does not know.
@@ -64,6 +83,7 @@ async function signInThroughTheWebApp(): Promise<void> {
     );
   };
   if (!docker) sql(`CREATE DATABASE ${database}`);
+  if (pageWithData) writeFileSync(join(routes, "smoke.tsx"), PAGE_WITH_DATA);
   url.pathname = `/${database}`;
   const { DATABASE_URL: _shared, ...env } = process.env;
   console.log(`> ${tool} dev`);
@@ -95,6 +115,7 @@ async function signInThroughTheWebApp(): Promise<void> {
     }
     const page = await send("/");
     if (!page.ok || !(await page.text()).includes("<html")) throw new Error("the web app does not answer on port 3000");
+    if (pageWithData) await checkPageWithData(await send("/smoke"));
     // It draws its steps on the server too, so the first is there before any script runs.
     const signInPage = await send("/sign-in");
     if (!(await signInPage.text()).includes('type="email"')) throw new Error("/sign-in does not ask for an email");
@@ -215,6 +236,7 @@ async function signInThroughTheImages(): Promise<void> {
       if (Date.now() > deadline) throw new Error("the images did not answer within a minute");
       await delay(500);
     }
+    if (pageWithData) await checkPageWithData(await send("/smoke"));
     const page = await send("/sign-in");
     if (!(await page.text()).includes('type="email"')) throw new Error("/sign-in does not ask for an email");
     const person = JSON.stringify({ email: "a@example.com", password: "a-long-password", name: "A" });

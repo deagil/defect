@@ -9,8 +9,8 @@ Use this skill when changing `apps/web`.
 
 ## Choices
 
-- TanStack Start 1.0 for private workspace apps (`--web tanstack`)
-- Next.js for public or SEO apps (`--web next`)
+- TanStack Start 1.0 (`--web tanstack`), for apps people sign in to and for public pages
+- Next.js (`--web next`)
 
 ## Rules
 
@@ -25,3 +25,5 @@ Use this skill when changing `apps/web`.
 ## Data
 
 Import `api` from `@/lib/api`. Its types come from `apps/server/src/generated/client.ts`, so run `spec:generate` after an action change. Write actions need an idempotency key: make one when the form opens, and reuse it when the person retries.
+
+A page that strangers or search engines read gets its data in the route's `loader`, with `context.queryClient.ensureQueryData`, so that it arrives with the page. SPEC section 9, "Pages that arrive with their data", shows how. That is for TanStack Start only.
