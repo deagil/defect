@@ -23,7 +23,7 @@ It is built for code that agents write and people do not read line by line. So t
 | [M5](https://github.com/deagil/defect/milestone/5) More features   | Started. The AI assistant, paged lists and hints for MCP tools are done. Billing, events and live updates are left                 |
 | [M6](https://github.com/deagil/defect/milestone/6) Later           | Deeper testing, and publishing                                                                                                     |
 
-It is not published to npm yet, and has not run a real product. There is no Dockerfile or deploy guide yet either: [`docs/SPEC.md`](docs/SPEC.md#9-web) says which paths production has to pass on to the server. Some of the Effect modules it uses are still marked unstable, so versions are pinned.
+It is not published to npm yet, and has not run a real product. An app comes with Dockerfiles, and [`docs/SPEC.md`](docs/SPEC.md#9-web) says how to run them. There is no ready-made config for any one host yet. Some of the Effect modules it uses are still marked unstable, so versions are pinned.
 
 ## Start an app
 

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { webImage } from "../images.js";
 import { editPackage, sorted } from "../package-json.js";
 import { addPack } from "../packs.js";
 import { withoutServer } from "../web-only.js";
@@ -43,7 +44,12 @@ PORT=3001
         pkg.dependencies = sorted({ [`@${manifest.name}/server`]: "workspace:*", ...pkg.dependencies });
       }
       if (manifest.runtime === "bun") {
-        pkg.scripts = { ...pkg.scripts, typecheck: "bun check" };
+        const { start } = pkg.scripts ?? {};
+        pkg.scripts = {
+          ...pkg.scripts,
+          typecheck: "bun check",
+          ...(start === "node serve.ts" ? { start: "bun serve.ts" } : {}),
+        };
         delete pkg.devDependencies?.tsrs;
       }
     });
@@ -51,5 +57,9 @@ PORT=3001
       /\.(ts|tsx|css|json)$/.test(file),
     );
     nameAfterApp(folder, sources, manifest.name);
+    writeFileSync(
+      join(folder, "Dockerfile"),
+      webImage(manifest.runtime, options.template ?? "tanstack", manifest.webOnly),
+    );
   },
 };

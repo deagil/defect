@@ -10,6 +10,13 @@ export type RoleSeed = {
   name: string;
   description: string;
   permissions: "all" | readonly string[] | ((permission: string) => boolean);
+  // defect:single-tenant
+  // /**
+  //  * Whether everyone who signs up gets this role, for an app that anyone may join. Only new people get
+  //  * it: setting this later gives it to nobody who is already there. Not for a managed role.
+  //  */
+  // givenOnSignUp?: boolean;
+  // defect:end single-tenant
 };
 
 export const roles: RoleSeed[] = [

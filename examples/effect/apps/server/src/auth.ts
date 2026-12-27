@@ -1,6 +1,9 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins";
+import { giveSignUpRoles } from "./core/access.js";
+import { reportError } from "./core/errors.js";
+import { roles } from "./roles.js";
 // defect:feature mcp
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { jwt } from "better-auth/plugins/jwt";
@@ -92,6 +95,18 @@ export function createAuth(
         verification,
       },
     }),
+    databaseHooks: {
+      user: {
+        create: {
+          // However they sign up: with a password, a code, or whatever is added later. The account exists
+          // by now, so a fault here is reported and does not fail the sign-up: an admin can give the role.
+          after: (person) =>
+            giveSignUpRoles(pool, person.id, roles).catch((error: unknown) =>
+              reportError({ source: "process", sourceRef: "sign-up roles", error }),
+            ),
+        },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       // defect:feature email

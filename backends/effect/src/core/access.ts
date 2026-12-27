@@ -112,6 +112,10 @@ export async function syncAccess(
   },
 ): Promise<void> {
   const { permissions } = options;
+  // defect:single-tenant
+  // const open = options.roles.find((seed) => seed.permissions === "all" && seed.givenOnSignUp);
+  // if (open) throw new Error(`The role ${open.name} holds every permission, so it cannot be given on sign-up`);
+  // defect:end single-tenant
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -186,6 +190,19 @@ export async function syncAccess(
 //   } else if (given.rows.length > 0) {
 //     log("warn", "gave the admin role to ADMIN_EMAIL. Unset ADMIN_EMAIL now that there is an admin.", { email });
 //   }
+// }
+// defect:end single-tenant
+
+// defect:single-tenant
+// /** Gives a new person the roles marked `givenOnSignUp`. */
+// export async function giveSignUpRoles(pool: pg.Pool, userId: string, seeds: readonly RoleSeed[]): Promise<void> {
+//   const names = seeds.filter((seed) => seed.givenOnSignUp).map((seed) => seed.name);
+//   if (names.length === 0) return;
+//   await pool.query(
+//     `INSERT INTO defect.user_role (user_id, role_id)
+//      SELECT $1, id FROM defect.role WHERE name = ANY($2) AND NOT managed ON CONFLICT DO NOTHING`,
+//     [userId, names],
+//   );
 // }
 // defect:end single-tenant
 

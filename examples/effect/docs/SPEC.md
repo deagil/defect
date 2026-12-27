@@ -147,10 +147,11 @@ export const companyAccess = defineAccess(company, {
 - **Each rule adds access.** There is no rule that takes it away. No rule means nobody.
 - **An action names the ability it needs:** `companyAccess.edit("companyId")` or `companyAccess.can("archive", "companyId")`, where `companyId` is the input holding the record's id. The runner checks it before the handler. A record the caller cannot see is `not_found`, and one they can see but not change is `forbidden`. A repeat with the same idempotency key gets its stored result without a new check.
 - **A list uses `companyAccess.list`.** Anyone signed in may call it, and gets the rows they may see.
+- **For pages that strangers read, use `who: anyone`**, usually with a `when`, such as `when: { status: "published" }`. Give the action that lists them `access: "public"`: strangers get what that rule shows, and people who match other rules get more. Such a rule can only show things. With `edit` or `can` the server does not start.
 - **Handlers cannot forget the rules.** In every action, `Db` and `ReadDb` leave out rows of a table with rules that the caller may not see, in joins and aliases too. They update and delete only rows the caller may edit, or the record the action was allowed for. To read past the rules, say so: `permission("companies.export", { everyRow: [company] })`.
 - **A path is made of links.** `link` is one table that joins the person to the record, and `linked` puts several in a row. `memberOf`, `owner` and `signedIn` are shorter ways to say common ones. `having` asks for a row beside another, and `same` says that a later step is about the same thing as an earlier one.
 - **Wrong paths stop the server.** Foreign keys say what each column means, so a swapped or unrelated column is refused. So is a link that leaves out a column such as `endedAt`: write `endedAt: null`, or `endedAt: anything` if ended links should count.
-- **Workflows and webhooks are not people.** They only match `permission` rules, with the permissions they were given.
+- **Workflows and webhooks are not people.** They only match `permission` rules, with the permissions they were given, and rules for `anyone`.
 
 **Fields.** `view` and `edit` take `"all"`, a list, or `allExcept("bankDetails")`. Someone matched by several rules sees the fields of all of them, record by record.
 
@@ -493,7 +494,8 @@ An app with no `version` is compared with past versions, and you confirm the clo
 
 - The server does not start without `BETTER_AUTH_SECRET`, unless `DEFECT_ENV=development`, which uses a temporary one.
 - `DEFECT_TEST_AUTH=1` lets the `x-defect-actor` header choose the user. It is refused outside development.
-- Signing up grants nothing. A person can run a session action only once they hold its permission, through a role or a direct grant.
+
+- Signing up grants nothing, unless `src/roles.ts` marks a role `givenOnSignUp: true`. Then every new person holds it at once, before their address is verified, so give it only what a stranger may do, or refuse sign-in until they verify. People who already have accounts do not get it. A role that holds every permission cannot be given this way.
 
 ### Roles
 
@@ -571,7 +573,26 @@ With the `passkeys` feature a signed-in person adds a passkey, and can then sign
 - `/sign-in` signs people in and up, in `components/sign-in.tsx`. `/sign-in?next=/invoices` goes on to that page afterwards, and never to another site. Put what is in `next` through `encodeURIComponent`.
 - `authClient` in `lib/auth.ts` is better-auth's client: signing out, and who is signed in.
 - `dev` runs `scripts/dev.ts`: it starts the services in `compose.yaml`, then every `dev:` script in the root `package.json` at once. A feature that needs a service or a program adds it there. If `DATABASE_URL` is not the Postgres in `compose.yaml`, no service is started. `dev:web` alone starts only the web app, without Docker, for pages that need no data.
-- The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. Route them the same way in production, and set `BETTER_AUTH_URL` to the address people open, or signing in is refused.
+- The browser uses one origin, the web app's: port 3000 in development, with the server behind it on 3001. The dev server passes on `/api`, `/mcp`, `/oauth`, `/.well-known`, `/docs` and `/openapi.json`. In production the web app passes on the same ones, as below. With TanStack Start they are listed in `apps/web/passed-on.json`, for both.
+
+### Running it in production
+
+An app is two images, one for each folder in `apps/`. Build both from the app's root:
+
+```sh
+docker build --file apps/server/Dockerfile .
+docker build --file apps/web/Dockerfile .    # Next.js also needs --build-arg API_URL=http://...
+```
+
+- **Only the web app is public.** It sends the pages and files, and passes `/api`, `/mcp` and the other paths above on to the server, which needs no public address. Everything is then on one address, as in development.
+- **The web app needs `API_URL`**, the server's address on the private network, such as `http://server.internal:3001`. TanStack Start reads it when it starts. Next.js writes it into the build.
+- **The server needs** `DATABASE_URL`, `BETTER_AUTH_SECRET`, and `BETTER_AUTH_URL`: the address people open, or signing in is refused. Leave `DEFECT_ENV` unset. Then every setting that a feature needs must be there, such as those for email, and the server does not start without them. `.env.example` describes each.
+- **Set `TRUSTED_PROXIES` on the server** to the private network the web app calls from, and to the host's own proxy in front of it. Without it, all visitors share one address and one rate limit. Never use a range that strangers can call the server from.
+- **`HOST`**: the server listens on IPv4. Set `HOST=::` where the private network has only IPv6.
+- **Tables** are made and changed when the server starts. Several servers can start at once: one does the work and the others wait.
+- **The server has to stay on.** Workflows and schedules run in it, so a host that stops it between requests does not suit it.
+- Secrets are never in an image: `.dockerignore` leaves out every `.env`.
+- Large media belongs in storage. The web app keeps its built files in memory.
 
 ### The app shell
 

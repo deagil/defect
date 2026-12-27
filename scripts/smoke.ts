@@ -9,6 +9,7 @@
 // With --docker, the app starts its own database, as on a computer. Without, it gets one at DATABASE_URL.
 // With --shadcn, it first adds every shadcn component, so the gate runs on them too. That needs
 // the internet.
+// With --images, it builds the app's two images and signs in through them, as in production. That needs Docker.
 // Needs DATABASE_URL, except with --web-only.
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -30,7 +31,7 @@ const docker = args.includes("--docker");
 const webOnly = args.includes("--web-only");
 const newArgs = args.filter(
   (arg, index) =>
-    !["--docker", "--shadcn", "--round-trip", "--update-from"].includes(arg) &&
+    !["--docker", "--images", "--shadcn", "--round-trip", "--update-from"].includes(arg) &&
     !["--round-trip", "--update-from"].includes(args[index - 1] ?? ""),
 );
 const folder = mkdtempSync(join(tmpdir(), "defect-smoke-"));
@@ -163,6 +164,74 @@ async function openTheWebApp(): Promise<void> {
   }
 }
 
+const quietly = (...dockerArgs: string[]) => spawnSync("docker", dockerArgs, { stdio: "ignore" });
+
+/** Builds the images and runs them beside a Postgres, with only the web app open to this computer. */
+async function signInThroughTheImages(): Promise<void> {
+  const name = `defect-smoke-${Date.now()}`;
+  const site = "http://localhost:3000";
+  const start = (part: string, ...rest: string[]) =>
+    run(
+      "docker",
+      ["run", "--detach", "--name", `${name}-${part}`, "--network", name, "--network-alias", part, ...rest],
+      app,
+    );
+  const url = "http://server:3001";
+  run("docker", ["build", "--file", "apps/server/Dockerfile", "--tag", `${name}-server`, "."], app);
+  run(
+    "docker",
+    ["build", "--file", "apps/web/Dockerfile", "--build-arg", `API_URL=${url}`, "--tag", `${name}-web`, "."],
+    app,
+  );
+  try {
+    run("docker", ["network", "create", name], app);
+    start("postgres", "--env", "POSTGRES_PASSWORD=defect", "postgres:16");
+    const settings = {
+      DATABASE_URL: "postgres://postgres:defect@postgres/postgres",
+      BETTER_AUTH_SECRET: "only-for-this-test-".repeat(3),
+      BETTER_AUTH_URL: site,
+      // So that it needs no real email provider.
+      DEFECT_ENV: "development",
+    };
+    const env = Object.entries(settings).flatMap(([key, value]) => ["--env", `${key}=${value}`]);
+    // It stops if Postgres is not ready yet, as a host would find, and is started again.
+    start("server", "--restart", "on-failure", ...env, `${name}-server`);
+    start("web", "--publish", "3000:3000", "--env", `API_URL=${url}`, `${name}-web`);
+    const send = (path: string, body?: string) =>
+      // As the browser would ask, from outside the app.
+      // oxlint-disable-next-line no-restricted-globals
+      fetch(`${site}${path}`, {
+        method: body ? "POST" : "GET",
+        headers: { "content-type": "application/json", origin: site },
+        ...(body ? { body } : {}),
+      });
+    const deadline = Date.now() + 60_000;
+    const isUp = () =>
+      send("/api/v1/health?ping=x").then(
+        ({ ok }) => ok,
+        () => false,
+      );
+    while (!(await isUp())) {
+      if (Date.now() > deadline) throw new Error("the images did not answer within a minute");
+      await delay(500);
+    }
+    const page = await send("/sign-in");
+    if (!(await page.text()).includes('type="email"')) throw new Error("/sign-in does not ask for an email");
+    const person = JSON.stringify({ email: "a@example.com", password: "a-long-password", name: "A" });
+    const joined = await send("/api/auth/sign-up/email", person);
+    if (!joined.ok) throw new Error(`signing up answered ${joined.status}: ${await joined.text()}`);
+    console.log("pass  signing in through the images");
+  } catch (error) {
+    for (const part of ["server", "web"]) run("docker", ["logs", "--tail", "40", `${name}-${part}`], app);
+    console.error(`FAIL  signing in through the images: ${String(error)}\nThe app is in ${app}`);
+    process.exitCode = 1;
+  } finally {
+    quietly("rm", "--force", "--volumes", ...["postgres", "server", "web"].map((part) => `${name}-${part}`));
+    quietly("network", "rm", name);
+    quietly("rmi", `${name}-server`, `${name}-web`);
+  }
+}
+
 const install = () => run(tool, tool === "bun" ? ["install"] : ["install", "--no-frozen-lockfile"], app);
 const commit = () => {
   run("git", ["add", "--all"], app);
@@ -270,4 +339,5 @@ if (roundTrip.length > 0) {
 }
 if (webOnly) await openTheWebApp();
 else if (flag("--web") !== "none") await signInThroughTheWebApp();
+if (args.includes("--images")) await signInThroughTheImages();
 if (process.exitCode !== 1) rmSync(folder, { recursive: true, force: true });
