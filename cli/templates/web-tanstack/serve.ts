@@ -43,12 +43,13 @@ function forwardable(headers: IncomingMessage["headers"]): IncomingMessage["head
   return Object.fromEntries(Object.entries(headers).filter(([name]) => !dropped.has(name)));
 }
 
+/** Who sent a request. The server believes this only from the proxies in its TRUSTED_PROXIES. */
+const forwardedFor = (request: IncomingMessage): string =>
+  [request.headers["x-forwarded-for"], request.socket.remoteAddress].filter(Boolean).join(", ");
+
 /** Passes a request on, and streams the answer back as it comes, which MCP and the assistant need. */
 function passOn(request: IncomingMessage, response: ServerResponse, to: URL): Promise<void> {
   return new Promise((resolve, reject) => {
-    const caller = request.socket.remoteAddress ?? "";
-    // The server believes this only from the proxies in its TRUSTED_PROXIES.
-    const forwarded = [request.headers["x-forwarded-for"], caller].filter(Boolean).join(", ");
     const ask = to.protocol === "https:" ? askOverHttps : askOverHttp;
     const passed = ask(
       {
@@ -57,7 +58,7 @@ function passOn(request: IncomingMessage, response: ServerResponse, to: URL): Pr
         port: to.port,
         method: request.method,
         path: request.url,
-        headers: { ...forwardable(request.headers), "x-forwarded-for": forwarded },
+        headers: { ...forwardable(request.headers), "x-forwarded-for": forwardedFor(request) },
         // The name to check the certificate against. The host header is the address people opened.
         ...(to.protocol === "https:" ? { servername: to.hostname } : {}),
       },
@@ -151,13 +152,17 @@ async function sendPage(request: IncomingMessage, response: ServerResponse): Pro
   for (const [name, value] of Object.entries(request.headers)) {
     for (const each of [value ?? []].flat()) headers.append(name, each);
   }
+  // For the calls to the server that the page makes.
+  headers.set("x-forwarded-for", forwardedFor(request));
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const options: RequestInit & { duplex?: "half" } = { method: request.method ?? "GET", headers, signal: gone.signal };
   if (hasBody) Object.assign(options, { body: Readable.toWeb(request), duplex: "half" });
   const answer = await pages.fetch(new Request(address, options));
   const { "set-cookie": _joined, ...rest } = Object.fromEntries(answer.headers);
   const cookies = answer.headers.getSetCookie();
-  response.writeHead(answer.status, { ...rest, ...(cookies.length > 0 ? { "set-cookie": cookies } : {}) });
+  // A page can hold what only one person may see, so nothing on the way keeps it unless the page allows that.
+  const cache = { "cache-control": "private, no-cache" };
+  response.writeHead(answer.status, { ...cache, ...rest, ...(cookies.length > 0 ? { "set-cookie": cookies } : {}) });
   if (!answer.body || request.method === "HEAD") {
     await answer.body?.cancel();
     response.end();

@@ -17,7 +17,8 @@ const PAGES = `export default { fetch: async (request) => {
   const headers = new Headers({ "content-type": "text/html" });
   headers.append("set-cookie", "a=1");
   headers.append("set-cookie", "b=2");
-  return new Response("<html>" + request.method + " " + url.href + " " + (await request.text()), { headers });
+  if (url.pathname === "/same-for-all") headers.set("cache-control", "public, max-age=60");
+  return new Response("<html>" + request.method + " " + url.href + " " + (await request.text()) + " for " + request.headers.get("x-forwarded-for"), { headers });
 } };`;
 
 type Answer = { status: number; headers: IncomingMessage["headers"]; body: string };
@@ -129,8 +130,16 @@ for (const runtime of hasBun ? ["node", "bun"] : ["node"]) {
       const page = await send(port, "/tools?sort=new", {
         headers: { host: "garden.example", "x-forwarded-proto": "https" },
       });
+      assert.equal(page.headers["cache-control"], "private, no-cache");
+      assert.equal((await send(port, "/same-for-all")).headers["cache-control"], "public, max-age=60");
       assert.match(page.body, /GET https:\/\/garden\.example\/tools\?sort=new/);
       assert.deepEqual(page.headers["set-cookie"], ["a=1", "b=2"]);
+      // The calls that the page makes to the server count for the visitor.
+      const from = { "x-forwarded-for": "203.0.113.7" };
+      assert.match(
+        (await send(port, "/", { headers: from })).body,
+        / for 203\.0\.113\.7, (::ffff:127\.0\.0\.1|127\.0\.0\.1|::1)$/,
+      );
       // An address with two slashes names another site, if it is read as a link.
       assert.match(
         (await send(port, "//evil.example/", { headers: { host: "garden.example" } })).body,

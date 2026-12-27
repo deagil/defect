@@ -49,7 +49,8 @@ function encodeSome(action: ActionDef, values: Record<string, unknown>) {
 const answer = <R>(options: ActorOptions, actions: ActionRegistry<R>) =>
   Effect.fn("answer")(function* (action: ActionDef, call: Call) {
     const headers = new Headers(call.request.headers);
-    const actorId = action.auth === "session" ? yield* Effect.promise(() => resolveActor(headers, options)) : null;
+    // A public action is told who is signed in too, so that people see what their own rules show them.
+    const actorId = yield* Effect.promise(() => resolveActor(headers, options));
     if (action.auth === "session" && !actorId) return sendResult(err("unauthenticated", "Sign in required"));
     const input = yield* Effect.result(readInput(action, call));
     if (Result.isFailure(input)) {

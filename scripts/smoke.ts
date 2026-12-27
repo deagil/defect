@@ -94,7 +94,11 @@ async function signInThroughTheWebApp(): Promise<void> {
       await delay(500);
     }
     const page = await send("/");
-    if (!page.ok || !(await page.text()).includes("<html")) throw new Error("the web app does not answer on port 3000");
+    const drawn = await page.text();
+    if (!page.ok || !drawn.includes("<html")) throw new Error("the web app does not answer on port 3000");
+    // Only TanStack's home page without the shell asks the API for something before it is sent.
+    const asksFirst = existsSync(join(app, "apps/web/src/routes/index.tsx"));
+    if (asksFirst && !drawn.includes("The API is running")) throw new Error("the page at / came without its data");
     // It draws its steps on the server too, so the first is there before any script runs.
     const signInPage = await send("/sign-in");
     if (!(await signInPage.text()).includes('type="email"')) throw new Error("/sign-in does not ask for an email");

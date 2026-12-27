@@ -1,13 +1,12 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
-import { useState } from "react";
+import type { QueryClient } from "@tanstack/react-query";
+import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { WebMcp } from "@/components/web-mcp";
 // defect:feature shell
 import { themeScript, useTheme } from "@/shell/theme";
 // defect:end shell
 import styles from "../styles.css?url";
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -24,7 +23,6 @@ export const Route = createRootRoute({
 });
 
 function Root() {
-  const [queryClient] = useState(() => new QueryClient());
   // defect:feature shell
   useTheme();
   // defect:end shell
@@ -34,9 +32,7 @@ function Root() {
         <HeadContent />
       </head>
       <body>
-        <QueryClientProvider client={queryClient}>
-          <Outlet />
-        </QueryClientProvider>
+        <Outlet />
         <WebMcp />
         <Scripts />
       </body>
