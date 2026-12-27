@@ -1,6 +1,7 @@
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actions } from "../../src/actions/index.js";
+import { createAuth } from "../../src/auth.js";
 import { declaredPermissions, giveRole, syncAccess } from "../../src/core/access.js";
 import { roles } from "../../src/roles.js";
 import { temporaryDatabase } from "../support/database.js";
@@ -118,6 +119,32 @@ describe("roles", () => {
     expect(await giveRole(pool, person.email, "auditor")).toBe(person.userId);
     expect((await act(person, "errors.list", {})).status).toBe(200);
     await expect(giveRole(pool, "nobody@example.com", "auditor")).rejects.toThrow(/nobody@example.com/);
+  });
+
+  it("gives new people the roles the code says, once", async () => {
+    const everyone = roles.map((seed) => ({ ...seed, givenOnSignUp: true }));
+    await expect(syncAccess(pool, { permissions, roles: everyone })).rejects.toThrow(/admin holds every/);
+    const auditor = roles.find((seed) => seed.name === "auditor");
+    if (!auditor) throw new Error("there is no auditor role");
+    const before = await newcomer();
+    auditor.givenOnSignUp = true;
+    try {
+      const auth = createAuth(pool, "x".repeat(32), "http://localhost");
+      const email = "joins@example.com";
+      const { user } = await auth.api.signUpEmail({ body: { email, name: "Joins", password: "long enough 1" } });
+      const held = async (userId: string) => {
+        const sql = "SELECT r.name FROM defect.user_role u JOIN defect.role r ON r.id = u.role_id WHERE u.user_id = $1";
+        return (await pool.query<{ name: string }>(sql, [userId])).rows.map((row) => row.name);
+      };
+      expect(await held(user.id)).toEqual(["auditor"]);
+      expect(await held(before.userId)).toEqual([]);
+      // An admin can take it away, and a restart does not bring it back.
+      expect((await act(admin, "roles.unassign", { userId: user.id, role: "auditor" })).status).toBe(200);
+      await syncAccess(pool, { permissions, roles });
+      expect(await held(user.id)).toEqual([]);
+    } finally {
+      delete auditor.givenOnSignUp;
+    }
   });
 
   it("stops the deploy when the code drops a permission a role still holds", async () => {

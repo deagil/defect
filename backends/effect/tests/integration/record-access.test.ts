@@ -5,7 +5,7 @@ import { WorkflowEngine } from "effect/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actionRegistry, defineAction, type RunRequest } from "../../src/core/action.js";
 import { Db, ReadDb } from "../../src/core/context.js";
-import { anything, from, having, link, linked, memberOf, owner, signedIn } from "../../src/core/links.js";
+import { anyone, anything, from, having, link, linked, memberOf, owner, signedIn } from "../../src/core/links.js";
 import { recordHistory } from "../../src/core/logs.js";
 import { defineAccess, permission } from "../../src/core/record-access.js";
 import { runAction } from "../../src/core/runner.js";
@@ -63,9 +63,59 @@ defineAccess(note, {
   mentor: { who: linked([mentorOf], "companyId"), view: "all" },
 });
 
+const article = pgTable("article", {
+  id: id(),
+  title: text("title").notNull(),
+  source: text("source").notNull(),
+  status: text("status").notNull(),
+  ...org,
+});
+const articleAccess = defineAccess(
+  article,
+  {
+    reader: { who: anyone, when: { status: "published" }, view: ["title", "status"] },
+    office: { who: permission("companies.manage"), view: "all", edit: "all" },
+  },
+  {
+    // defect:multi-tenant
+    unlisted: ["source", "orgId"],
+    // defect:end multi-tenant
+    // defect:single-tenant
+    // unlisted: ["source"],
+    // defect:end single-tenant
+  },
+);
+const Article = Schema.Struct({ id: Schema.String, title: Schema.String, source: Schema.optionalKey(Schema.String) });
+
 const One = Schema.Struct({ companyId: Schema.String });
 const Names = Schema.Struct({ names: Schema.Array(Schema.String) });
 const actions = actionRegistry([
+  defineAction({
+    name: "articles.list",
+    kind: "read",
+    http: "GET /articles",
+    access: "public",
+    description: "x",
+    input: Schema.Struct({}),
+    output: Schema.Struct({ articles: Schema.Array(Article) }),
+    handler: function* () {
+      return { articles: yield* articleAccess.select({ orderBy: [article.id] }) };
+    },
+  }),
+  defineAction({
+    name: "articles.deface",
+    kind: "write",
+    http: "POST /articles/deface",
+    access: "public",
+    description: "Tries to change every article.",
+    input: Schema.Struct({}),
+    output: Schema.Struct({ changed: Schema.Int }),
+    handler: function* () {
+      const db = yield* Db;
+      const rows = yield* db.update(article).set({ title: "x" }).where(eq(article.id, article.id));
+      return { changed: rows.length };
+    },
+  }),
   defineAction({
     name: "companies.list",
     kind: "read",
@@ -158,7 +208,7 @@ describe("access rules", () => {
   const start = () => ManagedRuntime.make(Layer.merge(databaseLayer(database.url), WorkflowEngine.layerMemory));
   let runtime: ReturnType<typeof start>;
 
-  const call = (name: string, actorId: string, input: object = {}, more: Partial<RunRequest> = {}) =>
+  const call = (name: string, actorId: string | null, input: object = {}, more: Partial<RunRequest> = {}) =>
     runtime.runPromise(
       runAction(actions, name, input, {
         actorId,
@@ -186,11 +236,12 @@ describe("access rules", () => {
       CREATE TABLE staff (id text PRIMARY KEY, person_id text, company_id text, role text NOT NULL);
       CREATE TABLE pairing (id text PRIMARY KEY, mentor_id text, booked_by_id text, company_id text, ended_at timestamp);
       CREATE TABLE note (id text PRIMARY KEY, company_id text, author_id text);
+      CREATE TABLE article (id text PRIMARY KEY, title text NOT NULL, source text NOT NULL, status text NOT NULL);
     `);
     // defect:multi-tenant
     await addOrg(pool, "org", people);
     await addOrg(pool, "other", ["mentor"]);
-    for (const table of ["company", "staff", "pairing", "note"]) {
+    for (const table of ["company", "staff", "pairing", "note", "article"]) {
       await pool.query(`ALTER TABLE ${table} ADD COLUMN org_id text NOT NULL DEFAULT 'org'`);
     }
     // defect:end multi-tenant
@@ -199,6 +250,7 @@ describe("access rules", () => {
       INSERT INTO staff VALUES ('s1', 'admin', 'c1', 'admin'), ('s2', 'staff', 'c1', 'staff');
       INSERT INTO pairing VALUES ('p1', 'mentor', 'former', 'c2', NULL), ('p2', 'former', 'mentor', 'c3', now());
       INSERT INTO note VALUES ('n1', 'c2', 'admin'), ('n2', 'c1', 'admin');
+      INSERT INTO article VALUES ('a1', 'Out', 'tip', 'published'), ('a2', 'Not yet', 'tip', 'draft');
       INSERT INTO defect.permission VALUES ('companies.manage'), ('companies.export');
     `);
     // defect:multi-tenant
@@ -230,6 +282,31 @@ describe("access rules", () => {
     ["outsider", ["c4"]],
   ])("shows %s only their companies in a list", async (actorId, names) => {
     expect(await call("companies.list", actorId)).toEqual({ ok: true, value: { names } });
+  });
+
+  it("shows strangers what a rule for anyone shows, and lets them change nothing", async () => {
+    const published = { id: "a1", title: "Out" };
+    expect(await call("articles.list", null)).toEqual({ ok: true, value: { articles: [published] } });
+    expect(await call("articles.list", "outsider")).toEqual({ ok: true, value: { articles: [published] } });
+    expect(await call("articles.list", "office")).toEqual({
+      ok: true,
+      value: {
+        articles: [
+          { ...published, source: "tip" },
+          { id: "a2", title: "Not yet", source: "tip" },
+        ],
+      },
+    });
+    expect(await call("articles.deface", null)).toEqual({ ok: true, value: { changed: 0 } });
+    expect(await call("companies.list", null)).toMatchObject({ error: { code: "unauthenticated" } });
+  });
+
+  it("refuses a rule that lets anyone change things", () => {
+    const table = pgTable("open", { id: id() });
+    expect(() => defineAccess(table, { all: { who: anyone, view: "all", edit: "all" } })).toThrow("can only show");
+    expect(() => defineAccess(table, { all: { who: [signedIn, anyone], view: "all", can: ["x"] } })).toThrow(
+      "can only show",
+    );
   });
 
   it("shows every row only where the action says so", async () => {

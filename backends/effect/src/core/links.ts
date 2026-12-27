@@ -35,6 +35,7 @@ export type Who =
   | { kind: "linked"; steps: readonly Step[]; at: readonly string[] }
   | { kind: "member"; table: PgTable; where: object }
   | { kind: "permission"; name: string }
+  | { kind: "anyone" }
   | { kind: "signedIn" }
   | { kind: "linkHolder" };
 
@@ -107,6 +108,12 @@ export const owner = (column: string): Who => linked([], column);
  * @public Apps call this from their access rules.
  */
 export const memberOf = <T extends PgTable>(table: T, where: Match<T> = {}): Who => ({ kind: "member", table, where });
+
+/**
+ * Everyone, signed in or not. Such a rule can only show things, so it takes no `edit` and no `can`.
+ * @public Apps call this from their access rules.
+ */
+export const anyone: Who = { kind: "anyone" };
 
 /**
  * Everyone signed in.
@@ -203,6 +210,7 @@ function holds(name: string, asker: Asker): SQL {
 
 /** The condition on `record` under which this is who is asking. */
 export function reaches(record: PgTable, who: Who, asker: Asker): SQL {
+  if (who.kind === "anyone") return sql`true`;
   if (who.kind === "permission") return holds(who.name, asker);
   if (who.kind === "linkHolder") {
     const { link: held } = asker;

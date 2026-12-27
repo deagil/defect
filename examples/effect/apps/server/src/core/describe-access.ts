@@ -22,6 +22,7 @@ function describeMatch(where: object): string {
 function describeWho(who: Who): string {
   if (who.kind === "permission") return `has the ${who.name} permission`;
   if (who.kind === "linkHolder") return "has its secret link";
+  if (who.kind === "anyone") return "is anyone, signed in or not";
   if (who.kind === "signedIn") return "is signed in";
   if (who.kind === "member") return `is in ${recordTableName(who.table)}`;
   if (who.steps.length === 0) return `is its ${who.at.join(", ")}`;

@@ -147,10 +147,11 @@ export const companyAccess = defineAccess(company, {
 - **Each rule adds access.** There is no rule that takes it away. No rule means nobody.
 - **An action names the ability it needs:** `companyAccess.edit("companyId")` or `companyAccess.can("archive", "companyId")`, where `companyId` is the input holding the record's id. The runner checks it before the handler. A record the caller cannot see is `not_found`, and one they can see but not change is `forbidden`. A repeat with the same idempotency key gets its stored result without a new check.
 - **A list uses `companyAccess.list`.** Anyone signed in may call it, and gets the rows they may see.
+- **For pages that strangers read, use `who: anyone`**, usually with a `when`, such as `when: { status: "published" }`. Give the action that lists them `access: "public"`: strangers get what that rule shows, and people who match other rules get more. Such a rule can only show things. With `edit` or `can` the server does not start.
 - **Handlers cannot forget the rules.** In every action, `Db` and `ReadDb` leave out rows of a table with rules that the caller may not see, in joins and aliases too. They update and delete only rows the caller may edit, or the record the action was allowed for. To read past the rules, say so: `permission("companies.export", { everyRow: [company] })`.
 - **A path is made of links.** `link` is one table that joins the person to the record, and `linked` puts several in a row. `memberOf`, `owner` and `signedIn` are shorter ways to say common ones. `having` asks for a row beside another, and `same` says that a later step is about the same thing as an earlier one.
 - **Wrong paths stop the server.** Foreign keys say what each column means, so a swapped or unrelated column is refused. So is a link that leaves out a column such as `endedAt`: write `endedAt: null`, or `endedAt: anything` if ended links should count.
-- **Workflows and webhooks are not people.** They only match `permission` rules, with the permissions they were given.
+- **Workflows and webhooks are not people.** They only match `permission` rules, with the permissions they were given, and rules for `anyone`.
 
 **Fields.** `view` and `edit` take `"all"`, a list, or `allExcept("bankDetails")`. Someone matched by several rules sees the fields of all of them, record by record.
 
@@ -493,7 +494,8 @@ An app with no `version` is compared with past versions, and you confirm the clo
 
 - The server does not start without `BETTER_AUTH_SECRET`, unless `DEFECT_ENV=development`, which uses a temporary one.
 - `DEFECT_TEST_AUTH=1` lets the `x-defect-actor` header choose the user. It is refused outside development.
-- Signing up grants nothing. A person can run a session action only once they hold its permission, through a role or a direct grant.
+
+- Signing up grants nothing, unless `src/roles.ts` marks a role `givenOnSignUp: true`. Then every new person holds it at once, before their address is verified, so give it only what a stranger may do, or refuse sign-in until they verify. People who already have accounts do not get it. A role that holds every permission cannot be given this way.
 
 ### Roles
 

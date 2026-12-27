@@ -100,6 +100,12 @@ export function defineAccess<T extends PgTable, const R extends Record<string, R
         ...(rule.has ?? []).map((side) => beside(source, side, asker)),
       ) ?? sql`false`;
     const { view, edit, can = [] } = rule;
+    // A stranger leaves nobody to hold to account for a change.
+    if (who.some((one) => one.kind === "anyone") && (edit !== undefined || can.length > 0)) {
+      throw new Error(
+        `${name}, rule ${key}: a rule for \`anyone\` can only show things. Give \`edit\` or \`can\` to \`signedIn\``,
+      );
+    }
     return { name: key, who, when: rule.when ?? {}, has: rule.has?.length ?? 0, view, edit, can, holds };
   });
   const keys = Object.keys(getTableColumns(table));
@@ -168,7 +174,10 @@ export function defineAccess<T extends PgTable, const R extends Record<string, R
       if (!link) throw new Error(`${name}: byLink needs the \`link\` option`);
       return { kind: "link", rules: access, ability, hash: link.hash, expires: link.expires ?? null };
     },
-    /** For an action that lists records. Anyone signed in may call it, and sees what the rules show them. */
+    /**
+     * For an action that lists records. Anyone signed in may call it, and sees what the rules show them.
+     * For a list that strangers read too, use `access: "public"` with a rule for `anyone`.
+     */
     list,
     /**
      * The rows the caller may see, each without the fields they may not. A field that some rule hides
